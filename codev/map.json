@@ -1,0 +1,75 @@
+{
+  "schema_version": 2,
+  "project_name": "CodeUp",
+  "stats": {
+    "files_count": 8,
+    "py_count": 5,
+    "total_loc": 478,
+    "max_cc": 20,
+    "avg_cc": 6.6
+  },
+  "files": {
+    ".gitignore": {
+      "updated_at": "2026-12-24T15:27:18"
+    },
+    "config.json": {
+      "updated_at": "2026-12-24T15:27:18"
+    },
+    "requirements.txt": {
+      "updated_at": "2026-12-24T15:27:18"
+    },
+    "installer/run.pyw": {
+      "fp": "",
+      "loc": 25,
+      "cc": 3,
+      "updated_at": "2026-12-24T15:27:18",
+      "imports": [],
+      "imported_by": []
+    },
+    "installer/src/__init__.py": {
+      "fp": "",
+      "loc": 6,
+      "cc": 1,
+      "updated_at": "2026-12-24T15:27:18",
+      "imports": [
+        "installer/src/config.py"
+      ],
+      "imported_by": []
+    },
+    "installer/src/config.py": {
+      "fp": "",
+      "loc": 50,
+      "cc": 4,
+      "updated_at": "2026-12-24T15:27:18",
+      "imports": [],
+      "imported_by": [
+        "installer/src/__init__.py",
+        "installer/src/installer.py",
+        "installer/src/installer_gui.py"
+      ]
+    },
+    "installer/src/installer.py": {
+      "fp": "",
+      "loc": 248,
+      "cc": 20,
+      "updated_at": "2026-12-24T15:27:18",
+      "imports": [
+        "installer/src/config.py"
+      ],
+      "imported_by": [
+        "installer/src/installer_gui.py"
+      ]
+    },
+    "installer/src/installer_gui.py": {
+      "fp": "",
+      "loc": 149,
+      "cc": 5,
+      "updated_at": "2026-12-24T15:27:18",
+      "imports": [
+        "installer/src/config.py",
+        "installer/src/installer.py"
+      ],
+      "imported_by": []
+    }
+  }
+}

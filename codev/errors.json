@@ -8,5 +8,15 @@
     "affected_files": [],
     "stack": [],
     "traceback": "Proces skončil s nenulovým návratovým kódom 2\nPríkaz: git remote get-url origin\nerror: No such remote 'origin'"
+  },
+  {
+    "timestamp": "2026-12-24 15:23:18",
+    "source": "subprocess/exit_code:scaffolding_process",
+    "error_type": "subprocess/exit_code:scaffolding_process",
+    "message": "[scaffolding_process] Proces skončil s nenulovým návratovým kódom 1",
+    "root_cause_file": "",
+    "affected_files": [],
+    "stack": [],
+    "traceback": "Proces skončil s nenulovým návratovým kódom 1\nPríkaz: git diff --cached --quiet"
   }
 ]

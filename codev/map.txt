@@ -1,0 +1,13 @@
+# Mapa projektu: odsadenie 1 medzerou = úroveň hĺbky (0=root/, 1=src/, ...); priečinky končia /, súbory bez /.
+# Formát riadku: <medzery><názov>|<FP>. Legenda: predvolená verzia FP je [V2] (uvádza sa len iná/chýbajúca); [!SYS]=pri zmene aktualizovať src/registry/system_instructions.json; [DEP]=neaktívny stub.
+root/
+ .gitignore
+ config.json
+ requirements.txt
+ installer/
+  run.pyw
+  src/
+   config.py
+   installer.py
+   installer_gui.py
+src/gui/icons/ (71 icons)
