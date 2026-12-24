@@ -1,0 +1,17 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.env
+.env/
+*.api
+*.tmp
+*.log
+build/
+dist/
+dist_installer/
+codebase.zip
+map.zip
+docs.zip
+patch.pyw

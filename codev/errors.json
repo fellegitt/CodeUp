@@ -1,0 +1,12 @@
+[
+  {
+    "timestamp": "2026-12-24 15:23:17",
+    "source": "subprocess/stderr:scaffolding_process",
+    "error_type": "subprocess/stderr:scaffolding_process",
+    "message": "[scaffolding_process] Proces skončil s nenulovým návratovým kódom 2 | error: No such remote 'origin'",
+    "root_cause_file": "",
+    "affected_files": [],
+    "stack": [],
+    "traceback": "Proces skončil s nenulovým návratovým kódom 2\nPríkaz: git remote get-url origin\nerror: No such remote 'origin'"
+  }
+]
