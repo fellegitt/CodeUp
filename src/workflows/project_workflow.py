@@ -4,7 +4,7 @@ from __future__ import annotations
 #FD: id=wf.project.rules | triggers=load_rules,reset_rules | inputs=rules_content | outputs=Result[str],Result[Path]
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -198,7 +198,8 @@ class ProjectWorkflow:
 
     def update_config(self, profile: ProjectProfile, show_tooltips: bool = True) -> Result[StoredProjectConfig]:
         """Uloží upravenú konfiguráciu projektu."""
-        stored = StoredProjectConfig(profile=profile, show_tooltips=show_tooltips)
+        synced = profile if profile.show_tooltips == show_tooltips else replace(profile, show_tooltips=show_tooltips)
+        stored = StoredProjectConfig(profile=synced, show_tooltips=show_tooltips)
         res = self.config_repo.save_config(stored)
         if res.is_fail:
             return Result.fail(res.error or "Uloženie konfigurácie zlyhalo.", res.error_code or "IO_ERROR")
@@ -234,6 +235,37 @@ class ProjectWorkflow:
             return Result.fail(res.error or "Uloženie nedávnych projektov zlyhalo.", res.error_code or "IO_ERROR")
         return Result.ok(res.unwrap())
 
+    def save_settings(
+        self,
+        profile: ProjectProfile,
+        max_tokens_per_file: int,
+        max_files: int,
+        test_command: tuple[str, ...],
+        lint_command: tuple[str, ...],
+        show_tooltips: bool,
+        blacklist: BlacklistConfig,
+        gemini_url: str,
+        ai_studio_url: str,
+    ) -> Result[StoredProjectConfig]:
+        """Uloží nastavenia projektu vrátane limitov, príkazov, blacklistu a URL odkazov."""
+        updated = replace(
+            profile,
+            blacklist=blacklist,
+            limits=replace(profile.limits, max_tokens_per_file=max_tokens_per_file, max_files=max_files),
+            commands=replace(profile.commands, test_command=test_command, lint_command=lint_command),
+            show_tooltips=show_tooltips,
+        )
+        stored = StoredProjectConfig(
+            profile=updated,
+            show_tooltips=show_tooltips,
+            gemini_url=gemini_url,
+            ai_studio_url=ai_studio_url,
+        )
+        res = self.config_repo.save_config(stored)
+        if res.is_fail:
+            return Result.fail(res.error or "Uloženie nastavení zlyhalo.", res.error_code or "IO_ERROR")
+        return Result.ok(stored)
+
     def save_rules_and_settings(
         self,
         profile: ProjectProfile,
@@ -249,18 +281,14 @@ class ProjectWorkflow:
         rules_res = self.update_rules(rules_text)
         if rules_res.is_fail:
             return Result.fail(rules_res.error or "Uloženie pravidiel zlyhalo.", rules_res.error_code or "IO_ERROR")
-        updated = ProjectProfile(
-            name=profile.name,
-            root_path=profile.root_path,
-            platform=profile.platform,
-            python_version=profile.python_version,
-            rules_path=profile.rules_path,
-            overview_path=profile.overview_path,
-            ignore_patterns=profile.ignore_patterns,
+        updated = replace(
+            profile,
             blacklist=blacklist if blacklist is not None else profile.blacklist,
             limits=ContextLimits(max_tokens_per_file, max_files, profile.limits.command_timeout_sec),
-            commands=CommandConfig(test_command, lint_command, profile.commands.build_command, profile.commands.timeout_sec),
-            schema_version=profile.schema_version,
+            commands=CommandConfig(
+                test_command, lint_command, profile.commands.build_command, profile.commands.timeout_sec
+            ),
+            show_tooltips=show_tooltips,
         )
         return self.update_config(updated, show_tooltips=show_tooltips)
 
@@ -279,7 +307,8 @@ class ProjectWorkflow:
         prof_res = build_project_profile(project_name, self.project_root, custom_commands=custom_commands)
         if prof_res.is_fail:
             return Result.fail(prof_res.error or "Vytvorenie profilu zlyhalo.", prof_res.error_code or "PROFILE_ERROR"), False
-        stored = StoredProjectConfig(profile=prof_res.unwrap(), show_tooltips=show_tooltips)
+        profile = replace(prof_res.unwrap(), show_tooltips=show_tooltips)
+        stored = StoredProjectConfig(profile=profile, show_tooltips=show_tooltips)
         save_res = self.config_repo.save_config(stored)
         if save_res.is_fail:
             return Result.fail(save_res.error or "Zápis project.json zlyhal.", save_res.error_code or "IO_ERROR"), False

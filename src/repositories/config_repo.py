@@ -1,7 +1,7 @@
 from __future__ import annotations
 #FP: [V3|repo:C] | Perzistencia a typová validácia konfigurácie projektu (.codeup/project.json).
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -100,7 +100,8 @@ def _deserialize_blacklist(raw: Any) -> BlacklistConfig:
     )
 
 
-def _serialize_config(config: StoredProjectConfig) -> dict[str, Any]:
+def serialize_project_config(config: StoredProjectConfig) -> dict[str, Any]:
+    """Serializuje StoredProjectConfig a ProjectProfile do JSON slovníka."""
     profile = config.profile
     return {
         "schema_version": profile.schema_version,
@@ -116,7 +117,7 @@ def _serialize_config(config: StoredProjectConfig) -> dict[str, Any]:
             "dirs": list(profile.blacklist.dirs),
             "extensions": list(profile.blacklist.extensions),
         },
-        "show_tooltips": config.show_tooltips,
+        "show_tooltips": config.show_tooltips and profile.show_tooltips,
         "gemini_url": config.gemini_url,
         "ai_studio_url": config.ai_studio_url,
         "limits": {
@@ -133,8 +134,10 @@ def _serialize_config(config: StoredProjectConfig) -> dict[str, Any]:
     }
 
 
-def _deserialize_config(raw: dict[str, Any]) -> StoredProjectConfig:
+def deserialize_project_config(raw: dict[str, Any]) -> StoredProjectConfig:
+    """Deserializuje a validuje JSON slovník na StoredProjectConfig."""
     platform = PlatformType(_require_str(raw, "platform", PlatformType.PYTHON.value))
+    show_tooltips = _require_bool(raw, "show_tooltips", True)
     profile = ProjectProfile(
         name=_require_str(raw, "name"),
         root_path=_require_str(raw, "root_path"),
@@ -147,8 +150,8 @@ def _deserialize_config(raw: dict[str, Any]) -> StoredProjectConfig:
         limits=_deserialize_limits(raw.get("limits")),
         commands=_deserialize_commands(raw.get("commands")),
         schema_version=_require_int(raw, "schema_version", SCHEMA_VERSION),
+        show_tooltips=show_tooltips,
     )
-    show_tooltips = _require_bool(raw, "show_tooltips", True)
     gemini_url = _require_str(raw, "gemini_url", DEFAULT_GEMINI_URL)
     ai_studio_url = _require_str(raw, "ai_studio_url", DEFAULT_AI_STUDIO_URL)
     return StoredProjectConfig(
@@ -175,20 +178,29 @@ class ConfigRepository:
         """Načíta a validuje konfiguráciu projektu vrátane tooltip nastavenia."""
         raw_res = read_json_object(self.config_path)
         if raw_res.is_fail:
-            return Result.fail(raw_res.error or "Chyba čítania konfigurácie", error_code=raw_res.error_code or "IO_ERROR")
+            return Result.fail(
+                raw_res.error or "Chyba čítania konfigurácie",
+                error_code=raw_res.error_code or "IO_ERROR",
+            )
         try:
-            return Result.ok(_deserialize_config(raw_res.unwrap()))
+            return Result.ok(deserialize_project_config(raw_res.unwrap()))
         except ValueError as exc:
             return Result.fail(f"Neplatná konfigurácia projektu: {exc}", error_code="CONFIG_ERROR")
 
     def save_config(self, config: StoredProjectConfig) -> Result[Path]:
         """Atomicky uloží konfiguráciu projektu vrátane tooltip nastavenia."""
-        return atomic_write_json(self.config_path, _serialize_config(config))
+        return atomic_write_json(self.config_path, serialize_project_config(config))
 
     def load_profile(self) -> Result[ProjectProfile]:
         """Načíta iba profil projektu ProjectProfile."""
         return self.load_config().map(lambda cfg: cfg.profile)
 
-    def save_profile(self, profile: ProjectProfile, show_tooltips: bool = True) -> Result[Path]:
+    def save_profile(
+        self,
+        profile: ProjectProfile,
+        show_tooltips: bool | None = None,
+    ) -> Result[Path]:
         """Uloží profil projektu s voliteľným globálnym nastavením tooltipov."""
-        return self.save_config(StoredProjectConfig(profile=profile, show_tooltips=show_tooltips))
+        effective = profile.show_tooltips if show_tooltips is None else show_tooltips
+        synced = profile if profile.show_tooltips == effective else replace(profile, show_tooltips=effective)
+        return self.save_config(StoredProjectConfig(profile=synced, show_tooltips=effective))

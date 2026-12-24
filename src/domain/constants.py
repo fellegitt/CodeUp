@@ -38,6 +38,40 @@ OVERVIEW_DOC_PATH: Final[str] = ".codeup/docs/OVERVIEW.md"
 DEFAULT_GEMINI_URL: Final[str] = "https://gemini.google.com/app"
 DEFAULT_AI_STUDIO_URL: Final[str] = "https://aistudio.google.com/"
 
+SUPPORTED_MANIFEST_FILES: Final[tuple[str, ...]] = (
+    "pyproject.toml",
+    "requirements.txt",
+    "build.gradle",
+    "build.gradle.kts",
+    "app/build.gradle",
+    "app/build.gradle.kts",
+    "pubspec.yaml",
+    "package.json",
+)
+ANDROID_MANIFEST_MARKERS: Final[tuple[str, ...]] = (
+    "build.gradle",
+    "build.gradle.kts",
+    "settings.gradle",
+    "settings.gradle.kts",
+    "app/build.gradle",
+    "app/build.gradle.kts",
+)
+PYTHON_MANIFEST_MARKERS: Final[tuple[str, ...]] = (
+    "pyproject.toml",
+    "requirements.txt",
+    "setup.py",
+    "setup.cfg",
+)
+FLUTTER_MANIFEST_MARKERS: Final[tuple[str, ...]] = ("pubspec.yaml",)
+MANIFEST_TECH_LABELS: Final[dict[str, str]] = {
+    "pyproject.toml": "TOML/PyProject",
+    "requirements.txt": "Pip",
+    "build.gradle": "Gradle (Groovy)",
+    "build.gradle.kts": "Gradle (Kotlin DSL)",
+    "pubspec.yaml": "Pub",
+    "package.json": "Node.js",
+}
+
 SYSTEM_LOCKED_INSTRUCTIONS: Final[tuple[tuple[str, str, str], ...]] = (
     (
         "sys_json_contract",

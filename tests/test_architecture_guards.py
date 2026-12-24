@@ -10,7 +10,19 @@ SRC_DIR = ROOT / "src"
 
 MAX_FILE_SLOC = 200
 MAX_FUNC_SLOC = 25
+MAX_NESTING_LEVEL = 3
 MAX_FP_LEN = 140
+_NESTING_NODES = (
+    ast.If,
+    ast.For,
+    ast.AsyncFor,
+    ast.While,
+    ast.With,
+    ast.AsyncWith,
+    ast.Try,
+    ast.TryStar,
+    ast.Match,
+)
 FP_RE = re.compile(r"^#FP:\s+\[V3\|[a-z]+:[CMWL]\]\s+\|\s+.+$")
 
 FORBIDDEN_IO_MODULES = frozenset({
@@ -203,6 +215,43 @@ def test_domain_and_utils_have_no_io() -> None:
     assert not errors, "\n".join(errors)
 
 
+def _max_nesting_depth(stmts: list[ast.stmt], depth: int = 0) -> int:
+    peak = depth
+    for stmt in stmts:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        if isinstance(stmt, _NESTING_NODES):
+            peak = max(peak, _nesting_of_node(stmt, depth + 1))
+    return peak
+
+
+def _nesting_of_node(node: ast.stmt, child_depth: int) -> int:
+    peak = child_depth
+    if isinstance(node, ast.If):
+        peak = max(peak, _max_nesting_depth(node.body, child_depth))
+        if len(node.orelse) == 1 and isinstance(node.orelse[0], ast.If):
+            return max(peak, _nesting_of_node(node.orelse[0], child_depth))
+        return max(peak, _max_nesting_depth(node.orelse, child_depth))
+    if isinstance(node, (ast.For, ast.AsyncFor, ast.While)):
+        peak = max(peak, _max_nesting_depth(node.body, child_depth))
+        return max(peak, _max_nesting_depth(node.orelse, child_depth))
+    if isinstance(node, (ast.With, ast.AsyncWith)):
+        return max(peak, _max_nesting_depth(node.body, child_depth))
+    if isinstance(node, (ast.Try, ast.TryStar)):
+        peak = max(peak, _max_nesting_depth(node.body, child_depth))
+        for handler in node.handlers:
+            peak = max(peak, _max_nesting_depth(handler.body, child_depth))
+        return max(
+            peak,
+            _max_nesting_depth(node.orelse, child_depth),
+            _max_nesting_depth(node.finalbody, child_depth),
+        )
+    if isinstance(node, ast.Match):
+        for case in node.cases:
+            peak = max(peak, _max_nesting_depth(case.body, child_depth))
+    return peak
+
+
 def test_sloc_limits() -> None:
     errors: list[str] = []
     for path in _iter_src_files():
@@ -221,6 +270,22 @@ def test_sloc_limits() -> None:
             fn_sloc = _count_sloc(source, tree, start=node.lineno, end=end_line)
             if fn_sloc > MAX_FUNC_SLOC:
                 errors.append(f"{rel}:{node.name}: {fn_sloc} SLOC > {MAX_FUNC_SLOC}")
+    assert not errors, "\n".join(errors)
+
+
+def test_max_nesting_level() -> None:
+    errors: list[str] = []
+    for path in _iter_src_files():
+        if _is_sloc_exempt(path):
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        rel = path.relative_to(ROOT).as_posix()
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            depth = _max_nesting_depth(node.body)
+            if depth > MAX_NESTING_LEVEL:
+                errors.append(f"{rel}:{node.name}: hĺbka vnorenia {depth} > {MAX_NESTING_LEVEL}")
     assert not errors, "\n".join(errors)
 
 

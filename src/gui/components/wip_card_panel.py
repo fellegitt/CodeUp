@@ -51,6 +51,51 @@ def _build_task_tooltip(task: WipTask) -> str:
     return "\n".join(parts)
 
 
+class ProposalRowWidget(QWidget):
+    """Dedikovaný widget jedného riadku návrhu vylepšenia so správou tooltipov a štýlov."""
+
+    approve_clicked = Signal(str)
+    reject_clicked = Signal(str)
+
+    def __init__(
+        self,
+        proposal: ImprovementProposal,
+        tooltips_enabled: bool = True,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self._proposal_id = proposal.proposal_id
+        self._raw_tooltip = proposal.description.strip()
+        self.setObjectName("proposalRowWidget")
+        row_layout = QHBoxLayout(self)
+        row_layout.setContentsMargins(4, 2, 4, 2)
+        row_layout.setSpacing(6)
+        self.title_label = QLabel(f"[{proposal.category.value}] {proposal.title}", self)
+        self.title_label.setObjectName("proposalTitleLabel")
+        self.add_btn = self._create_action_button("add", "proposalApproveBtn")
+        self.reject_btn = self._create_action_button("close", "proposalRejectBtn")
+        self.add_btn.clicked.connect(lambda _=False: self.approve_clicked.emit(self._proposal_id))
+        self.reject_btn.clicked.connect(lambda _=False: self.reject_clicked.emit(self._proposal_id))
+        row_layout.addWidget(self.title_label, 1)
+        row_layout.addWidget(self.add_btn)
+        row_layout.addWidget(self.reject_btn)
+        self.set_tooltips_enabled(tooltips_enabled)
+
+    def _create_action_button(self, icon_name: str, object_name: str) -> QToolButton:
+        btn = QToolButton(self)
+        btn.setObjectName(object_name)
+        btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        btn.setIcon(get_icon(icon_name))
+        btn.setAutoRaise(True)
+        return btn
+
+    def set_tooltips_enabled(self, enabled: bool) -> None:
+        """Nastaví alebo skryje tooltipy nadpisu a tlačidiel riadku návrhu."""
+        apply_tooltip(self.title_label, self._raw_tooltip, enabled)
+        apply_tooltip(self.add_btn, "Schváli návrh a pridá ho ako úlohu do WIP.", enabled)
+        apply_tooltip(self.reject_btn, "Zamietne a odstráni tento návrh vylepšenia.", enabled)
+
+
 class WipCardPanel(QWidget):
     """Kompaktná WIP karta s prehľadom kola, krokmi a návrhmi vylepšení."""
 
@@ -64,7 +109,7 @@ class WipCardPanel(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._tooltips_enabled = True
-        self._proposal_buttons: list[tuple[QToolButton, QToolButton]] = []
+        self._proposal_rows: list[ProposalRowWidget] = []
         self._task_tooltips: list[tuple[QListWidgetItem, str]] = []
         self._build_ui()
         self._connect_signals()
@@ -165,7 +210,7 @@ class WipCardPanel(QWidget):
 
     def render_proposals(self, proposals: tuple[ImprovementProposal, ...]) -> None:
         """Vykreslí návrhy vylepšení s 1-klik tlačidlami Pridať do WIP a Zamietnuť."""
-        self._proposal_buttons.clear()
+        self._proposal_rows.clear()
         self.proposals_list.clear()
         for prop in proposals:
             if prop.accepted or prop.category not in _VISIBLE_PROPOSAL_CATEGORIES:
@@ -175,32 +220,17 @@ class WipCardPanel(QWidget):
     def _add_proposal_row(self, prop: ImprovementProposal) -> None:
         item = QListWidgetItem(self.proposals_list)
         item.setData(Qt.ItemDataRole.UserRole, prop.proposal_id)
-        row_widget = QWidget(self.proposals_list)
-        row_layout = QHBoxLayout(row_widget)
-        row_layout.setContentsMargins(4, 2, 4, 2)
-        row_layout.setSpacing(6)
-
-        label = QLabel(f"[{prop.category.value}] {prop.title}", row_widget)
-        add_btn = QToolButton(row_widget)
-        add_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        add_btn.setIcon(get_icon("add"))
-        add_btn.setAutoRaise(True)
-        reject_btn = QToolButton(row_widget)
-        reject_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        reject_btn.setIcon(get_icon("close"))
-        reject_btn.setAutoRaise(True)
-        add_btn.clicked.connect(lambda _=False, pid=prop.proposal_id: self.approve_proposal_requested.emit(pid))
-        reject_btn.clicked.connect(lambda _=False, pid=prop.proposal_id: self.reject_proposal_requested.emit(pid))
-        apply_tooltip(add_btn, "Schváli návrh a pridá ho ako úlohu do WIP.", self._tooltips_enabled)
-        apply_tooltip(reject_btn, "Zamietne a odstráni tento návrh vylepšenia.", self._tooltips_enabled)
-
-        row_layout.addWidget(label, 1)
-        row_layout.addWidget(add_btn)
-        row_layout.addWidget(reject_btn)
+        row_widget = ProposalRowWidget(
+            prop,
+            tooltips_enabled=self._tooltips_enabled,
+            parent=self.proposals_list,
+        )
+        row_widget.approve_clicked.connect(self.approve_proposal_requested.emit)
+        row_widget.reject_clicked.connect(self.reject_proposal_requested.emit)
         item.setSizeHint(row_widget.sizeHint())
         self.proposals_list.addItem(item)
         self.proposals_list.setItemWidget(item, row_widget)
-        self._proposal_buttons.append((add_btn, reject_btn))
+        self._proposal_rows.append(row_widget)
 
     def set_tooltips_enabled(self, enabled: bool) -> None:
         """Nastaví alebo skryje slovenské tooltipy všetkých prvkov WIP karty."""
@@ -219,6 +249,5 @@ class WipCardPanel(QWidget):
             apply_tooltip(widget, text, enabled)
         for item, raw_tip in self._task_tooltips:
             item.setToolTip(raw_tip if enabled else "")
-        for add_btn, reject_btn in self._proposal_buttons:
-            apply_tooltip(add_btn, "Schváli návrh a pridá ho ako úlohu do WIP.", enabled)
-            apply_tooltip(reject_btn, "Zamietne a odstráni tento návrh vylepšenia.", enabled)
+        for row_widget in self._proposal_rows:
+            row_widget.set_tooltips_enabled(enabled)

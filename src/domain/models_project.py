@@ -109,6 +109,7 @@ class ProjectProfile:
     limits: ContextLimits = field(default_factory=ContextLimits)
     commands: CommandConfig = field(default_factory=CommandConfig)
     schema_version: int = SCHEMA_VERSION
+    show_tooltips: bool = True
 
     def __post_init__(self) -> None:
         if not self.name.strip():

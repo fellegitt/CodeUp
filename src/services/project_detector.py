@@ -12,7 +12,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from src.domain.constants import CODEUP_DIR
+from src.domain.constants import (
+    ANDROID_MANIFEST_MARKERS,
+    CODEUP_DIR,
+    FLUTTER_MANIFEST_MARKERS,
+    MANIFEST_TECH_LABELS,
+    PYTHON_MANIFEST_MARKERS,
+    SUPPORTED_MANIFEST_FILES,
+)
 from src.domain.enums import PlatformType
 from src.domain.models_project import CommandConfig, ProjectProfile
 from src.domain.result import Result
@@ -39,42 +46,6 @@ _PLATFORM_TECH_LABELS: Final[dict[PlatformType, tuple[str, ...]]] = {
     PlatformType.FLUTTER: ("Flutter", "Dart"),
     PlatformType.GENERIC: ("Generic",),
 }
-
-_MANIFEST_TECH_LABELS: Final[dict[str, str]] = {
-    "pyproject.toml": "TOML/PyProject",
-    "requirements.txt": "Pip",
-    "build.gradle": "Gradle (Groovy)",
-    "build.gradle.kts": "Gradle (Kotlin DSL)",
-    "pubspec.yaml": "Pub",
-    "package.json": "Node.js",
-}
-
-_CANDIDATE_MANIFESTS: Final[tuple[str, ...]] = (
-    "pyproject.toml",
-    "requirements.txt",
-    "build.gradle",
-    "build.gradle.kts",
-    "app/build.gradle",
-    "app/build.gradle.kts",
-    "pubspec.yaml",
-    "package.json",
-)
-
-_ANDROID_MARKERS: Final[tuple[str, ...]] = (
-    "build.gradle",
-    "build.gradle.kts",
-    "settings.gradle",
-    "settings.gradle.kts",
-    "app/build.gradle",
-    "app/build.gradle.kts",
-)
-
-_PYTHON_MARKERS: Final[tuple[str, ...]] = (
-    "pyproject.toml",
-    "requirements.txt",
-    "setup.py",
-    "setup.cfg",
-)
 
 _PKG_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*")
 _GRADLE_DEP_RE = re.compile(
@@ -204,11 +175,11 @@ _MANIFEST_PARSERS: Final[dict[str, Callable[[str], tuple[str, ...]]]] = {
 
 def detect_platform(root_path: Path) -> PlatformType:
     """Rozpozná platformu projektu podľa prítomných konfiguračných súborov."""
-    if (root_path / "pubspec.yaml").is_file():
+    if any((root_path / marker).is_file() for marker in FLUTTER_MANIFEST_MARKERS):
         return PlatformType.FLUTTER
-    if any((root_path / marker).is_file() for marker in _ANDROID_MARKERS):
+    if any((root_path / marker).is_file() for marker in ANDROID_MANIFEST_MARKERS):
         return PlatformType.ANDROID_GRADLE
-    if any((root_path / marker).is_file() for marker in _PYTHON_MARKERS):
+    if any((root_path / marker).is_file() for marker in PYTHON_MANIFEST_MARKERS):
         return PlatformType.PYTHON
     return PlatformType.GENERIC
 
@@ -229,7 +200,7 @@ def extract_dependencies(root_path: Path) -> tuple[tuple[str, ...], tuple[str, .
     """Načíta unikátne závislosti a zoznam nájdených manifestov cez dispatch slovník."""
     dependencies: set[str] = set()
     manifests: list[str] = []
-    for rel_manifest in _CANDIDATE_MANIFESTS:
+    for rel_manifest in SUPPORTED_MANIFEST_FILES:
         file_path = root_path / rel_manifest
         if not file_path.is_file():
             continue
@@ -245,7 +216,7 @@ def extract_dependencies(root_path: Path) -> tuple[tuple[str, ...], tuple[str, .
 def _build_tech_stack(platform: PlatformType, manifests: tuple[str, ...]) -> tuple[str, ...]:
     labels: set[str] = set(_PLATFORM_TECH_LABELS.get(platform, ()))
     for rel_manifest in manifests:
-        label = _MANIFEST_TECH_LABELS.get(Path(rel_manifest).name)
+        label = MANIFEST_TECH_LABELS.get(Path(rel_manifest).name)
         if label:
             labels.add(label)
     return tuple(sorted(labels))

@@ -2,7 +2,20 @@ from __future__ import annotations
 #FP: [V3|ui:C] | Definícia Qt signálov hlavného okna a bezpečného prenosu výsledkov z background vlákna.
 #FD: id=ui.main_window.signals | triggers=user_actions,background_result_ready | inputs=Qt_events | outputs=Signal
 
+from dataclasses import dataclass
+from typing import Any
+
 from PySide6.QtCore import QObject, Signal
+
+from src.domain.result import Result
+
+
+@dataclass(frozen=True, slots=True)
+class BackgroundTaskResult:
+    """Typovaný obal výsledku úlohy na pozadí pre prenos cez Qt signál."""
+
+    op_name: str
+    result: Result[Any]
 
 
 class MainWindowSignals(QObject):
@@ -36,4 +49,4 @@ class MainWindowSignals(QObject):
     screenshot_removed = Signal(str)
     navigation_changed = Signal(int)
     sidebar_toggled = Signal(bool)
-    background_result_ready = Signal(str, object)
+    background_result_ready = Signal(object)

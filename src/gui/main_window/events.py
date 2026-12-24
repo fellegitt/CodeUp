@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import uuid4
@@ -27,8 +26,7 @@ from src.gui.dialogs.instructions_dialog import InstructionsDialog
 from src.gui.dialogs.overview_dialog import OverviewDialog
 from src.gui.dialogs.rules_editor import RulesEditorDialog
 from src.gui.dialogs.settings_dialog import SettingsDialog
-from src.repositories.config_repo import ConfigRepository, StoredProjectConfig
-from src.gui.main_window.signals import MainWindowSignals
+from src.gui.main_window.signals import BackgroundTaskResult, MainWindowSignals
 from src.gui.main_window.view import MainWindowView
 from src.workflows.apply_workflow import ApplyResult
 from src.workflows.pack_workflow import PackResult
@@ -263,24 +261,23 @@ class MainWindowController:
             return
         payload = dlg.result_payload()
         assert payload is not None
-        updated_profile = replace(
+        save_res = self.container.project_workflow.save_settings(
             stored.profile,
-            blacklist=payload.blacklist,
-            limits=replace(stored.profile.limits, max_tokens_per_file=payload.max_tokens_per_file, max_files=payload.max_files),
-            commands=replace(stored.profile.commands, test_command=payload.test_command, lint_command=payload.lint_command),
+            payload.max_tokens_per_file,
+            payload.max_files,
+            payload.test_command,
+            payload.lint_command,
+            payload.show_tooltips,
+            payload.blacklist,
+            payload.gemini_url,
+            payload.ai_studio_url,
         )
-        updated = StoredProjectConfig(
-            profile=updated_profile,
-            show_tooltips=payload.show_tooltips,
-            gemini_url=payload.gemini_url,
-            ai_studio_url=payload.ai_studio_url,
-        )
-        save_res = ConfigRepository(Path(stored.profile.root_path)).save_config(updated)
         if save_res.is_fail:
             self._show_error("Nastavenia", save_res.error or "Uloženie nastavení zlyhalo.")
             return
-        self._apply_blacklist_to_tree(updated_profile.blacklist)
+        self._apply_blacklist_to_tree(save_res.unwrap().profile.blacklist)
         self.view.set_tooltips_enabled(payload.show_tooltips)
+        self._update_budget_meter()
         self.view.set_status_text("Nastavenia projektu a blacklist boli uložené.")
         self.handle_refresh_map()
 
@@ -390,10 +387,17 @@ class MainWindowController:
 
     def _submit_bg[T](self, op_name: str, fn: Callable[[CancelToken], Result[T]], busy_text: str) -> None:
         self.view.set_busy(True, busy_text)
-        self.container.task_runner.submit(fn, on_done=lambda res: self.signals.background_result_ready.emit(op_name, res))
+        self.container.task_runner.submit(
+            fn,
+            on_done=lambda res: self.signals.background_result_ready.emit(
+                BackgroundTaskResult(op_name=op_name, result=res)
+            ),
+        )
 
-    def _on_background_result(self, op_name: str, result: Result[_BgPayload]) -> None:
+    def _on_background_result(self, bg_result: BackgroundTaskResult) -> None:
         self.view.set_busy(False)
+        op_name = bg_result.op_name
+        result: Result[_BgPayload] = bg_result.result
         if result.is_fail:
             self.view.set_status_text(result.error or "Operácia zlyhala.")
             self._show_error("Operácia zlyhala", result.error or "Neznáma chyba.")
