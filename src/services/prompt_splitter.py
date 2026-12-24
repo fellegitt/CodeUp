@@ -43,6 +43,20 @@ class SplitPromptBundle:
     max_files: int
 
 
+@dataclass(frozen=True, slots=True)
+class PackBudgetEstimate:
+    """Živý odhad tokenového rozpočtu, počtu častí prompt_XX a varovaní limitov."""
+
+    total_tokens: int
+    header_tokens: int
+    files_tokens: int
+    estimated_parts: int
+    max_tokens_per_file: int
+    max_files: int
+    warnings: tuple[str, ...] = ()
+    exceeds_limits: bool = False
+
+
 def format_part_filename(index: int, max_files: int = MAX_FILES) -> str:
     """Naformátuje deterministický názov časti prompt_01.txt .. prompt_N.txt."""
     if index < 1:
@@ -175,3 +189,46 @@ def split_prompt_context(
     )
     total_tokens = sum(part.token_count for part in parts)
     return Result.ok(SplitPromptBundle(parts=parts, total_tokens=total_tokens, max_tokens_per_file=max_tokens_per_file, max_files=max_files))
+
+
+def estimate_pack_budget(
+    header_text: str,
+    source_files: tuple[PromptSourceFile, ...] = (),
+    max_tokens_per_file: int = MAX_TOKENS_PER_FILE,
+    max_files: int = MAX_FILES,
+    chars_per_token: float = DEFAULT_CHARS_PER_TOKEN,
+) -> PackBudgetEstimate:
+    """Vypočíta odhad tokenov, počtu častí prompt_XX a varovaní prekročenia limitov."""
+    clean_header = normalize_newlines(header_text).strip()
+    header_tokens = estimate_tokens(clean_header, chars_per_token)
+    warnings: list[str] = []
+    if max_tokens_per_file <= 0 or max_files <= 0:
+        warnings.append("Limity max_tokens_per_file a max_files musia byť kladné.")
+        return PackBudgetEstimate(header_tokens, header_tokens, 0, 1, max_tokens_per_file, max_files, tuple(warnings), True)
+    if header_tokens > max_tokens_per_file:
+        warnings.append(f"Hlavička promptu prekračuje limit ({header_tokens} > {max_tokens_per_file} tokenov).")
+    blocks: list[tuple[str, str, int]] = []
+    files_tokens = 0
+    for src in source_files:
+        block_text = _format_source_block(src.rel_path, src.content)
+        tokens = estimate_tokens(block_text, chars_per_token)
+        files_tokens += tokens
+        if tokens > max_tokens_per_file:
+            warnings.append(f"Súbor '{src.rel_path}' prekračuje limit ({tokens} > {max_tokens_per_file} tokenov).")
+        blocks.append((src.rel_path, block_text, tokens))
+    blocks.sort(key=lambda item: item[0])
+    raw_parts = _pack_into_raw_parts(clean_header, blocks, max_tokens_per_file, chars_per_token)
+    estimated_parts = len(raw_parts)
+    if estimated_parts > max_files:
+        warnings.append(f"Odhadovaný počet častí ({estimated_parts}) prekračuje limit ({max_files}).")
+    total_tokens = sum(part[2] for part in raw_parts)
+    return PackBudgetEstimate(
+        total_tokens=total_tokens,
+        header_tokens=header_tokens,
+        files_tokens=files_tokens,
+        estimated_parts=estimated_parts,
+        max_tokens_per_file=max_tokens_per_file,
+        max_files=max_files,
+        warnings=tuple(warnings),
+        exceeds_limits=bool(warnings),
+    )

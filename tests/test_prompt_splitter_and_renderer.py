@@ -7,11 +7,13 @@ from src.domain.models_patch import TestResult
 from src.domain.models_project import ProjectProfile
 from src.domain.models_wip import WipTask
 from src.services.prompt_renderer import (
+    DEFAULT_SYSTEM_CONTRACT,
     PromptRenderInput,
     QuestionnaireAnswer,
+    build_fix_prompt_suggestion,
     render_prompt,
 )
-from src.services.prompt_splitter import PromptSourceFile, split_prompt_context
+from src.services.prompt_splitter import PromptSourceFile, estimate_pack_budget, split_prompt_context
 from src.utils.token_utils import DEFAULT_CHARS_PER_TOKEN, estimate_tokens
 
 
@@ -35,7 +37,7 @@ def _make_sample_render_input(*, audit_mode: bool = False, overview_markdown: st
             task_id="WIP-02",
             title="Doplniť tooltipy",
             status=WipStatus.TODO,
-            priority=2,
+            priority=1,
         ),
     )
     answers = (
@@ -228,3 +230,40 @@ def test_splitter_rejects_path_traversal() -> None:
     assert split_res.is_fail
     assert split_res.error_code == "INVALID_FILE_PATH"
     assert "../tajne.py" in (split_res.error or "")
+
+
+def test_system_contract_and_wip_priority_ordering() -> None:
+    for key in ("edits", "wip_updates", "test_targets", "need_files", "improvements", "questionnaire", "overview_tldr"):
+        assert key in DEFAULT_SYSTEM_CONTRACT
+    for enum_val in ("write", "replace", "delete"):
+        assert enum_val in DEFAULT_SYSTEM_CONTRACT
+    tasks = (
+        WipTask(task_id="T-LOW", title="Bežná úloha", status=WipStatus.TODO, priority=1),
+        WipTask(task_id="T-HIGH", title="Prioritná úloha", status=WipStatus.TODO, priority=2),
+        WipTask(task_id="T-FAIL", title="Zlyhaná úloha", status=WipStatus.TEST_FAILED, priority=1),
+    )
+    rendered = render_prompt(PromptRenderInput(user_prompt="Skontroluj poradie", coding_rules="Pravidlá.", wip_tasks=tasks)).unwrap()
+    pos_fail = rendered.index("- [!] T-FAIL")
+    pos_high = rendered.index("- [!] T-HIGH")
+    pos_low = rendered.index("- [ ] T-LOW")
+    assert pos_fail < pos_high < pos_low
+
+
+def test_estimate_pack_budget_and_fix_prompt_suggestion() -> None:
+    budget_ok = estimate_pack_budget("Krátka hlavička", (PromptSourceFile("src/a.py", "x = 1\n"),))
+    assert budget_ok.exceeds_limits is False
+    assert budget_ok.estimated_parts == 1
+    assert budget_ok.warnings == ()
+
+    huge_src = PromptSourceFile("src/huge.py", "z" * 1000)
+    budget_warn = estimate_pack_budget("Hlavička", (huge_src,), max_tokens_per_file=50, max_files=1)
+    assert budget_warn.exceeds_limits is True
+    assert any("src/huge.py" in w for w in budget_warn.warnings)
+
+    assert build_fix_prompt_suggestion((), TestResult(command="pytest", passed=True, exit_code=0)) == ""
+    suggestion = build_fix_prompt_suggestion(
+        (WipTask(task_id="W1", title="Opraviť parser", status=WipStatus.TEST_FAILED, files=("src/p.py",)),),
+        TestResult(command="pytest -q", passed=False, exit_code=1, failed_tests=("tests/test_p.py::test_x",)),
+    )
+    assert "W1" in suggestion
+    assert "tests/test_p.py::test_x" in suggestion

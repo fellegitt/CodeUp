@@ -20,6 +20,7 @@ from src.services.wip_state_engine import (
     add_task as engine_add_task,
     approve_proposal as engine_approve_proposal,
     clear_completed_tasks,
+    delete_task as engine_delete_task,
     reject_proposal as engine_reject_proposal,
     toggle_task_priority,
     validate_questionnaire_answers,
@@ -29,6 +30,20 @@ from src.workflows.protocols import WipRepoProtocol
 COMMENT_PREFIX: Final[str] = "__comment__:"
 YES_VALUE: Final[str] = "Áno"
 NO_VALUE: Final[str] = "Nie"
+
+
+def select_active_wip_files(wip_state: RepoWipState) -> tuple[str, ...]:
+    """Vráti unikátne cesty súborov z aktívnych (nedokončených) WIP úloh."""
+    selected: list[str] = []
+    seen: set[str] = set()
+    for task in wip_state.tasks:
+        if task.status == WipStatus.DONE:
+            continue
+        for rel_path in task.files:
+            if rel_path not in seen:
+                seen.add(rel_path)
+                selected.append(rel_path)
+    return tuple(selected)
 
 
 def repo_to_engine_state(repo_state: RepoWipState) -> EngineWipState:
@@ -48,6 +63,7 @@ def repo_to_engine_state(repo_state: RepoWipState) -> EngineWipState:
     return EngineWipState(
         tasks=repo_state.tasks,
         pending_proposals=pending,
+        rejected_proposals=repo_state.rejected_proposals,
         last_verify=verify,
         round_number=round_num,
     )
@@ -71,6 +87,7 @@ def engine_to_repo_state(engine_state: EngineWipState, base_repo: RepoWipState) 
         base_repo,
         tasks=engine_state.tasks,
         improvements=engine_state.pending_proposals,
+        rejected_proposals=engine_state.rejected_proposals,
         last_verify=last_verify,
     )
 
@@ -106,6 +123,10 @@ class WipWorkflow:
     def toggle_priority(self, task_id: str) -> Result[RepoWipState]:
         """Prepne prioritu úlohy [!] a uloží stav."""
         return self._mutate_engine(lambda state: toggle_task_priority(state, task_id))
+
+    def delete_task(self, task_id: str) -> Result[RepoWipState]:
+        """Zmaže úlohu podľa task_id a uloží stav."""
+        return self._mutate_engine(lambda state: engine_delete_task(state, task_id))
 
     def clear_completed(self) -> Result[RepoWipState]:
         """Odstráni dokončené úlohy (status == done) a uloží stav."""
@@ -149,16 +170,7 @@ class WipWorkflow:
         loaded = self.load_state()
         if loaded.is_fail:
             return Result.fail(loaded.error or "Chyba načítania WIP.", loaded.error_code or "WIP_ERROR")
-        selected: list[str] = []
-        seen: set[str] = set()
-        for task in loaded.unwrap().tasks:
-            if task.status == WipStatus.DONE:
-                continue
-            for rel_path in task.files:
-                if rel_path not in seen:
-                    seen.add(rel_path)
-                    selected.append(rel_path)
-        return Result.ok(tuple(selected))
+        return Result.ok(select_active_wip_files(loaded.unwrap()))
 
     def _mutate_engine(self, mutator: object) -> Result[RepoWipState]:
         loaded = self.load_state()

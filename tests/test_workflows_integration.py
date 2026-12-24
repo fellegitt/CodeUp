@@ -243,3 +243,55 @@ def test_background_task_runner_executes_and_cancels() -> None:
         assert res_cancel.error_code == "CANCELLED"
     finally:
         runner.shutdown(wait=True, timeout=2.0)
+
+
+def test_apply_rollback_done_protection_priority_and_rejected_persistence(tmp_path: Path, monkeypatch) -> None:
+    project_dir = _init_sample_project(tmp_path)
+    container = _setup_container(project_dir)
+    original_calc = (project_dir / "src" / "calc.py").read_text(encoding="utf-8")
+
+    container.wip_workflow.add_task(WipTask(task_id="t-done", title="Hotová", status=WipStatus.AWAITING_TEST))
+    container.verify_workflow.verify(["tests/test_calc.py"])
+    container.wip_workflow.add_task(WipTask(task_id="t-prio", title="Dôležitá", status=WipStatus.TODO, priority=1))
+    container.wip_workflow.toggle_priority("t-prio")
+
+    payload_updates = {
+        "edits": [],
+        "wip_updates": [
+            {"task_id": "t-done", "title": "Prepísaná", "status": "todo", "files": []},
+            {"task_id": "t-prio", "title": "Dôležitá", "status": "in_progress", "priority": 1, "files": []},
+        ],
+        "improvements": [
+            {
+                "proposal_id": "imp-rej",
+                "title": "Nechcený návrh",
+                "description": "Zamietnuť ho.",
+                "category": "ui_ux",
+            }
+        ],
+    }
+    res1 = container.apply_workflow.apply_response(json.dumps(payload_updates)).unwrap()
+    tasks_by_id = {t.task_id: t for t in res1.wip_state.tasks}
+    assert tasks_by_id["t-done"].status == WipStatus.DONE
+    assert tasks_by_id["t-prio"].priority == 2
+    assert tasks_by_id["t-prio"].title.startswith("[!]")
+
+    assert container.wip_workflow.reject_proposal("imp-rej").is_ok
+    res2 = container.apply_workflow.apply_response(json.dumps(payload_updates)).unwrap()
+    assert res2.wip_state.improvements == ()
+    assert len(res2.wip_state.rejected_proposals) == 1
+
+    assert container.wip_workflow.delete_task("t-prio").is_ok
+    assert all(t.task_id != "t-prio" for t in container.wip_workflow.load_state().unwrap().tasks)
+    assert container.project_workflow.load_config().is_ok
+    assert container.project_workflow.load_overview().is_ok
+
+    def _fail_write(*_args, **_kwargs):
+        return Result.fail("Simulovaná chyba disku", error_code="IO_ERROR")
+
+    monkeypatch.setattr(container.fs_repo, "write_file", _fail_write)
+    fail_apply = container.apply_workflow.apply_response(
+        json.dumps({"edits": [{"action": "write", "rel_path": "src/calc.py", "content": "# broken\n"}]})
+    )
+    assert fail_apply.is_fail
+    assert (project_dir / "src" / "calc.py").read_text(encoding="utf-8") == original_calc

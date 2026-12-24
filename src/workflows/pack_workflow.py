@@ -18,7 +18,7 @@ from src.workflows.protocols import (
     RulesRepoProtocol,
     WipRepoProtocol,
 )
-from src.workflows.wip_workflow import COMMENT_PREFIX
+from src.workflows.wip_workflow import COMMENT_PREFIX, select_active_wip_files
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,17 +52,7 @@ def _build_renderer_answers(wip_state: RepoWipState) -> tuple[QuestionnaireAnswe
     return tuple(rendered)
 
 
-def _auto_select_from_wip(wip_state: RepoWipState) -> tuple[str, ...]:
-    selected: list[str] = []
-    seen: set[str] = set()
-    for task in wip_state.tasks:
-        if task.status == WipStatus.DONE:
-            continue
-        for rel_path in task.files:
-            if rel_path not in seen:
-                seen.add(rel_path)
-                selected.append(rel_path)
-    return tuple(selected)
+
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,7 +84,7 @@ class PackWorkflow:
         wip_state = wip_res.unwrap() if wip_res.is_ok else RepoWipState()
         if wip_res.is_fail and wip_res.error_code not in ("NOT_FOUND", "FILE_NOT_FOUND"):
             return Result.fail(wip_res.error or "Chyba čítania WIP.", wip_res.error_code or "WIP_ERROR")
-        resolved_files = tuple(dict.fromkeys(selected_files)) if selected_files is not None else _auto_select_from_wip(wip_state)
+        resolved_files = tuple(dict.fromkeys(selected_files)) if selected_files is not None else select_active_wip_files(wip_state)
         src_res = self._load_source_files(resolved_files)
         if src_res.is_fail:
             return Result.fail(src_res.error or "Chyba čítania súborov.", src_res.error_code or "IO_ERROR")

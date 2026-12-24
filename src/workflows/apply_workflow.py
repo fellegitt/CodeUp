@@ -10,12 +10,14 @@ from src.domain.enums import WipStatus
 from src.domain.models_wip import WipTask
 from src.domain.result import Result
 from src.repositories.wip_repo import WipState as RepoWipState
-from src.services.overview_generator import generate_overview_markdown
 from src.services.patch_planner import PlannedPatch, plan_patch
-from src.services.project_detector import detect_project
-from src.services.project_mapper import scan_project_map
 from src.services.response_parser import ParsedAiResponse, parse_ai_response
-from src.services.wip_state_engine import apply_improvement_proposals
+from src.services.wip_state_engine import (
+    PRIORITY_PREFIX,
+    apply_improvement_proposals,
+    is_high_priority,
+)
+from src.workflows.project_workflow import regenerate_map_and_overview
 from src.workflows.protocols import ConfigRepoProtocol, MapRepoProtocol, ProjectFsRepoProtocol, WipRepoProtocol
 from src.workflows.wip_workflow import engine_to_repo_state, repo_to_engine_state
 
@@ -35,8 +37,15 @@ def _merge_wip_updates(existing_tasks: tuple[WipTask, ...], updates: Sequence[Wi
     task_map: dict[str, WipTask] = {t.task_id: t for t in existing_tasks}
     order: list[str] = [t.task_id for t in existing_tasks]
     for upd in updates:
+        existing = task_map.get(upd.task_id)
+        if existing is not None and existing.status == WipStatus.DONE:
+            continue
         safe_status = WipStatus.AWAITING_TEST if upd.status == WipStatus.DONE else upd.status
-        safe_task = replace(upd, status=safe_status)
+        priority = max(existing.priority, upd.priority) if existing is not None else upd.priority
+        title = upd.title
+        if existing is not None and is_high_priority(existing) and not title.startswith(PRIORITY_PREFIX):
+            title = f"{PRIORITY_PREFIX} {title}"
+        safe_task = replace(upd, status=safe_status, priority=priority, title=title)
         if upd.task_id not in task_map:
             order.append(upd.task_id)
         task_map[upd.task_id] = safe_task
@@ -72,7 +81,11 @@ class ApplyWorkflow:
             return Result.fail(undo_res.error or "Záloha undo zlyhala.", undo_res.error_code or "UNDO_ERROR")
         write_res = self._write_planned_changes(planned)
         if write_res.is_fail:
-            return Result.fail(write_res.error or "Zápis zmien zlyhal.", write_res.error_code or "IO_ERROR")
+            self.fs_repo.restore_undo_snapshot(undo_res.unwrap())
+            return Result.fail(
+                f"{write_res.error or 'Zápis zmien zlyhal.'} (vykonaný automatický rollback)",
+                write_res.error_code or "IO_ERROR",
+            )
         wip_res = self._apply_wip_and_metadata(parsed)
         if wip_res.is_fail:
             return Result.fail(wip_res.error or "Aktualizácia WIP zlyhala.", wip_res.error_code or "WIP_ERROR")
@@ -135,20 +148,9 @@ class ApplyWorkflow:
         return Result.ok(updated_repo)
 
     def _update_overview_tldr(self, tldr: str) -> None:
-        prof_res = self.config_repo.load_profile()
-        if prof_res.is_fail:
-            return
-        det_res = detect_project(self.project_root, custom_commands=prof_res.unwrap().commands)
-        snap_res = scan_project_map(self.project_root)
-        if det_res.is_fail or snap_res.is_fail:
-            return
-        existing_ov = self.map_repo.load_overview().unwrap_or("")
-        ov_res = generate_overview_markdown(
-            project_name=prof_res.unwrap().name,
-            detected=det_res.unwrap(),
-            entries=snap_res.unwrap().entries,
+        regenerate_map_and_overview(
+            project_root=self.project_root,
+            config_repo=self.config_repo,
+            map_repo=self.map_repo,
             overview_tldr=tldr,
-            existing_markdown=existing_ov or None,
         )
-        if ov_res.is_ok:
-            self.map_repo.save_overview(ov_res.unwrap())

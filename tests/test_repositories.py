@@ -147,3 +147,52 @@ def test_project_fs_repo_prompt_cleanup_and_undo_cycle(tmp_path: Path) -> None:
     assert set(restore_res.unwrap()) == {"src/existing.py", "src/created.py"}
     assert (tmp_path / "src" / "existing.py").read_text(encoding="utf-8") == "povodny = 1\n"
     assert not (tmp_path / "src" / "created.py").exists()
+
+
+def test_project_fs_repo_rotating_undo_history_and_symlink_containment(tmp_path: Path) -> None:
+    repo = ProjectFsRepository(project_root=tmp_path)
+    for idx in range(12):
+        repo.write_file("src/counter.py", f"v = {idx}\n")
+        assert repo.create_undo_snapshot(["src/counter.py"]).is_ok
+    history_files = sorted((tmp_path / ".codeup" / "history").glob("undo_*.json"))
+    assert len(history_files) == 10
+    assert repo.write_file("src/counter.py", "v = 999\n").is_ok
+    assert repo.restore_undo_snapshot().is_ok
+    assert (tmp_path / "src" / "counter.py").read_text(encoding="utf-8") == "v = 11\n"
+    assert repo.restore_undo_snapshot().is_ok
+    assert (tmp_path / "src" / "counter.py").read_text(encoding="utf-8") == "v = 10\n"
+
+    outside = tmp_path.parent / "outside_secret.txt"
+    outside.write_text("tajne", encoding="utf-8")
+    link_path = tmp_path / "src" / "escape_link.txt"
+    try:
+        link_path.symlink_to(outside)
+    except OSError:
+        return
+    assert repo.read_file("src/escape_link.txt").error_code == "INVALID_PATH"
+
+
+def test_map_repo_full_entry_cache_and_wip_rejected_proposals(tmp_path: Path) -> None:
+    map_repo = MapRepository(project_root=tmp_path)
+    full_cache = {
+        "src/a.py": {
+            "rel_path": "src/a.py",
+            "mtime_ns": 1000,
+            "size_bytes": 42,
+            "fp_header": "[V3|dom:C] | Popis",
+            "symbols": ["class A"],
+        }
+    }
+    assert map_repo.save_cache(full_cache).is_ok
+    assert map_repo.load_cache().unwrap() == full_cache
+
+    wip_repo = WipRepository(project_root=tmp_path)
+    rejected = ImprovementProposal(
+        proposal_id="rej-1",
+        title="Zamietnutý",
+        description="Neaplikovať",
+        category=ImprovementCategory.UI_UX,
+    )
+    state = WipState(rejected_proposals=(rejected,))
+    assert wip_repo.save(state).is_ok
+    assert wip_repo.load().unwrap().rejected_proposals == (rejected,)

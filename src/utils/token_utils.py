@@ -1,9 +1,11 @@
 from __future__ import annotations
-
 #FP: [V3|util:C] | Deterministický odhad tokenov a skracovanie textu so zachovaním hlavy a konca.
+
 import math
 
-DEFAULT_CHARS_PER_TOKEN: float = 3.426
+from src.domain.constants import DEFAULT_TOKEN_COEFFICIENT
+
+DEFAULT_CHARS_PER_TOKEN: float = DEFAULT_TOKEN_COEFFICIENT
 TRUNCATION_MARKER: str = "\n... [výstup skrátený] ...\n"
 
 

@@ -8,7 +8,10 @@ from src.domain.enums import PlatformType
 from src.domain.models_project import CommandConfig
 from src.services.overview_generator import extract_existing_tldr, generate_overview_markdown
 from src.services.project_detector import detect_project
-from src.services.project_mapper import deserialize_cache, scan_project_map, serialize_cache
+import subprocess
+from types import SimpleNamespace
+import pytest
+from src.services.project_mapper import deserialize_cache, list_git_modified_files, scan_project_map, serialize_cache
 
 
 def _create_python_project(root: Path) -> None:
@@ -209,3 +212,32 @@ def test_error_results_for_invalid_inputs(tmp_path: Path) -> None:
     _create_python_project(tmp_path)
     detected = detect_project(tmp_path).unwrap()
     assert generate_overview_markdown("   ", detected, ()).is_fail
+
+
+def test_mapper_pyw_gitignore_ignore_patterns_and_git_modified(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "src").mkdir()
+    (tmp_path / ".gitignore").write_text("ignored_dir/\n*.secret.py\n", encoding="utf-8")
+    (tmp_path / "ignored_dir").mkdir()
+    (tmp_path / "ignored_dir" / "skip.py").write_text("def x(): pass\n", encoding="utf-8")
+    (tmp_path / "src" / "a.secret.py").write_text("def s(): pass\n", encoding="utf-8")
+    (tmp_path / "src" / "custom_skip.py").write_text("def c(): pass\n", encoding="utf-8")
+    (tmp_path / "run_app.pyw").write_text("def launch() -> None:\n    pass\n", encoding="utf-8")
+
+    snap = scan_project_map(tmp_path, ignore_patterns=("custom_skip.py",)).unwrap()
+    paths = [e.rel_path for e in snap.entries]
+    assert paths == ["run_app.pyw"]
+    assert "def launch" in snap.entries[0].symbols
+
+    def _fake_git(*_args: object, **_kwargs: object) -> SimpleNamespace:
+        return SimpleNamespace(returncode=0, stdout=" M run_app.pyw\n?? missing.py\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", _fake_git)
+    git_res = list_git_modified_files(tmp_path)
+    assert git_res.is_ok
+    assert git_res.unwrap() == ("run_app.pyw",)
+
+    def _fake_timeout(*_args: object, **_kwargs: object) -> SimpleNamespace:
+        raise subprocess.TimeoutExpired(cmd="git", timeout=5)
+
+    monkeypatch.setattr(subprocess, "run", _fake_timeout)
+    assert list_git_modified_files(tmp_path).error_code == "GIT_TIMEOUT"

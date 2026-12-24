@@ -10,7 +10,7 @@ UTF8_ENCODING: Final[str] = "utf-8"
 MAX_TOKENS_PER_FILE: Final[int] = 40000
 MAX_FILES: Final[int] = 10
 COMMAND_TIMEOUT_SEC: Final[int] = 120
-DEFAULT_TOKEN_COEFFICIENT: Final[float] = 3.5
+DEFAULT_TOKEN_COEFFICIENT: Final[float] = 3.426
 
 CODING_RULES_COUNT: Final[int] = 16
 MAX_SLOC_PER_FILE: Final[int] = 200

@@ -3,14 +3,22 @@ from __future__ import annotations
 #FD: id=svc.prompt_renderer | trigger=build_prompt | input=PromptRenderInput | output=Result[str]
 #FD: id=svc.prompt_renderer.rules | trigger=apply_placeholders | input=rules,python_version,stack | output=str
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from src.domain.constants import DEFAULT_PYTHON_VERSION, OVERVIEW_DOC_PATH
-from src.domain.enums import PlatformType, WipStatus
+from src.domain.enums import (
+    ImprovementCategory,
+    PatchAction,
+    PlatformType,
+    QuestionType,
+    WipStatus,
+)
 from src.domain.models_patch import TestResult
 from src.domain.models_project import ProjectProfile
 from src.domain.models_wip import WipTask
 from src.domain.result import Result
+from src.services.wip_state_engine import is_high_priority
 from src.utils.text_utils import format_section, sanitize_text
 from src.utils.token_utils import truncate_head_tail
 
@@ -18,15 +26,21 @@ DEFAULT_TEST_OUTPUT_MAX_CHARS: int = 2400
 PLACEHOLDER_PYTHON_VERSION: str = "{{python_version}}"
 PLACEHOLDER_STACK: str = "{{stack}}"
 
+_PATCH_ACTIONS_DOC: str = "|".join(a.value for a in PatchAction)
+_WIP_STATUSES_DOC: str = "|".join(s.value for s in WipStatus)
+_IMP_CATEGORIES_DOC: str = "|".join(c.value for c in ImprovementCategory)
+_QUESTION_TYPES_DOC: str = "|".join(q.value for q in QuestionType)
+
 DEFAULT_SYSTEM_CONTRACT: str = (
     "Vráť odpoveď výhradne ako platný UTF-8 JSON objekt bez markdown komentárov a koncových čiarok.\n"
-    "Povinné polia odpovede:\n"
-    "- `plan_id` (str): identifikátor plánu\n"
-    "- `summary` (str): stručný súhrn vykonaných zmien\n"
-    "- `operations` (list): zoznam operácií s kľúčmi `action`, `rel_path`, `content` alebo `search`/`replace`\n"
-    "- `verify_commands` (list[str]): cielené príkazy na overenie zmien\n"
-    "- `improvements` (list): voliteľné návrhy na zlepšenie\n"
-    "- `required_files` (list[str]): nové nepriložené súbory, ak kontext chýba"
+    "Kanonická schéma JSON odpovede:\n"
+    f"- `edits` (povinný list): zoznam operácií s kľúčmi `action` ({_PATCH_ACTIONS_DOC}), `rel_path`, `content` (pre write) alebo `search`/`replace` (pre replace)\n"
+    f"- `wip_updates` (voliteľný list): položky s `task_id`, `title`, `status` ({_WIP_STATUSES_DOC}), `files`, `priority` (1=normálna, 2=vysoká)\n"
+    "- `test_targets` (voliteľný list[str]): cielené testovacie súbory alebo príkazy na overenie zmien\n"
+    "- `need_files` (voliteľný list[str]): nové nepriložené relatívne cesty súborov, ak chýba kontext\n"
+    f"- `improvements` (voliteľný list): návrhy s `proposal_id`, `title`, `description`, `category` ({_IMP_CATEGORIES_DOC}), `files`\n"
+    f"- `questionnaire` (voliteľný objekt|null): `questionnaire_id`, `title`, `questions` (`question_id`, `prompt`, `question_type`: {_QUESTION_TYPES_DOC}, `options`: [{{`option_id`, `label`, `description`}}], `required`)\n"
+    "- `overview_tldr` (voliteľný str|null): stručné 2-3 vetové zhrnutie pre docs/OVERVIEW.md"
 )
 
 _PLATFORM_STACK_LABELS: dict[PlatformType, str] = {
@@ -93,13 +107,19 @@ def _resolve_stack(data: PromptRenderInput) -> str:
     return _PLATFORM_STACK_LABELS[PlatformType.PYTHON]
 
 
+def _wip_sort_key(task: WipTask) -> tuple[int, int, int, str]:
+    failed_rank = 0 if task.status == WipStatus.TEST_FAILED else 1
+    high_rank = 0 if is_high_priority(task) else 1
+    return (failed_rank, high_rank, -task.priority, task.task_id)
+
+
 def _format_wip_backlog(tasks: tuple[WipTask, ...]) -> str:
     if not tasks:
         return "Žiadne aktívne WIP úlohy."
-    ordered = sorted(tasks, key=lambda item: (item.priority, item.task_id))
+    ordered = sorted(tasks, key=_wip_sort_key)
     lines: list[str] = []
     for task in ordered:
-        is_high = task.priority == 1 or task.status == WipStatus.TEST_FAILED
+        is_high = is_high_priority(task) or task.status == WipStatus.TEST_FAILED
         marker = "[!]" if is_high else "[ ]"
         lines.append(f"- {marker} {task.task_id} (P{task.priority}, {task.status.value}): {sanitize_text(task.title)}")
         if task.files:
@@ -179,3 +199,27 @@ def render_prompt(data: PromptRenderInput) -> Result[str]:
         return Result.fail("Systémový AI JSON kontrakt nesmie byť prázdny.", error_code="EMPTY_SYSTEM_CONTRACT")
     rendered = [format_section(title, body, level=2) for title, body in _build_sections(data)]
     return Result.ok("\n\n".join(rendered))
+
+
+def build_fix_prompt_suggestion(
+    wip_tasks: Sequence[WipTask] = (),
+    last_test_result: TestResult | None = None,
+) -> str:
+    """Zostaví návrh Fix promptu na 1 klik zo zlyhaných testov a test_failed WIP úloh."""
+    failed_tasks = [t for t in wip_tasks if t.status == WipStatus.TEST_FAILED]
+    failed_tests = ()
+    if last_test_result is not None and not last_test_result.passed:
+        failed_tests = last_test_result.failed_tests
+    if not failed_tasks and not failed_tests and (last_test_result is None or last_test_result.passed):
+        return ""
+    lines = ["Oprav zlyhané testy a nadväzujúce WIP úlohy:"]
+    for task in failed_tasks:
+        lines.append(f"- Úloha {task.task_id}: {sanitize_text(task.title)}")
+        if task.files:
+            lines.append(f"  Súbory: {', '.join(task.files)}")
+    if last_test_result is not None and not last_test_result.passed:
+        lines.append(f"- Zlyhaný príkaz: {sanitize_text(last_test_result.command)} (exit={last_test_result.exit_code})")
+    for test_name in failed_tests:
+        lines.append(f"- Zlyhaný test: {sanitize_text(test_name)}")
+    lines.append("Zachovaj všetky prechádzajúce testy a vráť cielenú opravu.")
+    return "\n".join(lines)

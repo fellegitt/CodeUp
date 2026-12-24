@@ -11,9 +11,6 @@ from src.domain.models_project import ProjectProfile
 from src.domain.models_wip import RoundStats as RepoRoundStats
 from src.domain.result import Result
 from src.repositories.wip_repo import WipState as RepoWipState
-from src.services.overview_generator import generate_overview_markdown
-from src.services.project_detector import detect_project
-from src.services.project_mapper import scan_project_map
 from src.services.wip_state_engine import (
     RoundStats as EngineRoundStats,
     VerifyReport,
@@ -27,6 +24,7 @@ from src.workflows.protocols import (
     MapRepoProtocol,
     WipRepoProtocol,
 )
+from src.workflows.project_workflow import regenerate_map_and_overview
 from src.workflows.wip_workflow import engine_to_repo_state, repo_to_engine_state
 
 
@@ -120,21 +118,9 @@ class VerifyWorkflow:
         return Result.ok((next_repo, stats))
 
     def _regenerate_map_and_overview(self, profile: ProjectProfile) -> None:
-        det_res = detect_project(self.project_root, custom_commands=profile.commands)
-        snap_res = scan_project_map(self.project_root)
-        if snap_res.is_fail:
-            return
-        snapshot = snap_res.unwrap()
-        self.map_repo.save_map(snapshot.map_text)
-        self.map_repo.save_cache({e.rel_path: float(e.mtime_ns) for e in snapshot.entries})
-        if det_res.is_fail:
-            return
-        existing_ov = self.map_repo.load_overview().unwrap_or("")
-        ov_res = generate_overview_markdown(
-            project_name=profile.name,
-            detected=det_res.unwrap(),
-            entries=snapshot.entries,
-            existing_markdown=existing_ov or None,
+        regenerate_map_and_overview(
+            project_root=self.project_root,
+            config_repo=self.config_repo,
+            map_repo=self.map_repo,
+            profile=profile,
         )
-        if ov_res.is_ok:
-            self.map_repo.save_overview(ov_res.unwrap())

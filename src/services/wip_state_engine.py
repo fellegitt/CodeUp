@@ -283,6 +283,14 @@ def toggle_task_priority(state: WipState, task_id: str) -> Result[WipState]:
     return Result.ok(replace(state, tasks=tuple(updated)))
 
 
+def delete_task(state: WipState, task_id: str) -> Result[WipState]:
+    """Odstráni WIP úlohu podľa jej task_id."""
+    remaining = tuple(task for task in state.tasks if task.task_id != task_id)
+    if len(remaining) == len(state.tasks):
+        return Result.fail(f"Úloha '{task_id}' nebola nájdená.", error_code="TASK_NOT_FOUND")
+    return Result.ok(replace(state, tasks=remaining))
+
+
 def clear_completed_tasks(state: WipState) -> WipState:
     """Odstráni z WIP všetky dokončené úlohy so stavom done."""
     return replace(state, tasks=tuple(task for task in state.tasks if task.status != WipStatus.DONE))

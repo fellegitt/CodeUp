@@ -5,15 +5,22 @@ from __future__ import annotations
 #FD: inputs=root_path,ignore_dirs,cache | outputs=Result[ProjectMapSnapshot],str
 
 import ast
+import fnmatch
+import logging
 import os
 import re
+import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
+from src.domain.constants import UTF8_ENCODING
 from src.domain.result import Result
 from src.utils.path_utils import normalize_slashes, validate_relative_path
+
+_LOG = logging.getLogger(__name__)
+GIT_STATUS_TIMEOUT_SEC: Final[float] = 5.0
 
 DEFAULT_IGNORE_DIRS: Final[frozenset[str]] = frozenset(
     {
@@ -130,6 +137,7 @@ def _scan_ts(content: str) -> tuple[str, tuple[str, ...]]:
 
 _EXT_SCANNERS: Final[dict[str, Callable[[str], tuple[str, tuple[str, ...]]]]] = {
     ".py": _scan_python,
+    ".pyw": _scan_python,
     ".kt": _scan_jvm_like,
     ".java": _scan_jvm_like,
     ".dart": _scan_dart,
@@ -138,24 +146,77 @@ _EXT_SCANNERS: Final[dict[str, Callable[[str], tuple[str, tuple[str, ...]]]]] = 
 }
 
 
-def _iter_supported_files(root_path: Path, ignore_dirs: frozenset[str]) -> list[tuple[str, Path]]:
+def _load_gitignore_patterns(root_path: Path) -> tuple[str, ...]:
+    gitignore = root_path / ".gitignore"
+    if not gitignore.is_file():
+        return ()
+    try:
+        raw_lines = gitignore.read_text(encoding=UTF8_ENCODING, errors="replace").splitlines()
+    except OSError:
+        return ()
+    patterns: list[str] = []
+    for line in raw_lines:
+        clean = line.strip()
+        if not clean or clean.startswith("#") or clean.startswith("!"):
+            continue
+        patterns.append(clean)
+    return tuple(patterns)
+
+
+def _matches_ignore(rel_path: str, name: str, patterns: tuple[str, ...]) -> bool:
+    for pattern in patterns:
+        pat = normalize_slashes(pattern).lstrip("/")
+        if not pat:
+            continue
+        if pat.endswith("/"):
+            dir_pat = pat.rstrip("/")
+            if name == dir_pat or rel_path == dir_pat or rel_path.startswith(f"{dir_pat}/"):
+                return True
+        elif "/" in pat:
+            if fnmatch.fnmatch(rel_path, pat):
+                return True
+        elif fnmatch.fnmatch(name, pat) or fnmatch.fnmatch(rel_path, pat):
+            return True
+    return False
+
+
+def _iter_supported_files(
+    root_path: Path,
+    ignore_dirs: frozenset[str],
+    ignore_patterns: tuple[str, ...] = (),
+) -> list[tuple[str, Path]]:
     collected: list[tuple[str, Path]] = []
-    for current_root, dir_names, file_names in os.walk(root_path):
-        dir_names[:] = sorted(name for name in dir_names if name not in ignore_dirs)
+    for current_root, dir_names, file_names in os.walk(root_path, onerror=lambda _err: None):
         base_dir = Path(current_root)
+        rel_dir = normalize_slashes(str(base_dir.relative_to(root_path))) if base_dir != root_path else ""
+        kept_dirs: list[str] = []
+        for name in sorted(dir_names):
+            dir_rel = f"{rel_dir}/{name}" if rel_dir else name
+            if name in ignore_dirs or _matches_ignore(dir_rel, name, ignore_patterns):
+                continue
+            kept_dirs.append(name)
+        dir_names[:] = kept_dirs
         for file_name in sorted(file_names):
             full_path = base_dir / file_name
             if full_path.suffix.lower() not in _EXT_SCANNERS:
                 continue
-            raw_rel = normalize_slashes(str(full_path.relative_to(root_path)))
-            rel_path = validate_relative_path(raw_rel)
+            try:
+                rel_path = validate_relative_path(normalize_slashes(str(full_path.relative_to(root_path))))
+            except ValueError:
+                continue
+            if _matches_ignore(rel_path, file_name, ignore_patterns):
+                continue
             collected.append((rel_path, full_path))
     return sorted(collected, key=lambda item: item[0])
 
 
-def _scan_single_file(rel_path: str, file_path: Path) -> FileMapEntry:
-    stat_info = file_path.stat()
-    content = file_path.read_text(encoding="utf-8", errors="replace")
+def _scan_single_file(rel_path: str, file_path: Path) -> FileMapEntry | None:
+    try:
+        stat_info = file_path.stat()
+        content = file_path.read_text(encoding=UTF8_ENCODING, errors="replace")
+    except OSError as exc:
+        _LOG.warning("Preskakujem nedostupný súbor %s: %s", rel_path, exc)
+        return None
     scanner = _EXT_SCANNERS[file_path.suffix.lower()]
     fp_header, symbols = scanner(content)
     return FileMapEntry(
@@ -184,28 +245,36 @@ def scan_project_map(
     root_path: Path,
     ignore_dirs: frozenset[str] | None = None,
     cache: Mapping[str, FileMapEntry] | None = None,
+    ignore_patterns: Sequence[str] = (),
 ) -> Result[ProjectMapSnapshot]:
-    """Vykoná inkrementálny sken súborov projektu s využitím externej mtime cache."""
+    """Vykoná inkrementálny sken súborov projektu s cache, .gitignore a ignore_patterns."""
     if not root_path.exists() or not root_path.is_dir():
         return Result.fail(
             error=f"Koreňový priečinok projektu neexistuje: {root_path}",
             error_code="INVALID_PROJECT_ROOT",
         )
     active_ignores = DEFAULT_IGNORE_DIRS if ignore_dirs is None else ignore_dirs
+    all_patterns = tuple(dict.fromkeys((*_load_gitignore_patterns(root_path), *ignore_patterns)))
     previous_cache = cache if cache is not None else {}
     entries: list[FileMapEntry] = []
     updated_cache: dict[str, FileMapEntry] = {}
     reused_count = 0
     scanned_count = 0
-    for rel_path, full_path in _iter_supported_files(root_path, active_ignores):
-        stat_info = full_path.stat()
+    for rel_path, full_path in _iter_supported_files(root_path, active_ignores, all_patterns):
+        try:
+            stat_info = full_path.stat()
+        except OSError:
+            continue
         cached = previous_cache.get(rel_path)
         if cached and cached.mtime_ns == stat_info.st_mtime_ns and cached.size_bytes == stat_info.st_size:
-            entry = cached
+            entry: FileMapEntry | None = cached
             reused_count += 1
         else:
             entry = _scan_single_file(rel_path, full_path)
-            scanned_count += 1
+            if entry is not None:
+                scanned_count += 1
+        if entry is None:
+            continue
         entries.append(entry)
         updated_cache[rel_path] = entry
     sorted_entries = tuple(sorted(entries, key=lambda item: item.rel_path))
@@ -218,6 +287,47 @@ def scan_project_map(
             scanned_count=scanned_count,
         )
     )
+
+
+def list_git_modified_files(
+    root_path: Path,
+    timeout_sec: float = GIT_STATUS_TIMEOUT_SEC,
+) -> Result[tuple[str, ...]]:
+    """Bezpečne získa zoznam lokálne upravených alebo nových súborov cez git status."""
+    if not root_path.is_dir():
+        return Result.fail(f"Koreňový priečinok neexistuje: {root_path}", error_code="INVALID_PROJECT_ROOT")
+    try:
+        completed = subprocess.run(
+            ["git", "status", "--porcelain", "-uall"],
+            cwd=root_path,
+            capture_output=True,
+            text=True,
+            encoding=UTF8_ENCODING,
+            errors="replace",
+            timeout=timeout_sec,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return Result.fail("Príkaz git status vypršal.", error_code="GIT_TIMEOUT")
+    except FileNotFoundError:
+        return Result.fail("Príkaz git nie je dostupný v PATH.", error_code="GIT_NOT_FOUND")
+    except OSError as exc:
+        return Result.fail(f"Chyba spustenia git status: {exc}", error_code="GIT_ERROR")
+    if completed.returncode != 0:
+        detail = completed.stderr.strip() or completed.stdout.strip() or "Repozitár nie je git projekt."
+        return Result.fail(detail, error_code="GIT_ERROR")
+    found: list[str] = []
+    for raw_line in completed.stdout.splitlines():
+        if len(raw_line) < 4:
+            continue
+        raw_path = raw_line[3:].split(" -> ")[-1].strip().strip('"')
+        try:
+            rel = validate_relative_path(normalize_slashes(raw_path))
+        except ValueError:
+            continue
+        if (root_path / rel).is_file():
+            found.append(rel)
+    return Result.ok(tuple(sorted(set(found))))
 
 
 def serialize_cache(cache: Mapping[str, FileMapEntry]) -> dict[str, dict[str, object]]:

@@ -39,6 +39,7 @@ class WipState:
     tasks: tuple[WipTask, ...] = ()
     round_stats: tuple[RoundStats, ...] = ()
     improvements: tuple[ImprovementProposal, ...] = ()
+    rejected_proposals: tuple[ImprovementProposal, ...] = ()
     questionnaire: Questionnaire | None = None
     answers: tuple[QuestionAnswer, ...] = ()
     last_verify: TestResult | None = None
@@ -224,6 +225,7 @@ def _serialize_state(state: WipState) -> dict[str, Any]:
         "tasks": [_ser_task(t) for t in state.tasks],
         "round_stats": [_ser_stats(s) for s in state.round_stats],
         "improvements": [_ser_improvement(p) for p in state.improvements],
+        "rejected_proposals": [_ser_improvement(p) for p in state.rejected_proposals],
         "questionnaire": _ser_questionnaire(state.questionnaire),
         "answers": [{"question_id": a.question_id, "values": list(a.values)} for a in state.answers],
         "last_verify": _ser_verify(state.last_verify),
@@ -242,6 +244,7 @@ def _deserialize_state(raw: dict[str, Any]) -> WipState:
         tasks=tuple(_deser_task(t) for t in _as_list(raw.get("tasks"), "tasks")),
         round_stats=tuple(_deser_stats(s) for s in _as_list(raw.get("round_stats"), "round_stats")),
         improvements=tuple(_deser_improvement(p) for p in _as_list(raw.get("improvements"), "improvements")),
+        rejected_proposals=tuple(_deser_improvement(p) for p in _as_list(raw.get("rejected_proposals"), "rejected_proposals")),
         questionnaire=_deser_questionnaire(raw.get("questionnaire")),
         answers=answers, last_verify=_deser_verify(raw.get("last_verify")),
         schema_version=_as_int(raw.get("schema_version"), "schema_version", SCHEMA_VERSION),

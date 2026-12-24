@@ -20,7 +20,9 @@ from src.utils.text_utils import (
     sanitize_text,
     strip_emojis,
 )
+from src.domain.constants import DEFAULT_TOKEN_COEFFICIENT
 from src.utils.token_utils import (
+    DEFAULT_CHARS_PER_TOKEN,
     estimate_tokens,
     truncate_head_tail,
     truncate_to_token_budget,
@@ -84,6 +86,7 @@ def test_json_utils_invalid_inputs() -> None:
 
 
 def test_token_utils_estimate_and_truncation() -> None:
+    assert DEFAULT_CHARS_PER_TOKEN == DEFAULT_TOKEN_COEFFICIENT
     assert estimate_tokens("") == 0
     assert estimate_tokens("a" * 35) == estimate_tokens("a" * 35)
     assert estimate_tokens("abcd", chars_per_token=2.0) == 2
