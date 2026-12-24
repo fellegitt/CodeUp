@@ -1,0 +1,26 @@
+from __future__ import annotations
+#FP: [V3|ui:C] | Definícia Qt signálov hlavného okna a bezpečného prenosu výsledkov z background vlákna.
+#FD: id=ui.main_window.signals | triggers=user_actions,background_result_ready | inputs=Qt_events | outputs=Signal
+
+from PySide6.QtCore import QObject, Signal
+
+
+class MainWindowSignals(QObject):
+    """Centrálne Qt signály spájajúce deklaratívny view s radičom udalostí."""
+
+    open_project_requested = Signal(str)
+    refresh_map_requested = Signal()
+    auto_select_wip_requested = Signal()
+    pack_requested = Signal()
+    overview_audit_requested = Signal()
+    apply_clipboard_requested = Signal()
+    undo_requested = Signal()
+    run_tests_requested = Signal()
+    open_rules_editor_requested = Signal()
+    open_overview_dialog_requested = Signal()
+    toggle_priority_requested = Signal(str)
+    clear_completed_requested = Signal()
+    approve_proposal_requested = Signal(str)
+    reject_proposal_requested = Signal(str)
+    save_questionnaire_requested = Signal()
+    background_result_ready = Signal(str, object)

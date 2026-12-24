@@ -1,0 +1,64 @@
+from __future__ import annotations
+#FP: [V3|test:C] | Unit testy kontrastnej témy, globálnych tooltipov a schránkových operácií (QMimeData.setUrls).
+
+from pathlib import Path
+
+from PySide6.QtWidgets import QApplication, QPushButton
+
+from src.gui.components.clipboard_io import (
+    copy_prompt_files_to_clipboard,
+    read_ai_response_from_clipboard,
+)
+from src.gui.theme.stylesheet import PALETTE, apply_tooltip, build_stylesheet
+
+
+def _ensure_qapp() -> QApplication:
+    app = QApplication.instance()
+    if app is None:
+        return QApplication([])
+    assert isinstance(app, QApplication)
+    return app
+
+
+def test_stylesheet_has_high_contrast_and_no_black_on_black() -> None:
+    qss = build_stylesheet()
+    assert PALETTE["bg_main"] in qss
+    assert PALETTE["text_primary"] in qss
+    assert "#000000" not in qss
+    assert PALETTE["bg_main"].lower() != PALETTE["text_primary"].lower()
+
+
+def test_apply_tooltip_respects_global_setting() -> None:
+    _ensure_qapp()
+    btn = QPushButton("Akcia")
+    apply_tooltip(btn, "Slovenský popis tlačidla", enabled=True)
+    assert btn.toolTip() == "Slovenský popis tlačidla"
+    apply_tooltip(btn, "Slovenský popis tlačidla", enabled=False)
+    assert btn.toolTip() == ""
+
+
+def test_clipboard_copy_urls_and_read_text(tmp_path: Path) -> None:
+    app = _ensure_qapp()
+    p1 = tmp_path / "prompt_01.txt"
+    p2 = tmp_path / "prompt_02.txt"
+    p1.write_text("časť 1", encoding="utf-8")
+    p2.write_text("časť 2", encoding="utf-8")
+
+    clipboard = app.clipboard()
+    res = copy_prompt_files_to_clipboard([p1, p2], clipboard=clipboard)
+    assert res.is_ok
+    assert res.unwrap() == 2
+    mime = clipboard.mimeData()
+    assert mime.hasUrls()
+    copied_names = [Path(u.toLocalFile()).name for u in mime.urls()]
+    assert copied_names == ["prompt_01.txt", "prompt_02.txt"]
+
+    clipboard.setText("   ")
+    empty_res = read_ai_response_from_clipboard(clipboard=clipboard)
+    assert empty_res.is_fail
+    assert empty_res.error_code == "EMPTY_CLIPBOARD"
+
+    clipboard.setText("AI odpoveď")
+    ok_res = read_ai_response_from_clipboard(clipboard=clipboard)
+    assert ok_res.is_ok
+    assert ok_res.unwrap() == "AI odpoveď"
