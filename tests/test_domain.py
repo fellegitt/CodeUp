@@ -1,7 +1,7 @@
 from __future__ import annotations
 #FP: [V3|dom:C] | Deterministické unit testy pokrývajúce Result, Enumy, konštanty a všetky doménové DTOs.
 
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, is_dataclass
 from pathlib import Path
 
 import pytest
@@ -10,20 +10,30 @@ from src.domain.constants import (
     CODEUP_DIR,
     CODING_RULES_COUNT,
     COMMAND_TIMEOUT_SEC,
-    DEFAULT_RULES_PATH,
     MAX_FILES,
     MAX_TOKENS_PER_FILE,
     OVERVIEW_DOC_PATH,
+    PROMPT_FILE_PATH,
+    RULES_PATH,
+    SYSTEM_LOCKED_INSTRUCTIONS,
 )
 from src.domain.enums import (
     ImprovementCategory,
+    InstructionScope,
     PatchAction,
     PlatformType,
     QuestionType,
     WipStatus,
 )
 from src.domain.models_patch import AiResponse, PatchOperation, PatchPlan, TestResult
-from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
+from src.domain.models_project import (
+    BlacklistConfig,
+    CommandConfig,
+    ContextLimits,
+    InstructionItem,
+    InstructionsBundle,
+    ProjectProfile,
+)
 from src.domain.models_wip import (
     ImprovementProposal,
     QuestionItem,
@@ -41,8 +51,11 @@ def test_constants_and_default_paths() -> None:
     assert COMMAND_TIMEOUT_SEC == 120
     assert CODING_RULES_COUNT == 18
     assert CODEUP_DIR == ".codeup"
-    assert OVERVIEW_DOC_PATH == "docs/OVERVIEW.md"
-    assert DEFAULT_RULES_PATH == "rules/default_coding_rules.md"
+    assert OVERVIEW_DOC_PATH == ".codeup/docs/OVERVIEW.md"
+    assert RULES_PATH == ".codeup/coding_rules.md"
+    assert PROMPT_FILE_PATH == ".codeup/prompt.txt"
+    assert len(SYSTEM_LOCKED_INSTRUCTIONS) >= 1
+    assert any("sys_ui_vscode_icons" in repr(item) for item in SYSTEM_LOCKED_INSTRUCTIONS)
 
 
 def test_enums_values() -> None:
@@ -51,6 +64,7 @@ def test_enums_values() -> None:
     assert {e.value for e in ImprovementCategory} == {"technical", "ui_ux", "workflow", "simplicity"}
     assert {e.value for e in QuestionType} == {"single_choice", "multiple_choice", "yes_no"}
     assert {e.value for e in PatchAction} == {"write", "replace", "delete"}
+    assert {e.name for e in InstructionScope} == {"GLOBAL", "PROJECT", "SYSTEM"}
 
 
 def test_result_ok_and_map() -> None:
@@ -95,6 +109,12 @@ def test_result_invariants() -> None:
 def test_project_profile_and_limits(sample_profile: ProjectProfile) -> None:
     assert sample_profile.name == "CodeUp"
     assert sample_profile.limits.max_tokens_per_file == MAX_TOKENS_PER_FILE
+    assert isinstance(sample_profile.blacklist, BlacklistConfig)
+    default_blacklist = BlacklistConfig()
+    with pytest.raises(FrozenInstanceError):
+        default_blacklist.files = ("a.py",)  # type: ignore[misc]
+    assert is_dataclass(InstructionItem)
+    assert is_dataclass(InstructionsBundle)
     with pytest.raises(FrozenInstanceError):
         sample_profile.name = "Ine"  # type: ignore[misc]
     with pytest.raises(ValueError):

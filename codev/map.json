@@ -4,9 +4,9 @@
   "stats": {
     "files_count": 97,
     "py_count": 86,
-    "total_loc": 12606,
+    "total_loc": 12652,
     "max_cc": 29,
-    "avg_cc": 7.6
+    "avg_cc": 7.64
   },
   "files": {
     ".gitignore": {
@@ -1279,9 +1279,9 @@
     },
     "tests/test_domain.py": {
       "fp": "",
-      "loc": 174,
-      "cc": 10,
-      "updated_at": "2026-12-24T16:49:42",
+      "loc": 194,
+      "cc": 11,
+      "updated_at": "2026-12-24T20:34:32",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -1388,9 +1388,9 @@
     },
     "tests/test_prompt_splitter_and_renderer.py": {
       "fp": "",
-      "loc": 269,
-      "cc": 14,
-      "updated_at": "2026-12-24T16:16:59",
+      "loc": 295,
+      "cc": 16,
+      "updated_at": "2026-12-24T20:34:32",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",

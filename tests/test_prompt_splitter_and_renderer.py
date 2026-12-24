@@ -1,13 +1,14 @@
 from __future__ import annotations
 #FP: [V3|test:C] | Unit testy pre deterministický renderer promptov a token splitter bez ZIP.
 
-from src.domain.constants import MAX_FILES, MAX_TOKENS_PER_FILE
+from src.domain.constants import MAX_FILES, MAX_TOKENS_PER_FILE, OVERVIEW_DOC_PATH
 from src.domain.enums import PlatformType, WipStatus
 from src.domain.models_patch import TestResult
 from src.domain.models_project import ProjectProfile
 from src.domain.models_wip import WipTask
 from src.services.prompt_renderer import (
     DEFAULT_SYSTEM_CONTRACT,
+    SYSTEM_UI_INSTRUCTIONS,
     PromptRenderInput,
     QuestionnaireAnswer,
     build_fix_prompt_suggestion,
@@ -82,8 +83,10 @@ def test_renderer_includes_all_required_sections() -> None:
     text = render_res.unwrap()
     assert "## Systémový AI JSON kontrakt" in text
     assert "## Coding Rules" in text
+    assert "## Systémové inštrukcie (read-only)" in text
+    assert SYSTEM_UI_INSTRUCTIONS in text
     assert "Použi Python 3.14.3 pre stack Python." in text
-    assert "docs/OVERVIEW.md" in text
+    assert OVERVIEW_DOC_PATH in text
     assert "Architektúra V3" in text
     assert "## Mapa projektu (map.txt)" in text
     assert "- [!] WIP-01" in text
@@ -94,11 +97,34 @@ def test_renderer_includes_all_required_sections() -> None:
     assert "Implementuj renderer a splitter promptov." in text
 
 
+def test_renderer_includes_instruction_scopes() -> None:
+    data = PromptRenderInput(
+        user_prompt="Skontroluj sekcie inštrukcií.",
+        coding_rules="Pravidlá.",
+        system_instructions="Systémový dodatok.",
+        global_instructions="Globálne pravidlo.",
+        project_instructions="Projektové pravidlo.",
+        design_instructions="Dizajnové pravidlo.",
+    )
+    render_res = render_prompt(data)
+    assert render_res.is_ok
+    text = render_res.unwrap()
+    assert "## Systémové inštrukcie (read-only)" in text
+    assert SYSTEM_UI_INSTRUCTIONS in text
+    assert "Systémový dodatok." in text
+    assert "## Globálne inštrukcie" in text
+    assert "Globálne pravidlo." in text
+    assert "## Projektové inštrukcie" in text
+    assert "Projektové pravidlo." in text
+    assert "## Dizajnové inštrukcie" in text
+    assert "Dizajnové pravidlo." in text
+
+
 def test_renderer_audit_mode_with_overview() -> None:
     render_res = render_prompt(_make_sample_render_input(audit_mode=True, overview_markdown="Obsah auditu."))
     assert render_res.is_ok
     text = render_res.unwrap()
-    assert "Audit / Prehľad projektu (docs/OVERVIEW.md)" in text
+    assert f"Audit / Prehľad projektu ({OVERVIEW_DOC_PATH})" in text
     assert "Obsah auditu." in text
 
 
@@ -106,7 +132,7 @@ def test_renderer_audit_mode_without_overview_shows_notice() -> None:
     render_res = render_prompt(_make_sample_render_input(audit_mode=True, overview_markdown=""))
     assert render_res.is_ok
     text = render_res.unwrap()
-    assert "Audit / Prehľad projektu (docs/OVERVIEW.md)" in text
+    assert f"Audit / Prehľad projektu ({OVERVIEW_DOC_PATH})" in text
     assert "nebol poskytnutý" in text
 
 
