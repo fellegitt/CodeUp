@@ -3,6 +3,7 @@
 root/
  .gitignore
  config.json
+ pyproject.toml
  requirements.txt
  installer/
   run.pyw
@@ -10,4 +11,17 @@ root/
    config.py
    installer.py
    installer_gui.py
+ rules/
+  default_coding_rules.md
+ src/
+  domain/
+   constants.py
+   enums.py
+   models_patch.py
+   models_project.py
+   models_wip.py
+   result.py
+ tests/
+  conftest.py
+  test_domain.py
 src/gui/icons/ (71 icons)

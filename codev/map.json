@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 8,
-    "py_count": 5,
-    "total_loc": 478,
+    "files_count": 20,
+    "py_count": 15,
+    "total_loc": 1138,
     "max_cc": 20,
-    "avg_cc": 6.6
+    "avg_cc": 4.8
   },
   "files": {
     ".gitignore": {
@@ -14,6 +14,9 @@
     },
     "config.json": {
       "updated_at": "2026-12-24T15:27:18"
+    },
+    "pyproject.toml": {
+      "updated_at": "2026-12-24T15:29:31"
     },
     "requirements.txt": {
       "updated_at": "2026-12-24T15:27:18"
@@ -68,6 +71,130 @@
       "imports": [
         "installer/src/config.py",
         "installer/src/installer.py"
+      ],
+      "imported_by": []
+    },
+    "rules/default_coding_rules.md": {
+      "updated_at": "2026-12-24T15:29:31"
+    },
+    "src/__init__.py": {
+      "fp": "",
+      "loc": 0,
+      "cc": 1,
+      "updated_at": "2026-12-24T15:29:31",
+      "imports": [],
+      "imported_by": []
+    },
+    "src/domain/__init__.py": {
+      "fp": "",
+      "loc": 0,
+      "cc": 1,
+      "updated_at": "2026-12-24T15:29:31",
+      "imports": [],
+      "imported_by": []
+    },
+    "src/domain/constants.py": {
+      "fp": "",
+      "loc": 29,
+      "cc": 1,
+      "updated_at": "2026-12-24T15:29:31",
+      "imports": [],
+      "imported_by": [
+        "src/domain/models_project.py",
+        "tests/test_domain.py"
+      ]
+    },
+    "src/domain/enums.py": {
+      "fp": "",
+      "loc": 48,
+      "cc": 1,
+      "updated_at": "2026-12-24T15:29:31",
+      "imports": [],
+      "imported_by": [
+        "src/domain/models_patch.py",
+        "src/domain/models_project.py",
+        "src/domain/models_wip.py",
+        "tests/conftest.py",
+        "tests/test_domain.py"
+      ]
+    },
+    "src/domain/models_patch.py": {
+      "fp": "",
+      "loc": 78,
+      "cc": 4,
+      "updated_at": "2026-12-24T15:29:31",
+      "imports": [
+        "src/domain/enums.py",
+        "src/domain/models_wip.py"
+      ],
+      "imported_by": [
+        "tests/conftest.py",
+        "tests/test_domain.py"
+      ]
+    },
+    "src/domain/models_project.py": {
+      "fp": "",
+      "loc": 72,
+      "cc": 5,
+      "updated_at": "2026-12-24T15:29:31",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/enums.py"
+      ],
+      "imported_by": [
+        "tests/conftest.py",
+        "tests/test_domain.py"
+      ]
+    },
+    "src/domain/models_wip.py": {
+      "fp": "",
+      "loc": 120,
+      "cc": 6,
+      "updated_at": "2026-12-24T15:29:31",
+      "imports": [
+        "src/domain/enums.py"
+      ],
+      "imported_by": [
+        "src/domain/models_patch.py",
+        "tests/conftest.py",
+        "tests/test_domain.py"
+      ]
+    },
+    "src/domain/result.py": {
+      "fp": "",
+      "loc": 60,
+      "cc": 9,
+      "updated_at": "2026-12-24T15:29:31",
+      "imports": [],
+      "imported_by": [
+        "tests/test_domain.py"
+      ]
+    },
+    "tests/conftest.py": {
+      "fp": "",
+      "loc": 79,
+      "cc": 1,
+      "updated_at": "2026-12-24T15:29:31",
+      "imports": [
+        "src/domain/enums.py",
+        "src/domain/models_patch.py",
+        "src/domain/models_project.py",
+        "src/domain/models_wip.py"
+      ],
+      "imported_by": []
+    },
+    "tests/test_domain.py": {
+      "fp": "",
+      "loc": 174,
+      "cc": 10,
+      "updated_at": "2026-12-24T15:29:31",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/enums.py",
+        "src/domain/models_patch.py",
+        "src/domain/models_project.py",
+        "src/domain/models_wip.py",
+        "src/domain/result.py"
       ],
       "imported_by": []
     }
