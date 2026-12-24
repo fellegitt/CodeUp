@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from src.domain.enums import ImprovementCategory, QuestionType, WipStatus
 from src.domain.models_patch import TestResult
@@ -122,6 +122,17 @@ def test_prepare_fix_prompt_and_controls(tmp_path: Path) -> None:
         assert len(view.prompt_edit.screenshots()) == 1
         controller.handle_screenshot_removed("test_shot.png")
         assert view.prompt_edit.screenshots() == ()
+
+        assert view.findChildren(QPushButton) == []
+        assert view.nav_prompt_btn.text() == ""
+        assert view.nav_wip_btn.text() == ""
+        assert view.nav_questionnaire_btn.text() == ""
+        assert view.nav_prompt_btn.toolTip() != ""
+        assert view.prompt_target_combo.itemText(0) == "Gemini"
+        assert view.prompt_target_combo.itemText(1) == "AI Studio"
+        action_texts = [a.text() for a in view.file_menu.actions() if not a.isSeparator()]
+        assert "Inštrukcie" in action_texts
+        assert "Nastavenia..." in action_texts
     finally:
         controller.shutdown()
         container.task_runner.shutdown(wait=True)

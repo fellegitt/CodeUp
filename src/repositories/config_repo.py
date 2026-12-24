@@ -7,6 +7,8 @@ from typing import Any
 
 from src.domain.constants import (
     COMMAND_TIMEOUT_SEC,
+    DEFAULT_AI_STUDIO_URL,
+    DEFAULT_GEMINI_URL,
     DEFAULT_PYTHON_VERSION,
     MAX_FILES,
     MAX_TOKENS_PER_FILE,
@@ -23,10 +25,12 @@ from src.repositories.fs_atomic import atomic_write_json, read_json_object
 
 @dataclass(frozen=True, slots=True)
 class StoredProjectConfig:
-    """Konfigurácia projektu uložená v .codeup/project.json vrátane nastavenia tooltipov."""
+    """Konfigurácia projektu uložená v .codeup/project.json vrátane tooltipov a URL odkazov."""
 
     profile: ProjectProfile
     show_tooltips: bool = True
+    gemini_url: str = DEFAULT_GEMINI_URL
+    ai_studio_url: str = DEFAULT_AI_STUDIO_URL
 
 
 def _require_str(data: dict[str, Any], key: str, default: str | None = None) -> str:
@@ -96,6 +100,8 @@ def _serialize_config(config: StoredProjectConfig) -> dict[str, Any]:
         "overview_path": profile.overview_path,
         "ignore_patterns": list(profile.ignore_patterns),
         "show_tooltips": config.show_tooltips,
+        "gemini_url": config.gemini_url,
+        "ai_studio_url": config.ai_studio_url,
         "limits": {
             "max_tokens_per_file": profile.limits.max_tokens_per_file,
             "max_files": profile.limits.max_files,
@@ -125,7 +131,14 @@ def _deserialize_config(raw: dict[str, Any]) -> StoredProjectConfig:
         schema_version=_require_int(raw, "schema_version", SCHEMA_VERSION),
     )
     show_tooltips = _require_bool(raw, "show_tooltips", True)
-    return StoredProjectConfig(profile=profile, show_tooltips=show_tooltips)
+    gemini_url = _require_str(raw, "gemini_url", DEFAULT_GEMINI_URL)
+    ai_studio_url = _require_str(raw, "ai_studio_url", DEFAULT_AI_STUDIO_URL)
+    return StoredProjectConfig(
+        profile=profile,
+        show_tooltips=show_tooltips,
+        gemini_url=gemini_url,
+        ai_studio_url=ai_studio_url,
+    )
 
 
 @dataclass(frozen=True, slots=True)

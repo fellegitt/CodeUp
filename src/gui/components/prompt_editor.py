@@ -14,12 +14,13 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPlainTextEdit,
-    QPushButton,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from src.domain.constants import ALLOWED_SCREENSHOT_EXTS
+from src.gui.theme.icons import get_icon
 from src.gui.theme.stylesheet import apply_tooltip
 from src.utils.token_utils import estimate_tokens
 
@@ -84,7 +85,7 @@ class PromptEditor(QWidget):
         super().__init__(parent)
         self._tooltips_enabled = True
         self._screenshots: list[Path] = []
-        self._remove_buttons: list[QPushButton] = []
+        self._remove_buttons: list[QToolButton] = []
         self._build_ui()
         self.set_tooltips_enabled(True)
 
@@ -170,8 +171,10 @@ class PromptEditor(QWidget):
             thumb.setText("[IMG]")
         name_lbl = QLabel(shot_path.name, card)
         name_lbl.setObjectName("mutedLabel")
-        rm_btn = QPushButton("×", card)
+        rm_btn = QToolButton(card)
         rm_btn.setObjectName("thumbRemoveBtn")
+        rm_btn.setIcon(get_icon("close", size=14))
+        rm_btn.setAutoRaise(True)
         rm_btn.setFixedSize(20, 20)
         rm_btn.clicked.connect(lambda _=False, name=shot_path.name: self.screenshot_removed.emit(name))
         apply_tooltip(rm_btn, f"Odstrániť priložený screenshot {shot_path.name}.", self._tooltips_enabled)

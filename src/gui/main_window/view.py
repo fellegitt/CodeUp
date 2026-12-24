@@ -1,11 +1,11 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | Deklaratívne hlavné okno CodeUp v štýle coDev s hornou lištou, ľavou navigáciou a zbaliteľným sidebarom.
+#FP: [V3|ui:C] | Deklaratívne hlavné okno CodeUp vo VS Code štýle s ikonovým Activity Barom, File menu a dropdownom cieľa.
 #FD: id=ui.main_window.view | triggers=render_wip_state,set_tooltips_enabled,set_test_output | inputs=WipState,Questionnaire | outputs=MainWindowSignals
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -15,15 +15,15 @@ from PySide6.QtWidgets import (
     QListWidget,
     QMainWindow,
     QPlainTextEdit,
-    QPushButton,
     QSplitter,
     QStackedWidget,
-    QStyle,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from src.domain.constants import CODING_RULES_COUNT
+from src.domain.enums import PromptTarget
 from src.domain.models_wip import (
     ImprovementProposal,
     QuestionAnswerInput,
@@ -39,11 +39,12 @@ from src.gui.components.questionnaire_panel import QuestionnairePanel
 from src.gui.components.wip_card_panel import WipCardPanel
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.theme.app_icon import load_app_icon
+from src.gui.theme.icons import get_icon
 from src.gui.theme.stylesheet import apply_tooltip
 
 
 class MainWindowView(QMainWindow):
-    """Hlavné okno CodeUp inšpirované aplikáciou coDev bez biznisovej logiky."""
+    """Hlavné okno CodeUp vo VS Code štýle bez biznisovej logiky."""
 
     def __init__(self, signals: MainWindowSignals, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -53,17 +54,28 @@ class MainWindowView(QMainWindow):
         self.setWindowTitle("CodeUp")
         self.setWindowIcon(load_app_icon())
         self.resize(1340, 820)
+        self._build_menu_bar()
         self._build_ui()
         self._connect_signals()
         self._setup_shortcuts()
         self.set_tooltips_enabled(True)
 
+    def _build_menu_bar(self) -> None:
+        self.file_menu = self.menuBar().addMenu("Súbor")
+        self.open_project_action = QAction(get_icon("folder_open"), "Otvoriť projekt...", self)
+        self.instructions_action = QAction(get_icon("book"), "Inštrukcie", self)
+        self.settings_action = QAction(get_icon("settings"), "Nastavenia...", self)
+        self.file_menu.addAction(self.open_project_action)
+        self.file_menu.addSeparator()
+        self.file_menu.addAction(self.instructions_action)
+        self.file_menu.addAction(self.settings_action)
+
     def _build_ui(self) -> None:
         central = QWidget(self)
         self.setCentralWidget(central)
         root_layout = QVBoxLayout(central)
-        root_layout.setContentsMargins(8, 8, 8, 8)
-        root_layout.setSpacing(6)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
 
         root_layout.addWidget(self._build_top_bar(central))
 
@@ -73,26 +85,52 @@ class MainWindowView(QMainWindow):
         self.file_tree = FileTreePanel(self)
         self.right_sidebar = CollapsibleSidebar("Súbory projektu", self.file_tree, parent=self.splitter)
         self.splitter.addWidget(self.right_sidebar)
-        self.splitter.setSizes([230, 740, 360])
+        self.splitter.setSizes([48, 932, 360])
         root_layout.addWidget(self.splitter, 1)
 
         status_row = QHBoxLayout()
+        status_row.setContentsMargins(8, 4, 8, 4)
         status_row.setSpacing(8)
         self.status_label = QLabel("Pripravené.", central)
         self.status_label.setObjectName("mutedLabel")
-        self.cancel_bg_btn = QPushButton("Zrušiť", central)
+        self.info_budget_label = QLabel("Rozpočet: 0 súborov", central)
+        self.info_budget_label.setObjectName("mutedLabel")
+        self.cancel_bg_btn = QToolButton(central)
+        self.cancel_bg_btn.setText("Zrušiť")
+        self.cancel_bg_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.cancel_bg_btn.setIcon(get_icon("cancel", color="#FFFFFF"))
         self.cancel_bg_btn.setObjectName("dangerButton")
         self.cancel_bg_btn.setEnabled(False)
         status_row.addWidget(self.status_label, 1)
+        status_row.addWidget(self.info_budget_label)
         status_row.addWidget(self.cancel_bg_btn)
         root_layout.addLayout(status_row)
+
+    def _make_tool_btn(
+        self,
+        parent: QWidget,
+        icon_name: str,
+        text: str = "",
+        obj_name: str = "iconActionBtn",
+        icon_color: str = "#CCCCCC",
+    ) -> QToolButton:
+        btn = QToolButton(parent)
+        btn.setObjectName(obj_name)
+        btn.setIcon(get_icon(icon_name, color=icon_color))
+        btn.setAutoRaise(True)
+        if text:
+            btn.setText(text)
+            btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        else:
+            btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        return btn
 
     def _build_top_bar(self, parent: QWidget) -> QFrame:
         bar = QFrame(parent)
         bar.setObjectName("topBar")
         row = QHBoxLayout(bar)
         row.setContentsMargins(8, 4, 8, 4)
-        row.setSpacing(8)
+        row.setSpacing(6)
 
         self.project_title_label = QLabel("Projekt: (neotvorený)", bar)
         self.recent_projects_combo = QComboBox(bar)
@@ -105,31 +143,24 @@ class MainWindowView(QMainWindow):
         self.token_badge = QLabel("0 tok", bar)
         self.token_badge.setObjectName("tokenBadge")
 
-        style = self.style()
-        self.open_project_btn = QPushButton("Otvoriť", bar)
-        self.open_project_btn.setObjectName("iconActionBtn")
-        self.open_project_btn.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_DirOpenIcon))
-
-        self.refresh_map_btn = QPushButton("Obnoviť mapu", bar)
-        self.refresh_map_btn.setObjectName("iconActionBtn")
-        self.refresh_map_btn.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_BrowserReload))
-
-        self.rules_btn = QPushButton("Pravidlá", bar)
-        self.rules_btn.setObjectName("iconActionBtn")
-        self.rules_btn.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView))
-
-        self.overview_btn = QPushButton("Prehľad", bar)
-        self.overview_btn.setObjectName("iconActionBtn")
-        self.overview_btn.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_FileDialogInfoView))
-
-        self.run_tests_btn = QPushButton("Testy", bar)
-        self.run_tests_btn.setObjectName("iconActionBtn")
-        self.run_tests_btn.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_MediaPlay))
+        self.open_project_btn = self._make_tool_btn(bar, "folder_open", "Otvoriť")
+        self.refresh_map_btn = self._make_tool_btn(bar, "refresh", "Obnoviť mapu")
+        self.rules_btn = self._make_tool_btn(bar, "rules", "Pravidlá")
+        self.overview_btn = self._make_tool_btn(bar, "overview", "Prehľad")
+        self.run_tests_btn = self._make_tool_btn(bar, "play", "Testy")
+        self.settings_btn = self._make_tool_btn(bar, "settings")
 
         row.addWidget(self.project_title_label)
         row.addWidget(self.recent_projects_combo)
         row.addWidget(self.token_badge)
-        for btn in (self.open_project_btn, self.refresh_map_btn, self.rules_btn, self.overview_btn, self.run_tests_btn):
+        for btn in (
+            self.open_project_btn,
+            self.refresh_map_btn,
+            self.rules_btn,
+            self.overview_btn,
+            self.run_tests_btn,
+            self.settings_btn,
+        ):
             row.addWidget(btn)
         row.addStretch(1)
         return bar
@@ -137,31 +168,22 @@ class MainWindowView(QMainWindow):
     def _build_left_nav_panel(self) -> QFrame:
         panel = QFrame(self)
         panel.setObjectName("navSidebar")
+        panel.setFixedWidth(48)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(8, 8, 8, 8)
-        layout.setSpacing(6)
+        layout.setContentsMargins(2, 6, 2, 6)
+        layout.setSpacing(4)
 
-        self.nav_prompt_btn = QPushButton("Prompt a výstup testov", panel)
-        self.nav_wip_btn = QPushButton("WIP úlohy a návrhy", panel)
-        self.nav_questionnaire_btn = QPushButton("Dotazník", panel)
+        self.nav_prompt_btn = self._make_tool_btn(panel, "prompt", obj_name="navButton")
+        self.nav_wip_btn = self._make_tool_btn(panel, "wip", obj_name="navButton")
+        self.nav_questionnaire_btn = self._make_tool_btn(panel, "questionnaire", obj_name="navButton")
         self._nav_buttons = [self.nav_prompt_btn, self.nav_wip_btn, self.nav_questionnaire_btn]
         for idx, btn in enumerate(self._nav_buttons):
-            btn.setObjectName("navButton")
+            btn.setIconSize(QSize(22, 22))
+            btn.setFixedSize(42, 42)
             btn.clicked.connect(lambda _=False, i=idx: self._select_nav_index(i))
-            layout.addWidget(btn)
+            layout.addWidget(btn, 0, Qt.AlignmentFlag.AlignHCenter)
 
         layout.addStretch(1)
-
-        info_card = QFrame(panel)
-        info_card.setObjectName("panelCard")
-        info_layout = QVBoxLayout(info_card)
-        info_layout.setSpacing(4)
-        info_layout.addWidget(QLabel("Prehľad stavu", info_card))
-        self.info_budget_label = QLabel("Rozpočet: 0 súborov", info_card)
-        self.info_budget_label.setObjectName("mutedLabel")
-        self.info_budget_label.setWordWrap(True)
-        info_layout.addWidget(self.info_budget_label)
-        layout.addWidget(info_card)
         return panel
 
     def _build_center_workspace(self) -> QFrame:
@@ -194,16 +216,19 @@ class MainWindowView(QMainWindow):
         self.include_overview_check.setChecked(True)
         self.copy_as_text_check = QCheckBox("Kopírovať ako text", page)
         self.copy_as_text_check.setChecked(False)
+        self.prompt_target_combo = QComboBox(page)
+        self.prompt_target_combo.addItem("Gemini", PromptTarget.GEMINI.value)
+        self.prompt_target_combo.addItem("AI Studio", PromptTarget.AI_STUDIO.value)
+
         toolbar.addWidget(self.include_overview_check)
         toolbar.addWidget(self.copy_as_text_check)
+        toolbar.addWidget(self.prompt_target_combo)
         toolbar.addStretch(1)
 
-        self.pack_btn = QPushButton("Pack to Clipboard", page)
-        self.pack_btn.setObjectName("primaryButton")
-        self.audit_btn = QPushButton("Overview Audit", page)
-        self.apply_btn = QPushButton("Apply from Clipboard", page)
-        self.undo_btn = QPushButton("Undo (0)", page)
-        self.undo_btn.setObjectName("dangerButton")
+        self.pack_btn = self._make_tool_btn(page, "pack", "Pack to Clipboard", "primaryButton", "#FFFFFF")
+        self.audit_btn = self._make_tool_btn(page, "audit", "Overview Audit")
+        self.apply_btn = self._make_tool_btn(page, "apply", "Apply from Clipboard")
+        self.undo_btn = self._make_tool_btn(page, "undo", "Undo (0)", "dangerButton", "#FFFFFF")
         for btn in (self.pack_btn, self.audit_btn, self.apply_btn, self.undo_btn):
             toolbar.addWidget(btn)
         layout.addLayout(toolbar)
@@ -213,7 +238,7 @@ class MainWindowView(QMainWindow):
 
         tests_hdr = QHBoxLayout()
         tests_hdr.addWidget(QLabel("Výstup lokálnych testov:", page), 1)
-        self.prepare_fix_btn = QPushButton("Pripraviť Fix prompt", page)
+        self.prepare_fix_btn = self._make_tool_btn(page, "fix", "Pripraviť Fix prompt")
         self.prepare_fix_btn.setEnabled(False)
         tests_hdr.addWidget(self.prepare_fix_btn)
         layout.addLayout(tests_hdr)
@@ -238,6 +263,11 @@ class MainWindowView(QMainWindow):
         """Kompatibilný prístup k zoznamu návrhov vylepšení."""
         return self.wip_panel.proposals_list
 
+    def selected_prompt_target(self) -> PromptTarget:
+        """Vráti vybraný cieľ prilepenia promptu zo schránky."""
+        raw = str(self.prompt_target_combo.currentData() or PromptTarget.GEMINI.value)
+        return PromptTarget(raw)
+
     def _select_nav_index(self, index: int) -> None:
         self.center_stack.setCurrentIndex(index)
         self.signals.navigation_changed.emit(index)
@@ -249,10 +279,14 @@ class MainWindowView(QMainWindow):
             btn.style().polish(btn)
 
     def _connect_signals(self) -> None:
+        self.open_project_action.triggered.connect(lambda: self.signals.open_project_requested.emit(""))
+        self.instructions_action.triggered.connect(self.signals.open_instructions_dialog_requested.emit)
+        self.settings_action.triggered.connect(self.signals.open_settings_dialog_requested.emit)
         self.open_project_btn.clicked.connect(lambda: self.signals.open_project_requested.emit(""))
         self.refresh_map_btn.clicked.connect(self.signals.refresh_map_requested.emit)
         self.rules_btn.clicked.connect(self.signals.open_rules_editor_requested.emit)
         self.overview_btn.clicked.connect(self.signals.open_overview_dialog_requested.emit)
+        self.settings_btn.clicked.connect(self.signals.open_settings_dialog_requested.emit)
         self.file_tree.auto_select_requested.connect(self.signals.auto_select_wip_requested.emit)
         self.file_tree.git_select_requested.connect(self.signals.git_select_requested.emit)
         self.right_sidebar.toggled.connect(self.signals.sidebar_toggled.emit)
@@ -318,11 +352,13 @@ class MainWindowView(QMainWindow):
             self.refresh_map_btn: "Inkrementálne pregeneruje .codeup/map.txt a docs/OVERVIEW.md (Ctrl+R).",
             self.rules_btn: f"Otvorí editor {CODING_RULES_COUNT} Coding Rules, limitov a testovacích príkazov.",
             self.overview_btn: "Zobrazí súhrn projektu docs/OVERVIEW.md.",
+            self.settings_btn: "Otvorí nastavenia URL odkazov pre Gemini a AI Studio.",
             self.nav_prompt_btn: "Zobrazí editor zadania, screenshoty a výstup lokálnych testov.",
             self.nav_wip_btn: "Zobrazí frontu WIP úloh a návrhy na vylepšenie.",
             self.nav_questionnaire_btn: "Zobrazí interaktívny dotazník od AI.",
             self.include_overview_check: "Zahrnie obsah docs/OVERVIEW.md do hlavičky vygenerovaného promptu.",
             self.copy_as_text_check: "Skopíruje prompt ako čistý text do schránky (vhodné pre webové chaty).",
+            self.prompt_target_combo: "Výber cieľovej služby pre prilepenie promptu zo schránky (Gemini alebo AI Studio).",
             self.pack_btn: "Zabalí zadanie, pravidlá, WIP, screenshoty a vybrané súbory do schránky (Ctrl+Shift+C).",
             self.audit_btn: "Pripraví Overview / Audit balenie projektu do schránky.",
             self.apply_btn: "Načíta AI odpoveď zo schránky, zvaliduje patch a uloží Undo snapshot (Ctrl+Shift+V).",

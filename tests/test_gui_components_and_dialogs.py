@@ -16,8 +16,11 @@ from src.gui.components.file_tree import FileTreePanel
 from src.gui.components.prompt_editor import PromptEditor
 from src.gui.components.questionnaire_panel import QuestionnairePanel
 from src.gui.components.wip_card_panel import WipCardPanel
+from src.gui.dialogs.instructions_dialog import InstructionsDialog
 from src.gui.dialogs.overview_dialog import OverviewDialog
 from src.gui.dialogs.rules_editor import RulesEditorDialog
+from src.gui.dialogs.settings_dialog import SettingsDialog
+from src.repositories.config_repo import ConfigRepository, StoredProjectConfig
 from src.repositories.wip_repo import QuestionAnswer as RepoQuestionAnswer
 
 
@@ -212,3 +215,48 @@ def test_prompt_editor_ctrl_v_image_and_urls(tmp_path: Path) -> None:
     assert editor.screenshot_strip.isHidden() is False
     editor.setPlainText("Ahoj")
     assert "4 znakov" in editor.stats_label.text()
+
+
+def test_settings_dialog_and_config_repo_persistence(tmp_path: Path) -> None:
+    _ensure_qapp()
+    repo = ConfigRepository(tmp_path)
+    profile = ProjectProfile(name="Demo", root_path=str(tmp_path))
+    initial = StoredProjectConfig(profile=profile)
+    dlg = SettingsDialog(initial)
+    dlg.gemini_url_edit.setText("https://gemini.google.com/u/1/app")
+    dlg.ai_studio_url_edit.setText("https://aistudio.google.com/prompts/new_chat")
+    dlg.tooltips_check.setChecked(False)
+    dlg.save_btn.click()
+
+    payload = dlg.result_payload()
+    assert payload is not None
+    updated = StoredProjectConfig(
+        profile=profile,
+        show_tooltips=payload.show_tooltips,
+        gemini_url=payload.gemini_url,
+        ai_studio_url=payload.ai_studio_url,
+    )
+    assert repo.save_config(updated).is_ok
+    loaded = repo.load_config().unwrap()
+    assert loaded.gemini_url == "https://gemini.google.com/u/1/app"
+    assert loaded.ai_studio_url == "https://aistudio.google.com/prompts/new_chat"
+    assert loaded.show_tooltips is False
+
+
+def test_instructions_dialog_has_two_tabs_and_saves_rules() -> None:
+    _ensure_qapp()
+    dlg = InstructionsDialog(
+        rules_text="Pravidlo 1",
+        instructions_text="Projektová inštrukcia",
+        on_reset_rules=lambda: Result.ok("Resetované pravidlá"),
+    )
+    assert dlg.tabs.count() == 2
+    assert dlg.tabs.tabText(0) == "Coding Rules"
+    assert dlg.tabs.tabText(1) == "Inštrukcie"
+    assert "Projektová inštrukcia" in dlg.instructions_edit.toPlainText()
+    dlg.reset_btn.click()
+    assert dlg.rules_edit.toPlainText() == "Resetované pravidlá"
+    dlg.save_btn.click()
+    payload = dlg.result_payload()
+    assert payload is not None
+    assert payload.rules_text == "Resetované pravidlá"

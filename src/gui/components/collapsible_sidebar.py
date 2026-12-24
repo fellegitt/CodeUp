@@ -7,12 +7,13 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QPushButton,
     QSplitter,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
+from src.gui.theme.icons import get_icon
 from src.gui.theme.stylesheet import apply_tooltip
 
 
@@ -52,9 +53,11 @@ class CollapsibleSidebar(QWidget):
         header = QHBoxLayout()
         header.setSpacing(6)
         self.title_label = QLabel(title, self._expanded_frame)
-        self.collapse_btn = QPushButton(">", self._expanded_frame)
+        self.collapse_btn = QToolButton(self._expanded_frame)
         self.collapse_btn.setObjectName("sidebarToggleBtn")
-        self.collapse_btn.setFixedWidth(28)
+        self.collapse_btn.setIcon(get_icon("chevron_right"))
+        self.collapse_btn.setAutoRaise(True)
+        self.collapse_btn.setFixedSize(26, 26)
         self.collapse_btn.clicked.connect(lambda: self.set_expanded(False))
         header.addWidget(self.title_label, 1)
         header.addWidget(self.collapse_btn)
@@ -67,9 +70,11 @@ class CollapsibleSidebar(QWidget):
         col_layout = QVBoxLayout(self._collapsed_frame)
         col_layout.setContentsMargins(3, 8, 3, 8)
         col_layout.setSpacing(8)
-        self.expand_btn = QPushButton("<", self._collapsed_frame)
+        self.expand_btn = QToolButton(self._collapsed_frame)
         self.expand_btn.setObjectName("sidebarToggleBtn")
-        self.expand_btn.setFixedWidth(26)
+        self.expand_btn.setIcon(get_icon("chevron_left"))
+        self.expand_btn.setAutoRaise(True)
+        self.expand_btn.setFixedSize(26, 26)
         self.expand_btn.clicked.connect(lambda: self.set_expanded(True))
         col_layout.addWidget(self.expand_btn, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
         col_layout.addStretch(1)

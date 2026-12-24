@@ -9,10 +9,12 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
-    QPushButton,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
+
+from src.gui.theme.icons import get_icon
 
 from src.domain.enums import ImprovementCategory, WipStatus
 from src.domain.models_wip import (
@@ -62,7 +64,7 @@ class WipCardPanel(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._tooltips_enabled = True
-        self._proposal_buttons: list[tuple[QPushButton, QPushButton]] = []
+        self._proposal_buttons: list[tuple[QToolButton, QToolButton]] = []
         self._task_tooltips: list[tuple[QListWidgetItem, str]] = []
         self._build_ui()
         self._connect_signals()
@@ -88,17 +90,29 @@ class WipCardPanel(QWidget):
         row = QHBoxLayout()
         self.quick_task_edit = QLineEdit(self)
         self.quick_task_edit.setPlaceholderText("Rýchle pridanie WIP úlohy...")
-        self.add_task_btn = QPushButton("Pridať", self)
+        self.add_task_btn = QToolButton(self)
+        self.add_task_btn.setText("Pridať")
+        self.add_task_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.add_task_btn.setIcon(get_icon("add"))
+        self.add_task_btn.setAutoRaise(True)
         row.addWidget(self.quick_task_edit, 1)
         row.addWidget(self.add_task_btn)
         return row
 
     def _build_wip_buttons(self) -> QHBoxLayout:
         row = QHBoxLayout()
-        self.toggle_priority_btn = QPushButton("Prepnúť prioritu [!]", self)
-        self.delete_task_btn = QPushButton("Zmazať úlohu", self)
-        self.clear_completed_btn = QPushButton("Vyčistiť dokončené", self)
+        self.toggle_priority_btn = QToolButton(self)
+        self.toggle_priority_btn.setText("Prepnúť prioritu [!]")
+        self.toggle_priority_btn.setIcon(get_icon("priority"))
+        self.delete_task_btn = QToolButton(self)
+        self.delete_task_btn.setText("Zmazať úlohu")
+        self.delete_task_btn.setIcon(get_icon("trash"))
+        self.clear_completed_btn = QToolButton(self)
+        self.clear_completed_btn.setText("Vyčistiť dokončené")
+        self.clear_completed_btn.setIcon(get_icon("clear"))
         for btn in (self.toggle_priority_btn, self.delete_task_btn, self.clear_completed_btn):
+            btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+            btn.setAutoRaise(True)
             row.addWidget(btn)
         return row
 
@@ -171,8 +185,16 @@ class WipCardPanel(QWidget):
         row_layout.setSpacing(6)
 
         label = QLabel(f"[{prop.category.value}] {prop.title}", row_widget)
-        add_btn = QPushButton("Pridať do WIP", row_widget)
-        reject_btn = QPushButton("Zamietnuť", row_widget)
+        add_btn = QToolButton(row_widget)
+        add_btn.setText("Pridať do WIP")
+        add_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        add_btn.setIcon(get_icon("add"))
+        add_btn.setAutoRaise(True)
+        reject_btn = QToolButton(row_widget)
+        reject_btn.setText("Zamietnuť")
+        reject_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        reject_btn.setIcon(get_icon("close"))
+        reject_btn.setAutoRaise(True)
         add_btn.clicked.connect(lambda _=False, pid=prop.proposal_id: self.approve_proposal_requested.emit(pid))
         reject_btn.clicked.connect(lambda _=False, pid=prop.proposal_id: self.reject_proposal_requested.emit(pid))
         apply_tooltip(add_btn, "Schváli návrh a pridá ho ako úlohu do WIP.", self._tooltips_enabled)

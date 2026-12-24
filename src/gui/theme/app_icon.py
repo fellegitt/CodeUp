@@ -17,17 +17,18 @@ _ICO_FILENAME: Final[str] = "codeup_app.ico"
 _SVG_FILENAME: Final[str] = "codeup_app.svg"
 
 
-def get_icon_path() -> Path:
+def get_icon_path(app_root: Path | None = None) -> Path:
     """Vráti cestu ku kanonickej ikonke aplikácie (.ico s fallbackom na .svg)."""
-    ico_path = _ICONS_DIR / _ICO_FILENAME
+    icons_dir = (app_root / "src" / "gui" / "icons") if app_root is not None else _ICONS_DIR
+    ico_path = icons_dir / _ICO_FILENAME
     if ico_path.is_file():
         return ico_path
-    return _ICONS_DIR / _SVG_FILENAME
+    return icons_dir / _SVG_FILENAME
 
 
-def load_app_icon() -> QIcon:
+def load_app_icon(app_root: Path | None = None) -> QIcon:
     """Načíta QIcon aplikácie CodeUp z priečinka src/gui/icons."""
-    icon_path = get_icon_path()
+    icon_path = get_icon_path(app_root=app_root)
     if not icon_path.is_file():
         _LOG.warning("Ikonka aplikácie nebola nájdená: %s", icon_path)
         return QIcon()

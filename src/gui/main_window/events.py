@@ -18,8 +18,11 @@ from src.gui.components.clipboard_io import (
     copy_prompt_text_to_clipboard,
     read_ai_response_from_clipboard,
 )
+from src.gui.dialogs.instructions_dialog import InstructionsDialog
 from src.gui.dialogs.overview_dialog import OverviewDialog
 from src.gui.dialogs.rules_editor import RulesEditorDialog
+from src.gui.dialogs.settings_dialog import SettingsDialog
+from src.repositories.config_repo import ConfigRepository, StoredProjectConfig
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.main_window.view import MainWindowView
 from src.workflows.apply_workflow import ApplyResult
@@ -72,6 +75,8 @@ class MainWindowController:
         s.cancel_background_requested.connect(self.handle_cancel_background)
         s.open_rules_editor_requested.connect(self.handle_open_rules_editor)
         s.open_overview_dialog_requested.connect(self.handle_open_overview_dialog)
+        s.open_settings_dialog_requested.connect(self.handle_open_settings_dialog)
+        s.open_instructions_dialog_requested.connect(self.handle_open_instructions_dialog)
 
     def _wire_wip_signals(self) -> None:
         s = self.signals
@@ -226,6 +231,65 @@ class MainWindowController:
         dlg.exec()
         if dlg.audit_requested:
             self.handle_pack(audit_mode=True)
+
+    def handle_open_settings_dialog(self) -> None:
+        """Otvorí dialóg Nastavenia s URL odkazmi pre Gemini a AI Studio a uloží ich cez config_repo."""
+        cfg_res = self.container.project_workflow.load_config()
+        if cfg_res.is_fail:
+            self._show_error("Nastavenia", cfg_res.error or "Najprv otvorte projekt.")
+            return
+        stored = cfg_res.unwrap()
+        dlg = SettingsDialog(stored, parent=self.view)
+        if dlg.exec() != dlg.DialogCode.Accepted or dlg.result_payload() is None:
+            return
+        payload = dlg.result_payload()
+        assert payload is not None
+        updated = StoredProjectConfig(
+            profile=stored.profile,
+            show_tooltips=payload.show_tooltips,
+            gemini_url=payload.gemini_url,
+            ai_studio_url=payload.ai_studio_url,
+        )
+        save_res = ConfigRepository(Path(stored.profile.root_path)).save_config(updated)
+        if save_res.is_fail:
+            self._show_error("Nastavenia", save_res.error or "Uloženie nastavení zlyhalo.")
+            return
+        self.view.set_tooltips_enabled(payload.show_tooltips)
+        self.view.set_status_text("Nastavenia URL odkazov boli uložené.")
+
+    def handle_open_instructions_dialog(self) -> None:
+        """Otvorí dvojkartový dialóg Inštrukcie (Coding Rules a Inštrukcie)."""
+        cfg_res = self.container.project_workflow.load_config()
+        if cfg_res.is_fail:
+            self._show_error("Inštrukcie", cfg_res.error or "Najprv otvorte projekt.")
+            return
+        stored = cfg_res.unwrap()
+        rules_text = self.container.project_workflow.load_rules().unwrap_or("")
+        instr_text = self.container.project_workflow.load_overview().unwrap_or("")
+        dlg = InstructionsDialog(
+            rules_text=rules_text,
+            instructions_text=instr_text,
+            show_tooltips=stored.show_tooltips,
+            on_reset_rules=self.container.project_workflow.reset_rules,
+            parent=self.view,
+        )
+        if dlg.exec() != dlg.DialogCode.Accepted or dlg.result_payload() is None:
+            return
+        payload = dlg.result_payload()
+        assert payload is not None
+        save_res = self.container.project_workflow.save_rules_and_settings(
+            stored.profile,
+            payload.rules_text,
+            stored.profile.limits.max_tokens_per_file,
+            stored.profile.limits.max_files,
+            stored.profile.commands.test_command,
+            stored.profile.commands.lint_command,
+            stored.show_tooltips,
+        )
+        if save_res.is_fail:
+            self._show_error("Inštrukcie", save_res.error or "Uloženie Coding Rules zlyhalo.")
+            return
+        self.view.set_status_text("Coding Rules boli uložené.")
 
     def handle_save_questionnaire(self) -> None:
         """Uloží odpovede dotazníka cez WipWorkflow."""

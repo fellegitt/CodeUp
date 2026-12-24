@@ -13,12 +13,14 @@ from PySide6.QtWidgets import (
     QFrame,
     QLabel,
     QLineEdit,
-    QPushButton,
     QRadioButton,
     QScrollArea,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
+
+from src.gui.theme.icons import get_icon
 
 from src.domain.enums import QuestionType
 from src.domain.models_wip import (
@@ -74,7 +76,10 @@ class QuestionnairePanel(QWidget):
         self.global_comment_edit = QLineEdit(self)
         self.global_comment_edit.setPlaceholderText("Voliteľný globálny komentár k dotazníku...")
         layout.addWidget(self.global_comment_edit)
-        self.save_btn = QPushButton("Uložiť odpovede", self)
+        self.save_btn = QToolButton(self)
+        self.save_btn.setText("Uložiť odpovede")
+        self.save_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.save_btn.setIcon(get_icon("check", color="#FFFFFF"))
         self.save_btn.setObjectName("primaryButton")
         layout.addWidget(self.save_btn)
 

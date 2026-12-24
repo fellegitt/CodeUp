@@ -12,6 +12,8 @@ root/
   map.txt
   map_cache.json
   project.json
+  out/
+   prompt_01.txt
  docs/
   OVERVIEW.md
  installer/
@@ -43,8 +45,10 @@ root/
     questionnaire_panel.py
     wip_card_panel.py
    dialogs/
+    instructions_dialog.py
     overview_dialog.py
     rules_editor.py
+    settings_dialog.py
    icons/ (71 icons)
    main_window/
     events.py
@@ -52,6 +56,7 @@ root/
     view.py
    theme/
     app_icon.py
+    icons.py
     stylesheet.py
   repositories/
    app_state_repo.py

@@ -29,3 +29,5 @@ IMPROVEMENTS_PATH: Final[str] = ".codeup/improvements.json"
 
 DEFAULT_RULES_PATH: Final[str] = "rules/default_coding_rules.md"
 OVERVIEW_DOC_PATH: Final[str] = "docs/OVERVIEW.md"
+DEFAULT_GEMINI_URL: Final[str] = "https://gemini.google.com/app"
+DEFAULT_AI_STUDIO_URL: Final[str] = "https://aistudio.google.com/"

@@ -11,14 +11,14 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
-    QPushButton,
-    QStyle,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
+from src.gui.theme.icons import get_icon
 from src.gui.theme.stylesheet import apply_tooltip
 
 _LEVEL_OBJECT_NAMES: dict[str, str] = {
@@ -65,19 +65,26 @@ class FileTreePanel(QWidget):
         self.filter_edit.textChanged.connect(self.apply_filter)
         top_row.addWidget(self.filter_edit, 1)
 
-        style = self.style()
-        self.auto_wip_btn = QPushButton("WIP", self)
+        self.auto_wip_btn = QToolButton(self)
         self.auto_wip_btn.setObjectName("iconActionBtn")
-        self.auto_wip_btn.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_DialogApplyButton))
+        self.auto_wip_btn.setText("WIP")
+        self.auto_wip_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.auto_wip_btn.setIcon(get_icon("wip"))
+        self.auto_wip_btn.setAutoRaise(True)
         self.auto_wip_btn.clicked.connect(self.auto_select_requested.emit)
 
-        self.git_select_btn = QPushButton("Git", self)
+        self.git_select_btn = QToolButton(self)
         self.git_select_btn.setObjectName("iconActionBtn")
-        self.git_select_btn.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_BrowserReload))
+        self.git_select_btn.setText("Git")
+        self.git_select_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.git_select_btn.setIcon(get_icon("git"))
+        self.git_select_btn.setAutoRaise(True)
         self.git_select_btn.clicked.connect(self.git_select_requested.emit)
 
-        self.clear_btn = QPushButton("×", self)
+        self.clear_btn = QToolButton(self)
         self.clear_btn.setObjectName("iconActionBtn")
+        self.clear_btn.setIcon(get_icon("close"))
+        self.clear_btn.setAutoRaise(True)
         self.clear_btn.clicked.connect(self.clear_selection)
 
         for btn in (self.auto_wip_btn, self.git_select_btn, self.clear_btn):

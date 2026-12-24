@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication, QToolButton
 
 from src.gui.components.clipboard_io import (
     copy_prompt_files_to_clipboard,
@@ -11,6 +11,7 @@ from src.gui.components.clipboard_io import (
     read_ai_response_from_clipboard,
 )
 from src.gui.theme.app_icon import load_app_icon, set_windows_app_id
+from src.gui.theme.icons import get_icon
 from src.gui.theme.stylesheet import PALETTE, apply_tooltip, build_stylesheet
 
 
@@ -37,11 +38,19 @@ def test_stylesheet_has_high_contrast_and_no_black_on_black() -> None:
 
 def test_apply_tooltip_respects_global_setting() -> None:
     _ensure_qapp()
-    btn = QPushButton("Akcia")
+    btn = QToolButton()
+    btn.setText("Akcia")
     apply_tooltip(btn, "Slovenský popis tlačidla", enabled=True)
     assert btn.toolTip() == "Slovenský popis tlačidla"
     apply_tooltip(btn, "Slovenský popis tlačidla", enabled=False)
     assert btn.toolTip() == ""
+
+
+def test_svg_icons_render_non_null_pixmap() -> None:
+    _ensure_qapp()
+    icon = get_icon("settings")
+    assert icon.isNull() is False
+    assert icon.pixmap(20, 20).isNull() is False
 
 
 def test_clipboard_copy_urls_and_read_text(tmp_path: Path) -> None:

@@ -2,15 +2,17 @@ from __future__ import annotations
 #FP: [V3|ui:C] | Dialóg na prehľadné zobrazenie docs/OVERVIEW.md a rýchle spustenie Overview / Audit balenia.
 #FD: id=ui.overview_dialog | triggers=audit_requested | inputs=overview_markdown,show_tooltips | outputs=audit_requested
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
-    QPushButton,
     QTextBrowser,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
+from src.gui.theme.icons import get_icon
 from src.gui.theme.stylesheet import apply_tooltip
 
 
@@ -40,10 +42,17 @@ class OverviewDialog(QDialog):
         layout.addWidget(self.viewer, 1)
 
         btn_row = QHBoxLayout()
-        self.audit_btn = QPushButton("Spustiť Overview / Audit balenie", self)
+        self.audit_btn = QToolButton(self)
+        self.audit_btn.setText("Spustiť Overview / Audit balenie")
+        self.audit_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.audit_btn.setIcon(get_icon("audit", color="#FFFFFF"))
         self.audit_btn.setObjectName("primaryButton")
         self.audit_btn.clicked.connect(self._request_audit)
-        self.close_btn = QPushButton("Zavrieť", self)
+        self.close_btn = QToolButton(self)
+        self.close_btn.setText("Zavrieť")
+        self.close_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.close_btn.setIcon(get_icon("close"))
+        self.close_btn.setAutoRaise(True)
         self.close_btn.clicked.connect(self.accept)
         btn_row.addWidget(self.audit_btn)
         btn_row.addStretch(1)

@@ -6,6 +6,7 @@ import shlex
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
@@ -15,11 +16,13 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPlainTextEdit,
-    QPushButton,
     QSpinBox,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
+
+from src.gui.theme.icons import get_icon
 
 from src.domain.constants import CODING_RULES_COUNT, MAX_FILES, MAX_TOKENS_PER_FILE
 from src.domain.models_project import ProjectProfile
@@ -104,11 +107,22 @@ class RulesEditorDialog(QDialog):
 
     def _build_button_row(self) -> QHBoxLayout:
         btn_row = QHBoxLayout()
-        self.reset_btn = QPushButton("Obnoviť predvolené pravidlá", self)
+        self.reset_btn = QToolButton(self)
+        self.reset_btn.setText("Obnoviť predvolené pravidlá")
+        self.reset_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.reset_btn.setIcon(get_icon("reset"))
+        self.reset_btn.setAutoRaise(True)
         self.reset_btn.clicked.connect(self._handle_reset)
-        self.cancel_btn = QPushButton("Zrušiť", self)
+        self.cancel_btn = QToolButton(self)
+        self.cancel_btn.setText("Zrušiť")
+        self.cancel_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.cancel_btn.setIcon(get_icon("close"))
+        self.cancel_btn.setAutoRaise(True)
         self.cancel_btn.clicked.connect(self.reject)
-        self.save_btn = QPushButton("Uložiť nastavenia", self)
+        self.save_btn = QToolButton(self)
+        self.save_btn.setText("Uložiť nastavenia")
+        self.save_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.save_btn.setIcon(get_icon("check", color="#FFFFFF"))
         self.save_btn.setObjectName("primaryButton")
         self.save_btn.clicked.connect(self._handle_save)
         btn_row.addWidget(self.reset_btn)

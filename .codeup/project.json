@@ -8,6 +8,8 @@
   "overview_path": "docs/OVERVIEW.md",
   "ignore_patterns": [],
   "show_tooltips": true,
+  "gemini_url": "https://gemini.google.com/app",
+  "ai_studio_url": "https://aistudio.google.com/",
   "limits": {
     "max_tokens_per_file": 40000,
     "max_files": 10,

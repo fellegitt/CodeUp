@@ -46,3 +46,10 @@ class PatchAction(StrEnum):
     WRITE = "write"
     REPLACE = "replace"
     DELETE = "delete"
+
+
+class PromptTarget(StrEnum):
+    """Cieľová AI platforma pre prilepenie promptu zo schránky."""
+
+    GEMINI = "gemini"
+    AI_STUDIO = "ai_studio"
