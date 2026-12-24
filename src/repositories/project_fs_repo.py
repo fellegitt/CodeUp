@@ -21,6 +21,7 @@ from src.utils.path_utils import validate_relative_path
 
 _LOG = logging.getLogger(__name__)
 PROMPT_OUT_DIR: Final[str] = ".codeup/out"
+PROMPT_TXT_PATH: Final[str] = ".codeup/prompt.txt"
 UNDO_SNAPSHOT_PATH: Final[str] = f"{HISTORY_DIR}/last_undo.json"
 UNDO_HISTORY_PREFIX: Final[str] = "undo_"
 UNDO_HISTORY_GLOB: Final[str] = "undo_*.json"
@@ -281,6 +282,10 @@ class ProjectFsRepository:
         if path_res.is_fail:
             return Result.fail(path_res.error or "Neplatný názov screenshotu", "INVALID_PATH")
         return delete_file_safe(path_res.unwrap())
+
+    def write_prompt_text(self, content: str) -> Result[Path]:
+        """Atomicky zapíše hlavný vyrenderovaný prompt do .codeup/prompt.txt."""
+        return self.write_file(PROMPT_TXT_PATH, content)
 
     def write_prompt_pack(self, parts: Sequence[str]) -> Result[tuple[Path, ...]]:
         """Vymaže staré prompt_*.txt a atomicky zapíše prompt_01..N.txt."""

@@ -39,6 +39,7 @@ class PackResult:
     written_paths: tuple[Path, ...]
     selected_files: tuple[str, ...]
     screenshot_paths: tuple[Path, ...] = ()
+    prompt_txt_path: Path | None = None
 
 
 def _build_renderer_answers(wip_state: RepoWipState) -> tuple[QuestionnaireAnswer, ...]:
@@ -159,10 +160,14 @@ class PackWorkflow:
         if bundle_res.is_fail:
             return Result.fail(bundle_res.error or "Zostavenie promptu zlyhalo.", bundle_res.error_code or "PACK_ERROR")
         bundle = bundle_res.unwrap()
-        write_res = self.fs_repo.write_prompt_pack([part.content for part in bundle.parts])
+        parts_content = [part.content for part in bundle.parts]
+        prompt_txt_res = self.fs_repo.write_prompt_text("\n\n".join(parts_content))
+        if prompt_txt_res.is_fail:
+            return Result.fail(prompt_txt_res.error or "Zápis .codeup/prompt.txt zlyhal.", prompt_txt_res.error_code or "IO_ERROR")
+        write_res = self.fs_repo.write_prompt_pack(parts_content)
         if write_res.is_fail:
             return Result.fail(write_res.error or "Zápis promptov zlyhal.", write_res.error_code or "IO_ERROR")
-        return Result.ok(PackResult(bundle=bundle, written_paths=write_res.unwrap(), selected_files=resolved, screenshot_paths=shots))
+        return Result.ok(PackResult(bundle=bundle, written_paths=write_res.unwrap(), selected_files=resolved, screenshot_paths=shots, prompt_txt_path=prompt_txt_res.unwrap()))
 
     def estimate_file_tokens(self, rel_paths: Sequence[str]) -> dict[str, int]:
         """Odhadne počet tokenov pre každý čitateľný súbor projektu cez fs_repo."""

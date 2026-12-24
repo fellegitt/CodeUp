@@ -43,6 +43,11 @@ DEFAULT_SYSTEM_CONTRACT: str = (
     "- `overview_tldr` (voliteľný str|null): stručné 2-3 vetové zhrnutie pre docs/OVERVIEW.md"
 )
 
+SYSTEM_UI_INSTRUCTIONS: str = (
+    "Povinné UI pravidlá (read-only): vždy používaj rôznofarebné VS Code ikonky namiesto textových tlačidiel; "
+    "switch ikonka vo vypnutom stave musí byť vždy sivá; všetky nastavenia musia byť centralizované v Nastaveniach."
+)
+
 _PLATFORM_STACK_LABELS: dict[PlatformType, str] = {
     PlatformType.PYTHON: "Python",
     PlatformType.ANDROID_GRADLE: "Android / Gradle",
@@ -85,6 +90,10 @@ class PromptRenderInput:
     last_test_result: TestResult | None = None
     screenshot_paths: tuple[str, ...] = ()
     system_contract: str = DEFAULT_SYSTEM_CONTRACT
+    system_instructions: str = ""
+    global_instructions: str = ""
+    project_instructions: str = ""
+    design_instructions: str = ""
     max_test_output_chars: int = DEFAULT_TEST_OUTPUT_MAX_CHARS
 
 
@@ -169,6 +178,17 @@ def _format_overview_section(data: PromptRenderInput) -> str | None:
     return None
 
 
+def _append_instruction_sections(sections: list[tuple[str, str]], data: PromptRenderInput) -> None:
+    system_parts = [p for p in (SYSTEM_UI_INSTRUCTIONS, data.system_instructions.strip()) if p]
+    sections.append(("Systémové inštrukcie (read-only)", "\n\n".join(system_parts)))
+    if data.global_instructions.strip():
+        sections.append(("Globálne inštrukcie", data.global_instructions))
+    if data.project_instructions.strip():
+        sections.append(("Projektové inštrukcie", data.project_instructions))
+    if data.design_instructions.strip():
+        sections.append(("Dizajnové inštrukcie", data.design_instructions))
+
+
 def _build_sections(data: PromptRenderInput) -> list[tuple[str, str]]:
     python_version = _resolve_python_version(data)
     stack = _resolve_stack(data)
@@ -177,6 +197,7 @@ def _build_sections(data: PromptRenderInput) -> list[tuple[str, str]]:
         ("Systémový AI JSON kontrakt", data.system_contract),
         ("Coding Rules", rules_body),
     ]
+    _append_instruction_sections(sections, data)
     overview_body = _format_overview_section(data)
     if overview_body is not None:
         title = f"Audit / Prehľad projektu ({OVERVIEW_DOC_PATH})" if data.audit_mode else f"Prehľad projektu ({OVERVIEW_DOC_PATH})"
