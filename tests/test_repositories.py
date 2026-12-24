@@ -15,11 +15,22 @@ from src.domain.models_wip import (
     RoundStats,
     WipTask,
 )
-from src.repositories.app_state_repo import AppStateRepository
+from src.repositories.app_state_repo import (
+    AppState,
+    AppStateRepository,
+    deserialize_app_state,
+    serialize_app_state,
+)
 from src.repositories.config_repo import ConfigRepository, StoredProjectConfig
 from src.repositories.fs_atomic import atomic_write_text, delete_file_safe, read_json_object, read_text_safe
-from src.repositories.map_repo import MapRepository
-from src.repositories.project_fs_repo import ProjectFsRepository
+from src.repositories.map_repo import MapRepository, deserialize_map_cache, serialize_map_cache
+from src.repositories.project_fs_repo import (
+    ProjectFsRepository,
+    UndoEntry,
+    UndoSnapshot,
+    deserialize_undo_snapshot,
+    serialize_undo_snapshot,
+)
 from src.repositories.rules_repo import RulesRepository
 from src.repositories.wip_repo import QuestionAnswer, WipRepository, WipState
 
@@ -254,3 +265,14 @@ def test_config_blacklist_and_rules_instruction_scopes(tmp_path: Path) -> None:
     assert bundle.project_design_rules == "# Projektový dizajn\n"
     assert all(item.scope == InstructionScope.SYSTEM and item.read_only for item in bundle.system_instructions)
     assert any("VS Code ikonky" in item.content and "sivá" in item.content for item in bundle.system_instructions)
+
+
+def test_explicit_repository_json_mappers() -> None:
+    app_state = AppState(last_project_path="/tmp/p1", recent_projects=("/tmp/p1", "/tmp/p2"))
+    assert deserialize_app_state(serialize_app_state(app_state)) == app_state
+
+    cache_payload = {"src/a.py": 12.5}
+    assert deserialize_map_cache(serialize_map_cache(cache_payload)) == cache_payload
+
+    snap = UndoSnapshot(entries=(UndoEntry(rel_path="src/a.py", existed=True, original_content="x = 1\n"),))
+    assert deserialize_undo_snapshot(serialize_undo_snapshot(snap)) == snap

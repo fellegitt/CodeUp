@@ -10,6 +10,7 @@ from src.domain.constants import (
     CODEUP_DIR,
     CODING_RULES_COUNT,
     COMMAND_TIMEOUT_SEC,
+    DEFAULT_TOKEN_COEFFICIENT,
     MAX_FILES,
     MAX_TOKENS_PER_FILE,
     OVERVIEW_DOC_PATH,
@@ -17,6 +18,7 @@ from src.domain.constants import (
     RULES_PATH,
     SYSTEM_LOCKED_INSTRUCTIONS,
 )
+from src.utils.token_utils import DEFAULT_CHARS_PER_TOKEN, estimate_tokens
 from src.domain.enums import (
     ImprovementCategory,
     InstructionScope,
@@ -46,6 +48,9 @@ from src.domain.result import Result
 
 
 def test_constants_and_default_paths() -> None:
+    assert DEFAULT_TOKEN_COEFFICIENT == 3.426
+    assert DEFAULT_CHARS_PER_TOKEN == DEFAULT_TOKEN_COEFFICIENT
+    assert estimate_tokens("a" * 35) == 11
     assert MAX_TOKENS_PER_FILE == 40000
     assert MAX_FILES == 10
     assert COMMAND_TIMEOUT_SEC == 120

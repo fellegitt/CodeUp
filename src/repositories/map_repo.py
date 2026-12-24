@@ -27,6 +27,34 @@ def _is_valid_cache_entry(value: object) -> bool:
     return isinstance(symbols, (list, tuple)) and all(isinstance(s, str) for s in symbols)
 
 
+def deserialize_map_cache(raw: Mapping[str, Any]) -> dict[str, Any]:
+    """Deserializuje a zvaliduje cache mapy súborov z JSON slovníka."""
+    cache: dict[str, Any] = {}
+    for key, value in raw.items():
+        if not isinstance(key, str):
+            raise ValueError("Neplatný kľúč v map_cache.json.")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            cache[key] = float(value)
+        elif _is_valid_cache_entry(value):
+            cache[key] = dict(value)
+        else:
+            raise ValueError("Neplatný záznam v map_cache.json.")
+    return cache
+
+
+def serialize_map_cache(cache: Mapping[str, Any]) -> dict[str, Any]:
+    """Zvaliduje a serializuje cache mapy súborov do JSON slovníka."""
+    out: dict[str, Any] = {}
+    for key, value in cache.items():
+        if not isinstance(key, str):
+            raise ValueError("Cache musí mať reťazcové kľúče.")
+        is_num = isinstance(value, (int, float)) and not isinstance(value, bool)
+        if not is_num and not _is_valid_cache_entry(value):
+            raise ValueError("Cache musí mapovať cesty na čísla alebo FileMapEntry.")
+        out[key] = float(value) if is_num else dict(value)
+    return out
+
+
 @dataclass(frozen=True, slots=True)
 class MapRepository:
     """Repozitár pre mapu projektu, mtime cache a dokument docs/OVERVIEW.md."""
@@ -49,27 +77,18 @@ class MapRepository:
         raw_res = read_json_object(self.project_root / self.cache_rel_path)
         if raw_res.is_fail:
             return Result.fail(raw_res.error or "Chyba čítania cache", error_code=raw_res.error_code or "IO_ERROR")
-        cache: dict[str, Any] = {}
-        for key, value in raw_res.unwrap().items():
-            if not isinstance(key, str):
-                return Result.fail("Neplatný kľúč v map_cache.json.", error_code="CACHE_ERROR")
-            if isinstance(value, (int, float)) and not isinstance(value, bool):
-                cache[key] = float(value)
-            elif _is_valid_cache_entry(value):
-                cache[key] = dict(value)
-            else:
-                return Result.fail("Neplatný záznam v map_cache.json.", error_code="CACHE_ERROR")
-        return Result.ok(cache)
+        try:
+            return Result.ok(deserialize_map_cache(raw_res.unwrap()))
+        except ValueError as exc:
+            return Result.fail(str(exc), error_code="CACHE_ERROR")
 
     def save_cache(self, cache: Mapping[str, Any]) -> Result[Path]:
         """Atomicky uloží mtime alebo plnú FileMapEntry cache do .codeup/map_cache.json."""
-        for key, value in cache.items():
-            if not isinstance(key, str):
-                return Result.fail("Cache musí mať reťazcové kľúče.", error_code="VALIDATION_ERROR")
-            is_num = isinstance(value, (int, float)) and not isinstance(value, bool)
-            if not is_num and not _is_valid_cache_entry(value):
-                return Result.fail("Cache musí mapovať cesty na čísla alebo FileMapEntry.", error_code="VALIDATION_ERROR")
-        return atomic_write_json(self.project_root / self.cache_rel_path, dict(cache))
+        try:
+            payload = serialize_map_cache(cache)
+        except ValueError as exc:
+            return Result.fail(str(exc), error_code="VALIDATION_ERROR")
+        return atomic_write_json(self.project_root / self.cache_rel_path, payload)
 
     def load_overview(self) -> Result[str]:
         """Načíta súbor docs/OVERVIEW.md."""

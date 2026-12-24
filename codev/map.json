@@ -4,9 +4,9 @@
   "stats": {
     "files_count": 98,
     "py_count": 87,
-    "total_loc": 13506,
+    "total_loc": 13556,
     "max_cc": 29,
-    "avg_cc": 7.91
+    "avg_cc": 7.92
   },
   "files": {
     ".gitignore": {
@@ -738,9 +738,9 @@
     },
     "src/repositories/app_state_repo.py": {
       "fp": "",
-      "loc": 101,
+      "loc": 103,
       "cc": 8,
-      "updated_at": "2026-12-24T20:07:16",
+      "updated_at": "2026-12-24T20:49:54",
       "imports": [
         "src/domain/result.py",
         "src/repositories/fs_atomic.py"
@@ -797,9 +797,9 @@
     },
     "src/repositories/map_repo.py": {
       "fp": "",
-      "loc": 80,
-      "cc": 9,
-      "updated_at": "2026-12-24T16:16:58",
+      "loc": 99,
+      "cc": 7,
+      "updated_at": "2026-12-24T20:49:54",
       "imports": [
         "src/domain/constants.py",
         "src/domain/result.py",
@@ -812,9 +812,9 @@
     },
     "src/repositories/project_fs_repo.py": {
       "fp": "",
-      "loc": 303,
+      "loc": 305,
       "cc": 10,
-      "updated_at": "2026-12-24T20:09:33",
+      "updated_at": "2026-12-24T20:49:54",
       "imports": [
         "src/domain/constants.py",
         "src/domain/result.py",
@@ -1113,6 +1113,7 @@
         "src/services/prompt_renderer.py",
         "src/services/prompt_splitter.py",
         "src/workflows/pack_workflow.py",
+        "tests/test_domain.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_utils.py"
       ]
@@ -1299,16 +1300,17 @@
     },
     "tests/test_domain.py": {
       "fp": "",
-      "loc": 194,
-      "cc": 11,
-      "updated_at": "2026-12-24T20:34:32",
+      "loc": 199,
+      "cc": 14,
+      "updated_at": "2026-12-24T20:49:57",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
         "src/domain/models_patch.py",
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
-        "src/domain/result.py"
+        "src/domain/result.py",
+        "src/utils/token_utils.py"
       ],
       "imported_by": []
     },
@@ -1447,9 +1449,9 @@
     },
     "tests/test_repositories.py": {
       "fp": "",
-      "loc": 256,
+      "loc": 278,
       "cc": 16,
-      "updated_at": "2026-12-24T20:07:26",
+      "updated_at": "2026-12-24T20:49:57",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_patch.py",

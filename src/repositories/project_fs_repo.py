@@ -51,7 +51,8 @@ def _log_if_fail[T](res: Result[T], context: str) -> None:
         _LOG.warning("%s: %s", context, res.error)
 
 
-def _serialize_snapshot(snapshot: UndoSnapshot) -> dict[str, Any]:
+def serialize_undo_snapshot(snapshot: UndoSnapshot) -> dict[str, Any]:
+    """Serializuje UndoSnapshot do JSON-kompatibilného slovníka."""
     return {
         "entries": [
             {"rel_path": e.rel_path, "existed": e.existed, "original_content": e.original_content}
@@ -60,7 +61,8 @@ def _serialize_snapshot(snapshot: UndoSnapshot) -> dict[str, Any]:
     }
 
 
-def _deserialize_snapshot(raw: dict[str, Any]) -> UndoSnapshot:
+def deserialize_undo_snapshot(raw: dict[str, Any]) -> UndoSnapshot:
+    """Deserializuje a zvaliduje UndoSnapshot z JSON slovníka."""
     raw_entries = raw.get("entries")
     if not isinstance(raw_entries, list):
         raise ValueError("Pole 'entries' v undo snapshote musí byť zoznam.")
@@ -136,7 +138,7 @@ class ProjectFsRepository:
         if entries_res.is_fail:
             return Result.fail(entries_res.error or "Chyba zberu zálohy", entries_res.error_code or "IO_ERROR")
         snapshot = UndoSnapshot(entries=entries_res.unwrap())
-        payload = _serialize_snapshot(snapshot)
+        payload = serialize_undo_snapshot(snapshot)
         last_path = self.project_root / self.undo_rel_path
         save_res = atomic_write_json(last_path, payload)
         if save_res.is_fail:
@@ -154,7 +156,7 @@ class ProjectFsRepository:
         if raw_res.is_fail:
             return Result.fail(raw_res.error or "Chyba čítania zálohy", raw_res.error_code or "IO_ERROR")
         try:
-            return Result.ok(_deserialize_snapshot(raw_res.unwrap()))
+            return Result.ok(deserialize_undo_snapshot(raw_res.unwrap()))
         except ValueError as exc:
             return Result.fail(f"Neplatný undo snapshot: {exc}", error_code="UNDO_ERROR")
 

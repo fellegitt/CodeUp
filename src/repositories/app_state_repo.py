@@ -31,7 +31,8 @@ class AppState:
     recent_projects: tuple[str, ...] = ()
 
 
-def _deserialize_state(raw: dict[str, Any]) -> AppState:
+def deserialize_app_state(raw: dict[str, Any]) -> AppState:
+    """Deserializuje a zvaliduje AppState z JSON slovníka."""
     last_path = raw.get("last_project_path", "")
     if not isinstance(last_path, str):
         raise ValueError("Pole 'last_project_path' musí byť reťazec.")
@@ -42,7 +43,8 @@ def _deserialize_state(raw: dict[str, Any]) -> AppState:
     return AppState(last_project_path=last_path.strip(), recent_projects=cleaned)
 
 
-def _serialize_state(state: AppState) -> dict[str, Any]:
+def serialize_app_state(state: AppState) -> dict[str, Any]:
+    """Serializuje AppState do JSON-kompatibilného slovníka."""
     return {
         "last_project_path": state.last_project_path,
         "recent_projects": list(state.recent_projects[:MAX_RECENT_PROJECTS]),
@@ -63,13 +65,13 @@ class AppStateRepository:
         if raw_res.is_fail:
             return Result.fail(raw_res.error or "Chyba čítania app_state.json", raw_res.error_code or "IO_ERROR")
         try:
-            return Result.ok(_deserialize_state(raw_res.unwrap()))
+            return Result.ok(deserialize_app_state(raw_res.unwrap()))
         except ValueError as exc:
             return Result.fail(f"Neplatný app_state.json: {exc}", error_code="STATE_ERROR")
 
     def save(self, state: AppState) -> Result[Path]:
         """Atomicky uloží stav aplikácie do app_state.json."""
-        return atomic_write_json(self.state_path, _serialize_state(state))
+        return atomic_write_json(self.state_path, serialize_app_state(state))
 
     def record_project(self, project_root: Path) -> Result[AppState]:
         """Zaznamená otvorený projekt ako posledný a zaradí ho na začiatok histórie."""
