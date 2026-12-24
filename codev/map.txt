@@ -29,6 +29,7 @@ root/
    rules_repo.py
    wip_repo.py
   services/
+   command_runner.py
    overview_generator.py
    patch_planner.py
    project_detector.py
@@ -36,6 +37,7 @@ root/
    prompt_renderer.py
    prompt_splitter.py
    response_parser.py
+   wip_state_engine.py
   utils/
    json_utils.py
    path_utils.py
@@ -51,4 +53,5 @@ root/
   test_repositories.py
   test_response_and_patch.py
   test_utils.py
+  test_wip_state_and_questionnaire.py
 src/gui/icons/ (71 icons)

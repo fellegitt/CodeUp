@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 46,
-    "py_count": 41,
-    "total_loc": 4948,
-    "max_cc": 25,
-    "avg_cc": 7.66
+    "files_count": 49,
+    "py_count": 44,
+    "total_loc": 5841,
+    "max_cc": 29,
+    "avg_cc": 8.41
   },
   "files": {
     ".gitignore": {
@@ -107,6 +107,7 @@
         "src/repositories/project_fs_repo.py",
         "src/repositories/rules_repo.py",
         "src/repositories/wip_repo.py",
+        "src/services/command_runner.py",
         "src/services/prompt_renderer.py",
         "src/services/prompt_splitter.py",
         "tests/test_domain.py",
@@ -129,12 +130,14 @@
         "src/services/project_detector.py",
         "src/services/prompt_renderer.py",
         "src/services/response_parser.py",
+        "src/services/wip_state_engine.py",
         "tests/conftest.py",
         "tests/test_domain.py",
         "tests/test_project_detector_and_mapper.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py",
-        "tests/test_response_and_patch.py"
+        "tests/test_response_and_patch.py",
+        "tests/test_wip_state_and_questionnaire.py"
       ]
     },
     "src/domain/models_patch.py": {
@@ -148,9 +151,11 @@
       ],
       "imported_by": [
         "src/repositories/wip_repo.py",
+        "src/services/command_runner.py",
         "src/services/patch_planner.py",
         "src/services/prompt_renderer.py",
         "src/services/response_parser.py",
+        "src/services/wip_state_engine.py",
         "tests/conftest.py",
         "tests/test_domain.py",
         "tests/test_prompt_splitter_and_renderer.py",
@@ -191,10 +196,12 @@
         "src/repositories/wip_repo.py",
         "src/services/prompt_renderer.py",
         "src/services/response_parser.py",
+        "src/services/wip_state_engine.py",
         "tests/conftest.py",
         "tests/test_domain.py",
         "tests/test_prompt_splitter_and_renderer.py",
-        "tests/test_repositories.py"
+        "tests/test_repositories.py",
+        "tests/test_wip_state_and_questionnaire.py"
       ]
     },
     "src/domain/result.py": {
@@ -210,6 +217,7 @@
         "src/repositories/project_fs_repo.py",
         "src/repositories/rules_repo.py",
         "src/repositories/wip_repo.py",
+        "src/services/command_runner.py",
         "src/services/overview_generator.py",
         "src/services/patch_planner.py",
         "src/services/project_detector.py",
@@ -217,6 +225,7 @@
         "src/services/prompt_renderer.py",
         "src/services/prompt_splitter.py",
         "src/services/response_parser.py",
+        "src/services/wip_state_engine.py",
         "tests/test_domain.py"
       ]
     },
@@ -329,6 +338,22 @@
       "updated_at": "2026-12-24T15:40:40",
       "imports": [],
       "imported_by": []
+    },
+    "src/services/command_runner.py": {
+      "fp": "",
+      "loc": 193,
+      "cc": 15,
+      "updated_at": "2026-12-24T15:51:36",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/models_patch.py",
+        "src/domain/result.py",
+        "src/utils/text_utils.py"
+      ],
+      "imported_by": [
+        "src/services/wip_state_engine.py",
+        "tests/test_wip_state_and_questionnaire.py"
+      ]
     },
     "src/services/overview_generator.py": {
       "fp": "",
@@ -443,6 +468,23 @@
         "tests/test_response_and_patch.py"
       ]
     },
+    "src/services/wip_state_engine.py": {
+      "fp": "",
+      "loc": 386,
+      "cc": 12,
+      "updated_at": "2026-12-24T15:51:36",
+      "imports": [
+        "src/domain/enums.py",
+        "src/domain/models_patch.py",
+        "src/domain/models_wip.py",
+        "src/domain/result.py",
+        "src/services/command_runner.py",
+        "src/utils/text_utils.py"
+      ],
+      "imported_by": [
+        "tests/test_wip_state_and_questionnaire.py"
+      ]
+    },
     "src/utils/json_utils.py": {
       "fp": "",
       "loc": 93,
@@ -476,11 +518,13 @@
       "updated_at": "2026-12-24T15:32:15",
       "imports": [],
       "imported_by": [
+        "src/services/command_runner.py",
         "src/services/overview_generator.py",
         "src/services/patch_planner.py",
         "src/services/prompt_renderer.py",
         "src/services/prompt_splitter.py",
         "src/services/response_parser.py",
+        "src/services/wip_state_engine.py",
         "tests/test_utils.py"
       ]
     },
@@ -614,6 +658,19 @@
         "src/utils/path_utils.py",
         "src/utils/text_utils.py",
         "src/utils/token_utils.py"
+      ],
+      "imported_by": []
+    },
+    "tests/test_wip_state_and_questionnaire.py": {
+      "fp": "",
+      "loc": 314,
+      "cc": 29,
+      "updated_at": "2026-12-24T15:51:38",
+      "imports": [
+        "src/domain/enums.py",
+        "src/domain/models_wip.py",
+        "src/services/command_runner.py",
+        "src/services/wip_state_engine.py"
       ],
       "imported_by": []
     }
