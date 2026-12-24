@@ -296,6 +296,7 @@ def list_git_modified_files(
     """Bezpečne získa zoznam lokálne upravených alebo nových súborov cez git status."""
     if not root_path.is_dir():
         return Result.fail(f"Koreňový priečinok neexistuje: {root_path}", error_code="INVALID_PROJECT_ROOT")
+    creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     try:
         completed = subprocess.run(
             ["git", "status", "--porcelain", "-uall"],
@@ -306,6 +307,7 @@ def list_git_modified_files(
             errors="replace",
             timeout=timeout_sec,
             check=False,
+            creationflags=creationflags,
         )
     except subprocess.TimeoutExpired:
         return Result.fail("Príkaz git status vypršal.", error_code="GIT_TIMEOUT")

@@ -1,6 +1,9 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | Dynamický panel dotazníka pre single_choice, multiple_choice a yes_no otázky s komentármi.
-#FD: id=ui.components.questionnaire_panel | triggers=save_questionnaire | inputs=Questionnaire | outputs=list[QuestionAnswer],str
+#FP: [V3|ui:C] | Dynamický panel dotazníka pre single_choice, multiple_choice a yes_no otázky s predvyplnením.
+#FD: id=ui.components.questionnaire_panel | triggers=save_questionnaire,render_questionnaire | inputs=Questionnaire,saved_answers | outputs=list[QuestionAnswer],str
+
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -20,6 +23,10 @@ from src.domain.enums import QuestionType
 from src.domain.models_wip import QuestionItem, Questionnaire
 from src.gui.theme.stylesheet import apply_tooltip
 from src.services.wip_state_engine import QuestionAnswer
+from src.workflows.wip_workflow import COMMENT_PREFIX, NO_VALUE, YES_VALUE
+
+if TYPE_CHECKING:
+    from src.repositories.wip_repo import QuestionAnswer as RepoQuestionAnswer
 
 
 class QuestionnairePanel(QWidget):
@@ -33,6 +40,8 @@ class QuestionnairePanel(QWidget):
         self._question_controls: list[tuple[QuestionItem, object, QLineEdit]] = []
         self._build_ui()
         self.save_btn.clicked.connect(self.save_requested.emit)
+        self.save_btn.setEnabled(False)
+        self.global_comment_edit.setEnabled(False)
         self.set_tooltips_enabled(True)
 
     def _build_ui(self) -> None:
@@ -59,38 +68,61 @@ class QuestionnairePanel(QWidget):
         self.save_btn.setObjectName("primaryButton")
         layout.addWidget(self.save_btn)
 
-    def render_questionnaire(self, questionnaire: Questionnaire | None) -> None:
-        """Dynamicky vykreslí prijaté otázky alebo prázdny stav dotazníka."""
+    def render_questionnaire(
+        self,
+        questionnaire: Questionnaire | None,
+        saved_answers: Sequence[RepoQuestionAnswer] = (),
+    ) -> None:
+        """Dynamicky vykreslí prijaté otázky, predvyplní uložené odpovede a nastaví stav uloženia."""
         self._question_controls.clear()
         while self.questions_layout.count():
             child = self.questions_layout.takeAt(0)
             if child.widget() is not None:
                 child.widget().deleteLater()
-        if questionnaire is None or not questionnaire.questions:
+        has_active = questionnaire is not None and bool(questionnaire.questions)
+        self.save_btn.setEnabled(has_active)
+        self.global_comment_edit.setEnabled(has_active)
+        if not has_active or questionnaire is None:
             self.title_label.setText("Žiadny aktívny dotazník.")
+            self.global_comment_edit.clear()
             return
+        ans_map = {item.question_id: item.values for item in saved_answers}
+        global_vals = ans_map.get("__global__", ())
+        self.global_comment_edit.setText(" ".join(global_vals) if global_vals else "")
         self.title_label.setText(questionnaire.title)
         for question in questionnaire.questions:
-            self._add_question_widget(question)
+            self._add_question_widget(question, ans_map.get(question.question_id, ()))
 
-    def _add_question_widget(self, question: QuestionItem) -> None:
+    def _add_question_widget(self, question: QuestionItem, saved_values: tuple[str, ...]) -> None:
         box = QFrame(self.container)
         box.setObjectName("panelCard")
         vbox = QVBoxLayout(box)
         vbox.addWidget(QLabel(question.prompt, box))
-        control = self._build_choice_control(box, vbox, question)
+        selected_opts = {val for val in saved_values if not val.startswith(COMMENT_PREFIX)}
+        comments = [val[len(COMMENT_PREFIX):] for val in saved_values if val.startswith(COMMENT_PREFIX)]
+        control = self._build_choice_control(box, vbox, question, selected_opts)
         comment_edit = QLineEdit(box)
         comment_edit.setPlaceholderText("Vlastný komentár k otázke...")
+        if comments:
+            comment_edit.setText(" ".join(comments))
         apply_tooltip(comment_edit, "Voliteľný doplňujúci komentár k odpovedi.", self._tooltips_enabled)
         vbox.addWidget(comment_edit)
         self.questions_layout.addWidget(box)
         self._question_controls.append((question, control, comment_edit))
 
-    def _build_choice_control(self, box: QFrame, vbox: QVBoxLayout, question: QuestionItem) -> object:
+    def _build_choice_control(
+        self,
+        box: QFrame,
+        vbox: QVBoxLayout,
+        question: QuestionItem,
+        selected_opts: set[str],
+    ) -> object:
         if question.question_type == QuestionType.YES_NO:
             group = QButtonGroup(box)
             yes_btn = QRadioButton("Áno", box)
             no_btn = QRadioButton("Nie", box)
+            yes_btn.setChecked(YES_VALUE in selected_opts)
+            no_btn.setChecked(NO_VALUE in selected_opts)
             group.addButton(yes_btn)
             group.addButton(no_btn)
             vbox.addWidget(yes_btn)
@@ -101,6 +133,7 @@ class QuestionnairePanel(QWidget):
             radios: list[tuple[str, QRadioButton]] = []
             for opt in question.options:
                 rb = QRadioButton(opt.label, box)
+                rb.setChecked(opt.option_id in selected_opts)
                 group.addButton(rb)
                 vbox.addWidget(rb)
                 radios.append((opt.option_id, rb))
@@ -108,6 +141,7 @@ class QuestionnairePanel(QWidget):
         checks: list[tuple[str, QCheckBox]] = []
         for opt in question.options:
             cb = QCheckBox(opt.label, box)
+            cb.setChecked(opt.option_id in selected_opts)
             vbox.addWidget(cb)
             checks.append((opt.option_id, cb))
         return checks

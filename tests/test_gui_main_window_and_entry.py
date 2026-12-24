@@ -10,6 +10,7 @@ pytest.importorskip("PySide6")
 from PySide6.QtWidgets import QApplication
 
 from src.domain.enums import ImprovementCategory, QuestionType, WipStatus
+from src.domain.models_patch import TestResult
 from src.domain.models_wip import (
     ImprovementProposal,
     QuestionItem,
@@ -18,6 +19,9 @@ from src.domain.models_wip import (
     WipTask,
 )
 from src.main import create_main_window
+from src.repositories.wip_repo import WipState as RepoWipState
+from src.services.wip_state_engine import RoundStats, VerifyReport
+from src.workflows.verify_workflow import VerifyResult
 
 
 def _ensure_qapp() -> QApplication:
@@ -39,6 +43,9 @@ def test_create_main_window_and_render_wip_questionnaire(tmp_path: Path) -> None
         view.set_tooltips_enabled(False)
         assert view.pack_btn.toolTip() == ""
         view.set_tooltips_enabled(True)
+
+        controller._update_wip_ui(RepoWipState(), increment_round=False)
+        assert "Kolo #1" in view.wip_panel.stats_label.text()
 
         task = WipTask(task_id="t1", title="Pridať strom", status=WipStatus.IN_PROGRESS, files=("src/app.py",), priority=2)
         prop = ImprovementProposal(
@@ -62,12 +69,43 @@ def test_create_main_window_and_render_wip_questionnaire(tmp_path: Path) -> None
         view.render_wip_tasks((task,))
         view.render_proposals((prop,))
         view.render_questionnaire(q)
+        assert view.center_tabs.currentWidget() is view.questionnaire_panel
+
+        view.center_tabs.setCurrentWidget(view.wip_panel)
+        view.render_questionnaire(q)
+        assert view.center_tabs.currentWidget() is view.wip_panel
 
         assert view.wip_list.count() == 1
         assert view.proposals_list.count() == 1
         answers, _global_comment = view.collect_questionnaire_answers()
         assert len(answers) == 1
         assert answers[0].question_id == "q_item"
+    finally:
+        controller.shutdown()
+        container.task_runner.shutdown(wait=True)
+
+
+def test_prepare_fix_prompt_and_controls(tmp_path: Path) -> None:
+    _ensure_qapp()
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_fail.py").write_text("def test_x(): assert False\n", encoding="utf-8")
+
+    container, view, controller = create_main_window(project_root=tmp_path)
+    try:
+        view.file_tree.set_files(["tests/test_fail.py"], preserve_checked=False)
+        verify_res = VerifyResult(
+            report=VerifyReport(exit_code=1, error_output="AssertionError", failed_tests=("tests/test_fail.py::test_x",)),
+            test_results=(TestResult(command="pytest", passed=False, exit_code=1, stderr="AssertionError"),),
+            round_stats=RoundStats(round_number=1),
+            wip_state=RepoWipState(),
+        )
+        controller._apply_verify_result(verify_res)
+        assert view.prepare_fix_btn.isEnabled() is True
+
+        controller.handle_prepare_fix_prompt()
+        assert view.file_tree.checked_files() == ("tests/test_fail.py",)
+        assert "AssertionError" in view.prompt_edit.toPlainText()
+        assert view.include_overview_check.isChecked() is True
     finally:
         controller.shutdown()
         container.task_runner.shutdown(wait=True)

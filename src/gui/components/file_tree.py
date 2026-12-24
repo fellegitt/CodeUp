@@ -1,12 +1,13 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | Strom súborov projektu s rýchlym textovým filtrom, zaškrtávaním a akciou Auto-vybrať z WIP.
-#FD: id=ui.file_tree | triggers=set_files,set_checked_files,apply_filter | inputs=rel_paths,query | outputs=selection_changed,auto_select_requested
+#FP: [V3|ui:C] | Strom súborov projektu s filtrom, zachovaním výberu, živým token metrom a Git výberom.
+#FD: id=ui.file_tree | triggers=set_files,set_checked_files,apply_filter | inputs=rel_paths,file_tokens,query | outputs=selection_changed,auto_select_requested,git_select_requested
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QPushButton,
     QTreeWidget,
@@ -17,16 +18,25 @@ from PySide6.QtWidgets import (
 
 from src.gui.theme.stylesheet import apply_tooltip
 
+_LEVEL_OBJECT_NAMES: dict[str, str] = {
+    "normal": "mutedLabel",
+    "success": "successLabel",
+    "warning": "warningLabel",
+    "danger": "dangerLabel",
+}
+
 
 class FileTreePanel(QWidget):
-    """Komponent stromu súborov projektu s filtrom a zaškrtávaním súborov."""
+    """Komponent stromu súborov projektu s filtrom, rozpočtom tokenov a zaškrtávaním."""
 
     selection_changed = Signal(tuple)
     auto_select_requested = Signal()
+    git_select_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._file_items: dict[str, QTreeWidgetItem] = {}
+        self._file_tokens: dict[str, int] = {}
         self._tooltips_enabled = True
         self._build_ui()
         self.set_tooltips_enabled(True)
@@ -45,11 +55,18 @@ class FileTreePanel(QWidget):
         actions_row.setSpacing(6)
         self.auto_wip_btn = QPushButton("Auto-vybrať z WIP", self)
         self.auto_wip_btn.clicked.connect(self.auto_select_requested.emit)
+        self.git_select_btn = QPushButton("Vybrať zmenené (Git)", self)
+        self.git_select_btn.clicked.connect(self.git_select_requested.emit)
         self.clear_btn = QPushButton("Zrušiť výber", self)
         self.clear_btn.clicked.connect(self.clear_selection)
         actions_row.addWidget(self.auto_wip_btn)
+        actions_row.addWidget(self.git_select_btn)
         actions_row.addWidget(self.clear_btn)
         root.addLayout(actions_row)
+
+        self.budget_label = QLabel("Vybrané: 0 súborov | ~0 tokenov | 1 časť", self)
+        self.budget_label.setObjectName("mutedLabel")
+        root.addWidget(self.budget_label)
 
         self.tree = QTreeWidget(self)
         self.tree.setHeaderHidden(True)
@@ -59,13 +76,35 @@ class FileTreePanel(QWidget):
     def set_tooltips_enabled(self, enabled: bool) -> None:
         """Aktualizuje slovenské tooltipy pre všetky prvky komponentu."""
         self._tooltips_enabled = enabled
-        apply_tooltip(self.filter_edit, "Rýchle filtrovanie súborov projektu podľa cesty alebo názvu.", enabled)
+        apply_tooltip(self.filter_edit, "Rýchle filtrovanie súborov projektu podľa cesty alebo názvu (Ctrl+F).", enabled)
         apply_tooltip(self.auto_wip_btn, "Automaticky zaškrtne súbory priradené k aktívnym WIP úlohám.", enabled)
+        apply_tooltip(self.git_select_btn, "Automaticky zaškrtne súbory zmenené podľa Git statusu.", enabled)
         apply_tooltip(self.clear_btn, "Zruší zaškrtnutie všetkých súborov v strome.", enabled)
+        apply_tooltip(self.budget_label, "Živý odhad počtu vybraných súborov, tokenov a častí prompt_XX.txt.", enabled)
         apply_tooltip(self.tree, "Strom súborov projektu na výber kontextu pre AI prompt.", enabled)
+        self._refresh_item_tooltips()
 
-    def set_files(self, rel_paths: Sequence[str]) -> None:
-        """Naplní strom hierarchiou relatívnych ciest projektu."""
+    def set_budget_status(self, text: str, level: str = "normal") -> None:
+        """Aktualizuje živý indikátor tokenového rozpočtu a jeho farebný štýl."""
+        self.budget_label.setText(text)
+        obj_name = _LEVEL_OBJECT_NAMES.get(level, "mutedLabel")
+        if self.budget_label.objectName() != obj_name:
+            self.budget_label.setObjectName(obj_name)
+            self.budget_label.style().unpolish(self.budget_label)
+            self.budget_label.style().polish(self.budget_label)
+
+    def set_files(
+        self,
+        rel_paths: Sequence[str],
+        preserve_checked: bool = True,
+        file_tokens: Mapping[str, int] | None = None,
+    ) -> None:
+        """Naplní strom hierarchiou relatívnych ciest so zachovaním zaškrtnutých súborov."""
+        prev_checked = set(self.checked_files()) if preserve_checked else set()
+        if file_tokens is not None:
+            self._file_tokens = {
+                k.strip().replace("\\", "/"): v for k, v in file_tokens.items()
+            }
         self.tree.blockSignals(True)
         self.tree.clear()
         self._file_items.clear()
@@ -75,9 +114,16 @@ class FileTreePanel(QWidget):
             if not clean:
                 continue
             self._insert_path(clean, folder_nodes)
+        if prev_checked:
+            for rel_path, item in self._file_items.items():
+                if rel_path in prev_checked:
+                    item.setCheckState(0, Qt.CheckState.Checked)
         self.tree.expandToDepth(1)
         self.tree.blockSignals(False)
+        self._refresh_item_tooltips()
         self.apply_filter(self.filter_edit.text())
+        if preserve_checked and prev_checked:
+            self.selection_changed.emit(self.checked_files())
 
     def set_checked_files(self, rel_paths: Sequence[str]) -> None:
         """Zaškrtne zadané súbory v strome a ostatné odškrtne."""
@@ -137,6 +183,15 @@ class FileTreePanel(QWidget):
         else:
             parent_item.addChild(leaf)
         self._file_items[rel_path] = leaf
+
+    def _refresh_item_tooltips(self) -> None:
+        for rel_path, item in self._file_items.items():
+            if not self._tooltips_enabled:
+                item.setToolTip(0, "")
+                continue
+            tokens = self._file_tokens.get(rel_path)
+            tip = f"{rel_path} (~{tokens} tokenov)" if tokens is not None else rel_path
+            item.setToolTip(0, tip)
 
     def _filter_branch(self, item: QTreeWidgetItem, needle: str) -> bool:
         if item.childCount() == 0:

@@ -15,6 +15,7 @@ from src.services.project_detector import DetectedProject, build_project_profile
 from src.services.project_mapper import (
     ProjectMapSnapshot,
     deserialize_cache,
+    list_git_modified_files,
     scan_project_map,
     serialize_cache,
 )
@@ -172,6 +173,10 @@ class ProjectWorkflow:
     def reset_rules(self) -> Result[str]:
         """Obnoví predvolené Coding Rules."""
         return self.rules_repo.reset_to_default()
+
+    def get_git_modified_files(self) -> Result[tuple[str, ...]]:
+        """Vráti zoznam lokálne upravených súborov projektu cez git status."""
+        return list_git_modified_files(self.project_root)
 
     def _load_or_create_config(
         self,

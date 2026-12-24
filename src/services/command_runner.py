@@ -88,6 +88,22 @@ def _normalize_command(command: str | Sequence[str]) -> Result[tuple[list[str], 
     return Result.ok((cleaned, " ".join(cleaned)))
 
 
+def _resolve_venv_executable(args: list[str], work_dir: Path | None) -> list[str]:
+    if work_dir is None or not args:
+        return args
+    cmd = args[0]
+    if "/" in cmd or "\\" in cmd:
+        return args
+    sub_dir = "Scripts" if os.name == "nt" else "bin"
+    candidates = [f"{cmd}.exe", cmd] if (os.name == "nt" and not cmd.lower().endswith(".exe")) else [cmd]
+    for venv_name in (".venv", "venv"):
+        for exe_name in candidates:
+            candidate = work_dir / venv_name / sub_dir / exe_name
+            if candidate.is_file():
+                return [str(candidate), *args[1:]]
+    return args
+
+
 def _decode_stream(data: str | bytes | None) -> str:
     if data is None:
         return ""
@@ -134,11 +150,13 @@ def run_command(
     work_dir = Path(cwd) if cwd is not None else None
     if work_dir is not None and not work_dir.is_dir():
         return Result.fail(f"Pracovný priečinok neexistuje: {work_dir}", error_code="INVALID_CWD")
+    resolved_args = _resolve_venv_executable(args, work_dir)
     run_env = {**os.environ, **env} if env is not None else None
+    creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     started = time.monotonic()
     try:
         completed = subprocess.run(
-            args,
+            resolved_args,
             cwd=work_dir,
             env=run_env,
             capture_output=True,
@@ -147,6 +165,7 @@ def run_command(
             errors="replace",
             timeout=timeout_sec,
             check=False,
+            creationflags=creationflags,
         )
     except subprocess.TimeoutExpired as exc:
         return _build_timeout_result(display_cmd, timeout_sec, exc, max_error_lines, max_error_chars)

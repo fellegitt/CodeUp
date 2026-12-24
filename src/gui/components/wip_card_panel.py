@@ -1,6 +1,6 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | Interaktívna WIP karta so štatistikami kola, rýchlym pridaním úlohy a návrhmi vylepšení.
-#FD: id=ui.components.wip_card_panel | triggers=add_task,toggle_priority,clear_completed,approve_proposal,reject_proposal | inputs=WipTask,RoundStats,ImprovementProposal | outputs=Qt_signals
+#FP: [V3|ui:C] | Interaktívna WIP karta so štatistikami kola, zoradením úloh, mazaním a návrhmi vylepšení.
+#FD: id=ui.components.wip_card_panel | triggers=add_task,toggle_priority,delete_task,clear_completed,approve_proposal,reject_proposal | inputs=WipTask,RoundStats,ImprovementProposal | outputs=Qt_signals
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.domain.enums import ImprovementCategory
+from src.domain.enums import ImprovementCategory, WipStatus
 from src.domain.models_wip import ImprovementProposal, WipTask
 from src.gui.theme.stylesheet import apply_tooltip
 from src.services.wip_state_engine import PRIORITY_PREFIX, RoundStats, is_high_priority
@@ -26,11 +26,30 @@ _VISIBLE_PROPOSAL_CATEGORIES = frozenset({
 })
 
 
+def _task_sort_key(task: WipTask) -> tuple[int, int, int]:
+    is_done = 1 if task.status == WipStatus.DONE else 0
+    is_failed = 0 if task.status == WipStatus.TEST_FAILED else 1
+    is_prio = 0 if is_high_priority(task) else 1
+    return (is_done, is_failed, is_prio)
+
+
+def _build_task_tooltip(task: WipTask) -> str:
+    parts: list[str] = []
+    if task.description.strip():
+        parts.append(task.description.strip())
+    if task.files:
+        parts.append(f"Súbory: {', '.join(task.files)}")
+    if task.last_error.strip():
+        parts.append(f"Posledná chyba: {task.last_error.strip()}")
+    return "\n".join(parts)
+
+
 class WipCardPanel(QWidget):
     """Kompaktná WIP karta s prehľadom kola, krokmi a návrhmi vylepšení."""
 
     add_task_requested = Signal(str)
     toggle_priority_requested = Signal(str)
+    delete_task_requested = Signal(str)
     clear_completed_requested = Signal()
     approve_proposal_requested = Signal(str)
     reject_proposal_requested = Signal(str)
@@ -39,6 +58,7 @@ class WipCardPanel(QWidget):
         super().__init__(parent)
         self._tooltips_enabled = True
         self._proposal_buttons: list[tuple[QPushButton, QPushButton]] = []
+        self._task_tooltips: list[tuple[QListWidgetItem, str]] = []
         self._build_ui()
         self._connect_signals()
         self.set_tooltips_enabled(True)
@@ -49,7 +69,7 @@ class WipCardPanel(QWidget):
         layout.setSpacing(6)
 
         self.stats_label = QLabel(
-            "Kolo #0 | Ukončené: 0 | Zlyhané: 0 | Nové: 0 | Auto-tech: 0 | Aktívne: 0",
+            "Kolo #1 | Ukončené: 0 | Zlyhané: 0 | Nové: 0 | Auto-tech: 0 | Aktívne: 0",
             self,
         )
         self.stats_label.setObjectName("mutedLabel")
@@ -69,8 +89,10 @@ class WipCardPanel(QWidget):
 
         wip_btns = QHBoxLayout()
         self.toggle_priority_btn = QPushButton("Prepnúť prioritu [!]", self)
+        self.delete_task_btn = QPushButton("Zmazať úlohu", self)
         self.clear_completed_btn = QPushButton("Vyčistiť dokončené", self)
         wip_btns.addWidget(self.toggle_priority_btn)
+        wip_btns.addWidget(self.delete_task_btn)
         wip_btns.addWidget(self.clear_completed_btn)
         layout.addLayout(wip_btns)
 
@@ -82,6 +104,7 @@ class WipCardPanel(QWidget):
         self.add_task_btn.clicked.connect(self._emit_add_task)
         self.quick_task_edit.returnPressed.connect(self._emit_add_task)
         self.toggle_priority_btn.clicked.connect(self._emit_toggle_priority)
+        self.delete_task_btn.clicked.connect(self._emit_delete_task)
         self.clear_completed_btn.clicked.connect(self.clear_completed_requested.emit)
 
     def _emit_add_task(self) -> None:
@@ -96,6 +119,11 @@ class WipCardPanel(QWidget):
         if item is not None:
             self.toggle_priority_requested.emit(str(item.data(Qt.ItemDataRole.UserRole) or ""))
 
+    def _emit_delete_task(self) -> None:
+        item = self.wip_list.currentItem()
+        if item is not None:
+            self.delete_task_requested.emit(str(item.data(Qt.ItemDataRole.UserRole) or ""))
+
     def render_round_stats(self, stats: RoundStats) -> None:
         """Aktualizuje horný pruh štatistík aktuálneho kola."""
         self.stats_label.setText(
@@ -105,12 +133,22 @@ class WipCardPanel(QWidget):
         )
 
     def render_tasks(self, tasks: tuple[WipTask, ...]) -> None:
-        """Vykreslí WIP kroky s indikátorom priority [!] a textovým odznakom stavu."""
+        """Vykreslí WIP kroky zoradené podľa priority a stavu bez zdvojeného [!]."""
         self.wip_list.clear()
-        for task in tasks:
-            prio = f"{PRIORITY_PREFIX} " if is_high_priority(task) else ""
-            item = QListWidgetItem(f"{prio}[{task.status.value}] {task.title}")
+        self._task_tooltips.clear()
+        for task in sorted(tasks, key=_task_sort_key):
+            high = is_high_priority(task)
+            clean_title = (
+                task.title[len(PRIORITY_PREFIX):].strip()
+                if task.title.startswith(PRIORITY_PREFIX)
+                else task.title
+            )
+            prio = f"{PRIORITY_PREFIX} " if high else ""
+            item = QListWidgetItem(f"{prio}[{task.status.value}] {clean_title or task.title}")
             item.setData(Qt.ItemDataRole.UserRole, task.task_id)
+            raw_tip = _build_task_tooltip(task)
+            item.setToolTip(raw_tip if self._tooltips_enabled else "")
+            self._task_tooltips.append((item, raw_tip))
             self.wip_list.addItem(item)
 
     def render_proposals(self, proposals: tuple[ImprovementProposal, ...]) -> None:
@@ -153,13 +191,16 @@ class WipCardPanel(QWidget):
             self.stats_label: "Súhrnné štatistiky aktuálneho kola implementácie.",
             self.quick_task_edit: "Názov novej úlohy na rýchle pridanie do WIP fronty.",
             self.add_task_btn: "Pridá zadanú úlohu do aktívnej WIP fronty.",
-            self.wip_list: "Zoznam WIP úloh projektu zoradený podľa priority.",
+            self.wip_list: "Zoznam WIP úloh projektu zoradený podľa stavu a priority.",
             self.toggle_priority_btn: "Prepne vysokú prioritu [!] vybranej WIP úlohy.",
+            self.delete_task_btn: "Odstráni vybranú úlohu z WIP fronty.",
             self.clear_completed_btn: "Odstráni dokončené úlohy zo zobrazenej WIP fronty.",
             self.proposals_list: "Návrhy vylepšení pre kategórie ui_ux, workflow a simplicity.",
         }
         for widget, text in tooltips.items():
             apply_tooltip(widget, text, enabled)
+        for item, raw_tip in self._task_tooltips:
+            item.setToolTip(raw_tip if enabled else "")
         for add_btn, reject_btn in self._proposal_buttons:
             apply_tooltip(add_btn, "Schváli návrh a pridá ho ako úlohu do WIP.", enabled)
             apply_tooltip(reject_btn, "Zamietne a odstráni tento návrh vylepšenia.", enabled)

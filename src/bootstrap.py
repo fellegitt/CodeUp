@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from src.background.task_runner import BackgroundTaskRunner
+from src.repositories.app_state_repo import AppStateRepository, default_app_state_path
 from src.repositories.config_repo import ConfigRepository
 from src.repositories.map_repo import MapRepository
 from src.repositories.project_fs_repo import ProjectFsRepository
@@ -34,17 +35,21 @@ class AppContainer:
     pack_workflow: PackWorkflow
     apply_workflow: ApplyWorkflow
     verify_workflow: VerifyWorkflow
+    app_state_repo: AppStateRepository | None = None
 
 
 def build_app_container(
     project_root: Path | str,
     app_root: Path | str | None = None,
+    app_state_path: Path | str | None = None,
 ) -> AppContainer:
     """Vytvorí a prepojí konkrétne inštancie jadra do AppContainer."""
     resolved_root = Path(project_root).resolve()
     resolved_app = Path(app_root).resolve() if app_root is not None else Path(__file__).resolve().parent.parent
+    resolved_state = Path(app_state_path).resolve() if app_state_path is not None else default_app_state_path()
 
     config_repo = ConfigRepository(project_root=resolved_root)
+    app_state_repo = AppStateRepository(state_path=resolved_state)
     map_repo = MapRepository(project_root=resolved_root)
     rules_repo = RulesRepository(project_root=resolved_root, app_root=resolved_app)
     wip_repo = WipRepository(project_root=resolved_root)
@@ -95,4 +100,5 @@ def build_app_container(
         pack_workflow=pack_workflow,
         apply_workflow=apply_workflow,
         verify_workflow=verify_workflow,
+        app_state_repo=app_state_repo,
     )

@@ -1,9 +1,15 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | Deklaratívne 3-panelové hlavné okno CodeUp (strom, WIP/dotazník, prompt a testy) so slovenskými tooltipmi.
+#FP: [V3|ui:C] | Deklaratívne 3-panelové hlavné okno CodeUp so skratkami, metrom rozpočtu a slovenskými tooltipmi.
 #FD: id=ui.main_window.view | triggers=render_wip_state,set_tooltips_enabled,set_test_output | inputs=WipState,Questionnaire | outputs=MainWindowSignals
 
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
+
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -22,8 +28,12 @@ from src.gui.components.file_tree import FileTreePanel
 from src.gui.components.questionnaire_panel import QuestionnairePanel
 from src.gui.components.wip_card_panel import WipCardPanel
 from src.gui.main_window.signals import MainWindowSignals
+from src.gui.theme.app_icon import load_app_icon
 from src.gui.theme.stylesheet import apply_tooltip
 from src.services.wip_state_engine import QuestionAnswer, RoundStats
+
+if TYPE_CHECKING:
+    from src.repositories.wip_repo import QuestionAnswer as RepoQuestionAnswer
 
 
 class MainWindowView(QMainWindow):
@@ -33,10 +43,13 @@ class MainWindowView(QMainWindow):
         super().__init__(parent)
         self.signals = signals
         self._tooltips_enabled = True
+        self._last_questionnaire_id: str | None = None
         self.setWindowTitle("CodeUp")
+        self.setWindowIcon(load_app_icon())
         self.resize(1280, 780)
         self._build_ui()
         self._connect_signals()
+        self._setup_shortcuts()
         self.set_tooltips_enabled(True)
 
     def _build_ui(self) -> None:
@@ -53,9 +66,16 @@ class MainWindowView(QMainWindow):
         self.splitter.setSizes([340, 440, 500])
         root_layout.addWidget(self.splitter, 1)
 
+        status_row = QHBoxLayout()
+        status_row.setSpacing(8)
         self.status_label = QLabel("Pripravené.", central)
         self.status_label.setObjectName("mutedLabel")
-        root_layout.addWidget(self.status_label)
+        self.cancel_bg_btn = QPushButton("Zrušiť", central)
+        self.cancel_bg_btn.setObjectName("dangerButton")
+        self.cancel_bg_btn.setEnabled(False)
+        status_row.addWidget(self.status_label, 1)
+        status_row.addWidget(self.cancel_bg_btn)
+        root_layout.addLayout(status_row)
 
     def _build_left_panel(self) -> QFrame:
         panel = QFrame(self)
@@ -65,6 +85,13 @@ class MainWindowView(QMainWindow):
 
         self.project_title_label = QLabel("Projekt: (neotvorený)", panel)
         layout.addWidget(self.project_title_label)
+
+        self.recent_projects_combo = QComboBox(panel)
+        self.recent_projects_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.recent_projects_combo.activated.connect(self._on_recent_project_activated)
+        layout.addWidget(self.recent_projects_combo)
 
         top_btns = QHBoxLayout()
         self.open_project_btn = QPushButton("Otvoriť", panel)
@@ -114,6 +141,16 @@ class MainWindowView(QMainWindow):
         self.prompt_edit.setPlaceholderText("Popíšte úlohu alebo zmenu, ktorú má AI navrhnúť...")
         layout.addWidget(self.prompt_edit, 2)
 
+        opts_row = QHBoxLayout()
+        self.include_overview_check = QCheckBox("Pripojiť OVERVIEW.md", panel)
+        self.include_overview_check.setChecked(True)
+        self.copy_as_text_check = QCheckBox("Kopírovať ako text", panel)
+        self.copy_as_text_check.setChecked(False)
+        opts_row.addWidget(self.include_overview_check)
+        opts_row.addWidget(self.copy_as_text_check)
+        opts_row.addStretch(1)
+        layout.addLayout(opts_row)
+
         row1 = QHBoxLayout()
         self.pack_btn = QPushButton("Pack to Clipboard", panel)
         self.pack_btn.setObjectName("primaryButton")
@@ -125,14 +162,20 @@ class MainWindowView(QMainWindow):
         layout.addLayout(row1)
 
         row2 = QHBoxLayout()
-        self.undo_btn = QPushButton("Undo", panel)
+        self.undo_btn = QPushButton("Undo (0)", panel)
         self.undo_btn.setObjectName("dangerButton")
         self.run_tests_btn = QPushButton("Run Tests", panel)
         row2.addWidget(self.undo_btn)
         row2.addWidget(self.run_tests_btn)
         layout.addLayout(row2)
 
-        layout.addWidget(QLabel("Výstup lokálnych testov:", panel))
+        tests_hdr = QHBoxLayout()
+        tests_hdr.addWidget(QLabel("Výstup lokálnych testov:", panel), 1)
+        self.prepare_fix_btn = QPushButton("Pripraviť Fix prompt", panel)
+        self.prepare_fix_btn.setEnabled(False)
+        tests_hdr.addWidget(self.prepare_fix_btn)
+        layout.addLayout(tests_hdr)
+
         self.test_output_edit = QPlainTextEdit(panel)
         self.test_output_edit.setReadOnly(True)
         layout.addWidget(self.test_output_edit, 1)
@@ -144,8 +187,10 @@ class MainWindowView(QMainWindow):
         self.rules_btn.clicked.connect(self.signals.open_rules_editor_requested.emit)
         self.overview_btn.clicked.connect(self.signals.open_overview_dialog_requested.emit)
         self.file_tree.auto_select_requested.connect(self.signals.auto_select_wip_requested.emit)
+        self.file_tree.git_select_requested.connect(self.signals.git_select_requested.emit)
         self.wip_panel.add_task_requested.connect(self.signals.add_wip_task_requested.emit)
         self.wip_panel.toggle_priority_requested.connect(self.signals.toggle_priority_requested.emit)
+        self.wip_panel.delete_task_requested.connect(self.signals.delete_wip_task_requested.emit)
         self.wip_panel.clear_completed_requested.connect(self.signals.clear_completed_requested.emit)
         self.wip_panel.approve_proposal_requested.connect(self.signals.approve_proposal_requested.emit)
         self.wip_panel.reject_proposal_requested.connect(self.signals.reject_proposal_requested.emit)
@@ -155,6 +200,36 @@ class MainWindowView(QMainWindow):
         self.apply_btn.clicked.connect(self.signals.apply_clipboard_requested.emit)
         self.undo_btn.clicked.connect(self.signals.undo_requested.emit)
         self.run_tests_btn.clicked.connect(self.signals.run_tests_requested.emit)
+        self.prepare_fix_btn.clicked.connect(self.signals.prepare_fix_prompt_requested.emit)
+        self.cancel_bg_btn.clicked.connect(self.signals.cancel_background_requested.emit)
+
+    def _setup_shortcuts(self) -> None:
+        QShortcut(QKeySequence("Ctrl+Shift+C"), self, self.signals.pack_requested.emit)
+        QShortcut(QKeySequence("Ctrl+Shift+V"), self, self.signals.apply_clipboard_requested.emit)
+        QShortcut(QKeySequence("Ctrl+T"), self, self.signals.run_tests_requested.emit)
+        QShortcut(QKeySequence("Ctrl+R"), self, self.signals.refresh_map_requested.emit)
+        QShortcut(QKeySequence("Ctrl+F"), self, self._focus_file_filter)
+
+    def _focus_file_filter(self) -> None:
+        self.file_tree.filter_edit.setFocus()
+        self.file_tree.filter_edit.selectAll()
+
+    def _on_recent_project_activated(self, index: int) -> None:
+        path = str(self.recent_projects_combo.itemData(index) or "").strip()
+        if path:
+            self.signals.open_project_requested.emit(path)
+
+    def set_recent_projects(self, paths: Sequence[str], current_path: str = "") -> None:
+        """Naplní zoznam nedávnych projektov bez vyvolania re-entrantného signálu."""
+        self.recent_projects_combo.blockSignals(True)
+        self.recent_projects_combo.clear()
+        for idx, raw_path in enumerate(paths):
+            label = raw_path.replace("\\", "/").rstrip("/").split("/")[-1] or raw_path
+            self.recent_projects_combo.addItem(f"{label} — {raw_path}", raw_path)
+            if current_path and raw_path == current_path:
+                self.recent_projects_combo.setCurrentIndex(idx)
+        self.recent_projects_combo.setVisible(bool(paths))
+        self.recent_projects_combo.blockSignals(False)
 
     def set_tooltips_enabled(self, enabled: bool) -> None:
         """Aplikuje alebo skryje slovenské tooltipy na všetkých ovládacích prvkoch."""
@@ -163,16 +238,21 @@ class MainWindowView(QMainWindow):
         self.wip_panel.set_tooltips_enabled(enabled)
         self.questionnaire_panel.set_tooltips_enabled(enabled)
         tooltips = {
+            self.recent_projects_combo: "Rýchle prepnutie medzi nedávno otvorenými projektmi.",
             self.open_project_btn: "Otvorí priečinok projektu a zdeteguje profil.",
-            self.refresh_map_btn: "Inkrementálne pregeneruje .codeup/map.txt a docs/OVERVIEW.md.",
+            self.refresh_map_btn: "Inkrementálne pregeneruje .codeup/map.txt a docs/OVERVIEW.md (Ctrl+R).",
             self.rules_btn: "Otvorí editor 16 Coding Rules, limitov a testovacích príkazov.",
             self.overview_btn: "Zobrazí súhrn projektu docs/OVERVIEW.md.",
             self.prompt_edit: "Textové zadanie úlohy, ktoré sa zabalí do prompt_01..N.txt.",
-            self.pack_btn: "Zabalí zadanie, pravidlá, WIP a vybrané súbory do schránky.",
+            self.include_overview_check: "Zahrnie obsah docs/OVERVIEW.md do hlavičky vygenerovaného promptu.",
+            self.copy_as_text_check: "Skopíruje prompt ako čistý text do schránky (vhodné pre webové chaty).",
+            self.pack_btn: "Zabalí zadanie, pravidlá, WIP a vybrané súbory do schránky (Ctrl+Shift+C).",
             self.audit_btn: "Pripraví Overview / Audit balenie projektu do schránky.",
-            self.apply_btn: "Načíta AI odpoveď zo schránky, zvaliduje patch a uloží Undo snapshot.",
+            self.apply_btn: "Načíta AI odpoveď zo schránky, zvaliduje patch a uloží Undo snapshot (Ctrl+Shift+V).",
             self.undo_btn: "Obnoví pôvodný stav súborov z posledného Undo snapshotu.",
-            self.run_tests_btn: "Spustí lokálne testy a lint projektu a aktualizuje WIP stavy.",
+            self.run_tests_btn: "Spustí lokálne testy a lint projektu a aktualizuje WIP stavy (Ctrl+T).",
+            self.prepare_fix_btn: "Zaškrtne zlyhané testy a test_failed WIP súbory a predvyplní opravný prompt.",
+            self.cancel_bg_btn: "Zruší práve bežiacu úlohu na pozadí.",
             self.test_output_edit: "Kompaktný výstup posledného behu lokálnych testov.",
         }
         for widget, text in tooltips.items():
@@ -186,16 +266,22 @@ class MainWindowView(QMainWindow):
         """Aktualizuje spodný stavový riadok."""
         self.status_label.setText(message)
 
+    def set_undo_count(self, count: int) -> None:
+        """Aktualizuje zobrazenie počtu dostupných krokov v Undo histórii."""
+        self.undo_btn.setText(f"Undo ({max(0, count)})")
+
     def set_busy(self, busy: bool, status_text: str = "") -> None:
-        """Prepne zablokovanie akčných tlačidiel počas behu úlohy na pozadí."""
+        """Prepne zablokovanie akčných tlačidiel a povolí zrušenie počas behu úlohy."""
         for btn in (self.pack_btn, self.audit_btn, self.apply_btn, self.undo_btn, self.run_tests_btn):
             btn.setEnabled(not busy)
+        self.cancel_bg_btn.setEnabled(busy)
         if status_text:
             self.set_status_text(status_text)
 
-    def set_test_output(self, text: str) -> None:
-        """Nastaví text kompaktného výstupu lokálnych testov."""
+    def set_test_output(self, text: str, failed: bool = False) -> None:
+        """Nastaví text výstupu testov a aktivuje tlačidlo Pripraviť Fix prompt pri zlyhaní."""
         self.test_output_edit.setPlainText(text)
+        self.prepare_fix_btn.setEnabled(failed)
 
     def render_round_stats(self, stats: RoundStats) -> None:
         """Vykreslí horný pruh štatistík kola vo WIP karte."""
@@ -209,11 +295,19 @@ class MainWindowView(QMainWindow):
         """Vykreslí čakajúce návrhy na vylepšenie vo WIP karte."""
         self.wip_panel.render_proposals(proposals)
 
-    def render_questionnaire(self, questionnaire: Questionnaire | None) -> None:
-        """Dynamicky vyrenderuje otázky dotazníka a pri novom dotazníku prepne kartu."""
-        self.questionnaire_panel.render_questionnaire(questionnaire)
+    def render_questionnaire(
+        self,
+        questionnaire: Questionnaire | None,
+        saved_answers: Sequence[RepoQuestionAnswer] = (),
+    ) -> None:
+        """Vyrenderuje dotazník s predvyplnenými odpoveďami a prepne kartu len pri novom ID."""
+        self.questionnaire_panel.render_questionnaire(questionnaire, saved_answers=saved_answers)
         if questionnaire is not None and questionnaire.questions:
-            self.center_tabs.setCurrentWidget(self.questionnaire_panel)
+            if questionnaire.questionnaire_id != self._last_questionnaire_id:
+                self._last_questionnaire_id = questionnaire.questionnaire_id
+                self.center_tabs.setCurrentWidget(self.questionnaire_panel)
+        else:
+            self._last_questionnaire_id = None
 
     def collect_questionnaire_answers(self) -> tuple[list[QuestionAnswer], str]:
         """Zozbiera odpovede z aktívneho panelu dotazníka."""

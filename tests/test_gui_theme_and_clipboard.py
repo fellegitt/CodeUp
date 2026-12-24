@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QApplication, QPushButton
 
 from src.gui.components.clipboard_io import (
     copy_prompt_files_to_clipboard,
+    copy_prompt_text_to_clipboard,
     read_ai_response_from_clipboard,
 )
 from src.gui.theme.stylesheet import PALETTE, apply_tooltip, build_stylesheet
@@ -26,6 +27,9 @@ def test_stylesheet_has_high_contrast_and_no_black_on_black() -> None:
     assert PALETTE["text_primary"] in qss
     assert "#000000" not in qss
     assert PALETTE["bg_main"].lower() != PALETTE["text_primary"].lower()
+    assert "warningLabel" in qss
+    assert "dangerLabel" in qss
+    assert "successLabel" in qss
 
 
 def test_apply_tooltip_respects_global_setting() -> None:
@@ -62,3 +66,8 @@ def test_clipboard_copy_urls_and_read_text(tmp_path: Path) -> None:
     ok_res = read_ai_response_from_clipboard(clipboard=clipboard)
     assert ok_res.is_ok
     assert ok_res.unwrap() == "AI odpoveď"
+
+    text_res = copy_prompt_text_to_clipboard("Text promptu", clipboard=clipboard)
+    assert text_res.is_ok
+    assert text_res.unwrap() == len("Text promptu")
+    assert clipboard.text() == "Text promptu"

@@ -13,7 +13,9 @@ from src.bootstrap import AppContainer, build_app_container
 from src.gui.main_window.events import MainWindowController
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.main_window.view import MainWindowView
+from src.gui.theme.app_icon import load_app_icon, set_windows_app_id
 from src.gui.theme.stylesheet import apply_theme
+from src.repositories.app_state_repo import AppStateRepository
 
 
 def configure_logging(level: int = logging.INFO) -> None:
@@ -36,17 +38,30 @@ def create_main_window(
     return container, view, controller
 
 
+def _resolve_startup_root(args: Sequence[str]) -> Path:
+    if len(args) > 1 and str(args[1]).strip():
+        return Path(args[1]).resolve()
+    state_res = AppStateRepository().load()
+    if state_res.is_ok and state_res.unwrap().last_project_path:
+        candidate = Path(state_res.unwrap().last_project_path)
+        if candidate.is_dir():
+            return candidate.resolve()
+    return Path.cwd().resolve()
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Spustí grafické rozhranie aplikácie CodeUp."""
     configure_logging()
+    set_windows_app_id()
     args = list(argv) if argv is not None else sys.argv
     app = QApplication.instance()
     if app is None:
         app = QApplication(args)
     if isinstance(app, QApplication):
         apply_theme(app)
+        app.setWindowIcon(load_app_icon())
 
-    target_root = Path(args[1]).resolve() if len(args) > 1 else Path.cwd().resolve()
+    target_root = _resolve_startup_root(args)
     container, view, controller = create_main_window(project_root=target_root)
     controller.initialize_project()
     view.show()

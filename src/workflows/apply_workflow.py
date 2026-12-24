@@ -105,6 +105,10 @@ class ApplyWorkflow:
         """Obnoví pôvodný stav súborov z posledného undo snapshotu."""
         return self.fs_repo.restore_undo_snapshot()
 
+    def undo_count(self) -> int:
+        """Vráti aktuálny počet dostupných Undo snapshotov projektu."""
+        return self.fs_repo.count_undo_snapshots()
+
     def _read_snapshot(self, rel_paths: tuple[str, ...]) -> Result[dict[str, str]]:
         snapshot: dict[str, str] = {}
         for rel_path in rel_paths:

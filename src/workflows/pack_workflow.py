@@ -6,11 +6,19 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from src.domain.constants import MAX_FILES, MAX_TOKENS_PER_FILE
 from src.domain.enums import WipStatus
 from src.domain.result import Result
 from src.repositories.wip_repo import WipState as RepoWipState
 from src.services.prompt_renderer import PromptRenderInput, QuestionnaireAnswer, render_prompt
-from src.services.prompt_splitter import PromptSourceFile, SplitPromptBundle, split_prompt_context
+from src.services.prompt_splitter import (
+    PackBudgetEstimate,
+    PromptSourceFile,
+    SplitPromptBundle,
+    estimate_pack_budget,
+    split_prompt_context,
+)
+from src.utils.token_utils import estimate_tokens
 from src.workflows.protocols import (
     ConfigRepoProtocol,
     MapRepoProtocol,
@@ -119,6 +127,32 @@ class PackWorkflow:
         if write_res.is_fail:
             return Result.fail(write_res.error or "Zápis promptov zlyhal.", write_res.error_code or "IO_ERROR")
         return Result.ok(PackResult(bundle=bundle, written_paths=write_res.unwrap(), selected_files=resolved_files))
+
+    def estimate_file_tokens(self, rel_paths: Sequence[str]) -> dict[str, int]:
+        """Odhadne počet tokenov pre každý čitateľný súbor projektu cez fs_repo."""
+        tokens: dict[str, int] = {}
+        for rel_path in rel_paths:
+            read_res = self.fs_repo.read_file(rel_path)
+            if read_res.is_ok:
+                tokens[rel_path] = estimate_tokens(read_res.unwrap())
+        return tokens
+
+    def estimate_budget(self, header_text: str, selected_files: Sequence[str]) -> PackBudgetEstimate:
+        """Vypočíta živý odhad tokenového rozpočtu pre vybrané súbory a limity projektu."""
+        prof_res = self.config_repo.load_profile()
+        max_tokens = prof_res.unwrap().limits.max_tokens_per_file if prof_res.is_ok else MAX_TOKENS_PER_FILE
+        max_files = prof_res.unwrap().limits.max_files if prof_res.is_ok else MAX_FILES
+        sources: list[PromptSourceFile] = []
+        for rel_path in selected_files:
+            read_res = self.fs_repo.read_file(rel_path)
+            if read_res.is_ok:
+                sources.append(PromptSourceFile(rel_path=rel_path, content=read_res.unwrap()))
+        return estimate_pack_budget(
+            header_text=header_text.strip() or "Zadanie",
+            source_files=tuple(sources),
+            max_tokens_per_file=max_tokens or MAX_TOKENS_PER_FILE,
+            max_files=max_files or MAX_FILES,
+        )
 
     def _load_source_files(self, rel_paths: tuple[str, ...]) -> Result[tuple[PromptSourceFile, ...]]:
         loaded: list[PromptSourceFile] = []

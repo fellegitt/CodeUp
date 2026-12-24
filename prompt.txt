@@ -76,7 +76,7 @@ Traceback (most recent call last):
   File "<frozen importlib._bootstrap>", line 938, in _load_unlocked
   File "<frozen importlib._bootstrap_external>", line 759, in exec_module
   File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
-  File "D:\Dev\CodeUp\src\gui\components\questionnaire_panel.py", line 5, in <module>
+  File "D:\Dev\CodeUp\src\gui\components\questionnaire_panel.py", line 7, in <module>
     from PySide6.QtCore import Qt, Signal
 ModuleNotFoundError: No module named 'PySide6'
 ```
@@ -156,7 +156,7 @@ Traceback (most recent call last):
   File "<frozen importlib._bootstrap>", line 938, in _load_unlocked
   File "<frozen importlib._bootstrap_external>", line 759, in exec_module
   File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
-  File "D:\Dev\CodeUp\src\gui\main_window\events.py", line 9, in <module>
+  File "D:\Dev\CodeUp\src\gui\main_window\events.py", line 11, in <module>
     from PySide6.QtWidgets import QFileDialog, QMessageBox
 ModuleNotFoundError: No module named 'PySide6'
 ```
@@ -194,7 +194,7 @@ Traceback (most recent call last):
   File "<frozen importlib._bootstrap>", line 938, in _load_unlocked
   File "<frozen importlib._bootstrap_external>", line 759, in exec_module
   File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
-  File "D:\Dev\CodeUp\src\gui\main_window\view.py", line 5, in <module>
+  File "D:\Dev\CodeUp\src\gui\main_window\view.py", line 7, in <module>
     from PySide6.QtCore import Qt
 ModuleNotFoundError: No module named 'PySide6'
 ```
@@ -252,15 +252,17 @@ def read_ai_response_from_clipboard(clipboard: QClipboard | None=None) -> Result
 ### src/gui/components/file_tree.py (skeleton)
 ```python
 from __future__ import annotations
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 from src.gui.theme.stylesheet import apply_tooltip
+_LEVEL_OBJECT_NAMES: dict[str, str] = {'normal': 'mutedLabel', 'success': 'successLabel', 'warning': 'warningLabel', 'danger': 'dangerLabel'}
 
 class FileTreePanel(QWidget):
-    """Komponent stromu súborov projektu s filtrom a zaškrtávaním súborov."""
+    """Komponent stromu súborov projektu s filtrom, rozpočtom tokenov a zaškrtávaním."""
     selection_changed = Signal(tuple)
     auto_select_requested = Signal()
+    git_select_requested = Signal()
 
     def __init__(self, parent: QWidget | None=None) -> None:
         pass
@@ -272,8 +274,12 @@ class FileTreePanel(QWidget):
         """Aktualizuje slovenské tooltipy pre všetky prvky komponentu."""
         pass
 
-    def set_files(self, rel_paths: Sequence[str]) -> None:
-        """Naplní strom hierarchiou relatívnych ciest projektu."""
+    def set_budget_status(self, text: str, level: str='normal') -> None:
+        """Aktualizuje živý indikátor tokenového rozpočtu a jeho farebný štýl."""
+        pass
+
+    def set_files(self, rel_paths: Sequence[str], preserve_checked: bool=True, file_tokens: Mapping[str, int] | None=None) -> None:
+        """Naplní strom hierarchiou relatívnych ciest so zachovaním zaškrtnutých súborov."""
         pass
 
     def set_checked_files(self, rel_paths: Sequence[str]) -> None:
@@ -295,6 +301,9 @@ class FileTreePanel(QWidget):
     def _insert_path(self, rel_path: str, folder_nodes: dict[str, QTreeWidgetItem]) -> None:
         pass
 
+    def _refresh_item_tooltips(self) -> None:
+        pass
+
     def _filter_branch(self, item: QTreeWidgetItem, needle: str) -> bool:
         pass
 
@@ -306,12 +315,15 @@ class FileTreePanel(QWidget):
 ### src/gui/components/questionnaire_panel.py (skeleton)
 ```python
 from __future__ import annotations
+from collections.abc import Sequence
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QButtonGroup, QCheckBox, QFrame, QLabel, QLineEdit, QPushButton, QRadioButton, QScrollArea, QVBoxLayout, QWidget
 from src.domain.enums import QuestionType
 from src.domain.models_wip import QuestionItem, Questionnaire
 from src.gui.theme.stylesheet import apply_tooltip
+from src.repositories.wip_repo import QuestionAnswer as RepoQuestionAnswer
 from src.services.wip_state_engine import QuestionAnswer
+from src.workflows.wip_workflow import COMMENT_PREFIX, NO_VALUE, YES_VALUE
 
 class QuestionnairePanel(QWidget):
     """Dynamický panel dotazníka s podporou 3 typov otázok a komentárov."""
@@ -323,14 +335,14 @@ class QuestionnairePanel(QWidget):
     def _build_ui(self) -> None:
         pass
 
-    def render_questionnaire(self, questionnaire: Questionnaire | None) -> None:
-        """Dynamicky vykreslí prijaté otázky alebo prázdny stav dotazníka."""
+    def render_questionnaire(self, questionnaire: Questionnaire | None, saved_answers: Sequence[RepoQuestionAnswer]=()) -> None:
+        """Dynamicky vykreslí prijaté otázky, predvyplní uložené odpovede a nastaví stav uloženia."""
         pass
 
-    def _add_question_widget(self, question: QuestionItem) -> None:
+    def _add_question_widget(self, question: QuestionItem, saved_values: tuple[str, ...]) -> None:
         pass
 
-    def _build_choice_control(self, box: QFrame, vbox: QVBoxLayout, question: QuestionItem) -> object:
+    def _build_choice_control(self, box: QFrame, vbox: QVBoxLayout, question: QuestionItem, selected_opts: set[str]) -> object:
         pass
 
     def collect_answers(self) -> tuple[list[QuestionAnswer], str]:
@@ -348,16 +360,23 @@ class QuestionnairePanel(QWidget):
 from __future__ import annotations
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget
-from src.domain.enums import ImprovementCategory
+from src.domain.enums import ImprovementCategory, WipStatus
 from src.domain.models_wip import ImprovementProposal, WipTask
 from src.gui.theme.stylesheet import apply_tooltip
 from src.services.wip_state_engine import PRIORITY_PREFIX, RoundStats, is_high_priority
 _VISIBLE_PROPOSAL_CATEGORIES = frozenset({ImprovementCategory.UI_UX, ImprovementCategory.WORKFLOW, ImprovementCategory.SIMPLICITY})
 
+def _task_sort_key(task: WipTask) -> tuple[int, int, int]:
+    pass
+
+def _build_task_tooltip(task: WipTask) -> str:
+    pass
+
 class WipCardPanel(QWidget):
     """Kompaktná WIP karta s prehľadom kola, krokmi a návrhmi vylepšení."""
     add_task_requested = Signal(str)
     toggle_priority_requested = Signal(str)
+    delete_task_requested = Signal(str)
     clear_completed_requested = Signal()
     approve_proposal_requested = Signal(str)
     reject_proposal_requested = Signal(str)
@@ -377,12 +396,15 @@ class WipCardPanel(QWidget):
     def _emit_toggle_priority(self) -> None:
         pass
 
+    def _emit_delete_task(self) -> None:
+        pass
+
     def render_round_stats(self, stats: RoundStats) -> None:
         """Aktualizuje horný pruh štatistík aktuálneho kola."""
         pass
 
     def render_tasks(self, tasks: tuple[WipTask, ...]) -> None:
-        """Vykreslí WIP kroky s indikátorom priority [!] a textovým odznakom stavu."""
+        """Vykreslí WIP kroky zoradené podľa priority a stavu bez zdvojeného [!]."""
         pass
 
     def render_proposals(self, proposals: tuple[ImprovementProposal, ...]) -> None:
@@ -477,19 +499,24 @@ class RulesEditorDialog(QDialog):
 ```python
 from __future__ import annotations
 import logging
+import math
+import subprocess
 from pathlib import Path
 from uuid import uuid4
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 from src.bootstrap import AppContainer, build_app_container
+from src.domain.constants import DEFAULT_TOKEN_COEFFICIENT, MAX_FILES, MAX_TOKENS_PER_FILE
+from src.domain.enums import WipStatus
 from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
 from src.domain.models_wip import WipTask
 from src.domain.result import Result
-from src.gui.components.clipboard_io import copy_prompt_files_to_clipboard, read_ai_response_from_clipboard
+from src.gui.components.clipboard_io import copy_prompt_files_to_clipboard, copy_prompt_text_to_clipboard, read_ai_response_from_clipboard
 from src.gui.dialogs.overview_dialog import OverviewDialog
 from src.gui.dialogs.rules_editor import RulesEditorDialog
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.main_window.view import MainWindowView
 from src.repositories.wip_repo import WipState as RepoWipState
+from src.services.prompt_splitter import PromptSourceFile, estimate_pack_budget
 from src.services.wip_state_engine import WipState as EngineWipState, compute_round_stats
 from src.workflows.apply_workflow import ApplyResult
 from src.workflows.pack_workflow import PackResult
@@ -497,6 +524,10 @@ from src.workflows.project_workflow import MapAndOverviewResult, OpenProjectResu
 from src.workflows.verify_workflow import VerifyResult
 from src.workflows.wip_workflow import repo_to_engine_state
 _LOG = logging.getLogger(__name__)
+
+def build_fix_prompt_suggestion(failed_tests: tuple[str, ...], error_output: str) -> str:
+    """Zostaví kompaktný slovenský prompt na opravu zlyhaných testov."""
+    pass
 
 class MainWindowController:
     """Radič udalostí 3-panelového hlavného okna bez priameho blokovania GUI vlákna."""
@@ -512,7 +543,7 @@ class MainWindowController:
         pass
 
     def handle_open_project(self, directory: str='') -> None:
-        """Otvorí vybraný priečinok projektu a znova zapojí AppContainer."""
+        """Otvorí vybraný priečinok projektu, resetuje stav radiča a znova zapojí AppContainer."""
         pass
 
     def handle_refresh_map(self) -> None:
@@ -521,6 +552,10 @@ class MainWindowController:
 
     def handle_auto_select_wip(self) -> None:
         """Zaškrtne v strome súbory priradené aktívnym WIP úlohám."""
+        pass
+
+    def handle_select_git_changed(self) -> None:
+        """Zaškrtne súbory zmenené podľa lokálneho git status --porcelain."""
         pass
 
     def handle_pack(self, audit_mode: bool=False) -> None:
@@ -539,8 +574,16 @@ class MainWindowController:
         """Spustí lokálne testy a lint na pozadí."""
         pass
 
+    def handle_prepare_fix_prompt(self) -> None:
+        """Zaškrtne zlyhané testy a test_failed WIP súbory a predvyplní opravný prompt."""
+        pass
+
+    def handle_cancel_background(self) -> None:
+        """Zruší aktívnu background úlohu cez task_runner.cancel_all()."""
+        pass
+
     def handle_open_rules_editor(self) -> None:
-        """Otvorí dialóg editácie 16 Coding Rules, limitov a príkazov."""
+        """Otvorí dialóg editácie 16 Coding Rules, limitov a príkazov cez ProjectWorkflow."""
         pass
 
     def handle_open_overview_dialog(self) -> None:
@@ -552,6 +595,9 @@ class MainWindowController:
         pass
 
     def handle_toggle_priority(self, task_id: str) -> None:
+        pass
+
+    def handle_delete_wip_task(self, task_id: str) -> None:
         pass
 
     def handle_clear_completed(self) -> None:
@@ -574,6 +620,12 @@ class MainWindowController:
         pass
 
     def _on_background_result(self, op_name: str, result: Result[object]) -> None:
+        pass
+
+    def _estimate_tree_tokens(self, rel_paths: list[str]) -> dict[str, int]:
+        pass
+
+    def _update_budget_meter(self) -> None:
         pass
 
     def _apply_open_project_result(self, data: object) -> None:
@@ -615,15 +667,19 @@ class MainWindowSignals(QObject):
     open_project_requested = Signal(str)
     refresh_map_requested = Signal()
     auto_select_wip_requested = Signal()
+    git_select_requested = Signal()
     pack_requested = Signal()
     overview_audit_requested = Signal()
     apply_clipboard_requested = Signal()
     undo_requested = Signal()
     run_tests_requested = Signal()
+    prepare_fix_prompt_requested = Signal()
+    cancel_background_requested = Signal()
     open_rules_editor_requested = Signal()
     open_overview_dialog_requested = Signal()
     add_wip_task_requested = Signal(str)
     toggle_priority_requested = Signal(str)
+    delete_wip_task_requested = Signal(str)
     clear_completed_requested = Signal()
     approve_proposal_requested = Signal(str)
     reject_proposal_requested = Signal(str)
@@ -635,14 +691,17 @@ class MainWindowSignals(QObject):
 ### src/gui/main_window/view.py (skeleton)
 ```python
 from __future__ import annotations
+from collections.abc import Sequence
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QListWidget, QMainWindow, QPlainTextEdit, QPushButton, QSplitter, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import QCheckBox, QFrame, QHBoxLayout, QLabel, QListWidget, QMainWindow, QPlainTextEdit, QPushButton, QSplitter, QTabWidget, QVBoxLayout, QWidget
 from src.domain.models_wip import ImprovementProposal, Questionnaire, WipTask
 from src.gui.components.file_tree import FileTreePanel
 from src.gui.components.questionnaire_panel import QuestionnairePanel
 from src.gui.components.wip_card_panel import WipCardPanel
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.theme.stylesheet import apply_tooltip
+from src.repositories.wip_repo import QuestionAnswer as RepoQuestionAnswer
 from src.services.wip_state_engine import QuestionAnswer, RoundStats
 
 class MainWindowView(QMainWindow):
@@ -676,6 +735,12 @@ class MainWindowView(QMainWindow):
     def _connect_signals(self) -> None:
         pass
 
+    def _setup_shortcuts(self) -> None:
+        pass
+
+    def _focus_file_filter(self) -> None:
+        pass
+
     def set_tooltips_enabled(self, enabled: bool) -> None:
         """Aplikuje alebo skryje slovenské tooltipy na všetkých ovládacích prvkoch."""
         pass
@@ -688,12 +753,16 @@ class MainWindowView(QMainWindow):
         """Aktualizuje spodný stavový riadok."""
         pass
 
-    def set_busy(self, busy: bool, status_text: str='') -> None:
-        """Prepne zablokovanie akčných tlačidiel počas behu úlohy na pozadí."""
+    def set_undo_count(self, count: int) -> None:
+        """Aktualizuje zobrazenie počtu dostupných krokov v Undo histórii."""
         pass
 
-    def set_test_output(self, text: str) -> None:
-        """Nastaví text kompaktného výstupu lokálnych testov."""
+    def set_busy(self, busy: bool, status_text: str='') -> None:
+        """Prepne zablokovanie akčných tlačidiel a povolí zrušenie počas behu úlohy."""
+        pass
+
+    def set_test_output(self, text: str, failed: bool=False) -> None:
+        """Nastaví text výstupu testov a aktivuje tlačidlo Pripraviť Fix prompt pri zlyhaní."""
         pass
 
     def render_round_stats(self, stats: RoundStats) -> None:
@@ -708,8 +777,8 @@ class MainWindowView(QMainWindow):
         """Vykreslí čakajúce návrhy na vylepšenie vo WIP karte."""
         pass
 
-    def render_questionnaire(self, questionnaire: Questionnaire | None) -> None:
-        """Dynamicky vyrenderuje otázky dotazníka a pri novom dotazníku prepne kartu."""
+    def render_questionnaire(self, questionnaire: Questionnaire | None, saved_answers: Sequence[RepoQuestionAnswer]=()) -> None:
+        """Vyrenderuje dotazník s predvyplnenými odpoveďami a prepne kartu len pri novom ID."""
         pass
 
     def collect_questionnaire_answers(self) -> tuple[list[QuestionAnswer], str]:

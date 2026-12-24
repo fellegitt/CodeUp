@@ -183,6 +183,14 @@ class ProjectFsRepository:
             self._sync_last_undo_from_history()
         return Result.ok(tuple(restored))
 
+    def count_undo_snapshots(self) -> int:
+        """Vráti aktuálny počet dostupných undo snapshotov na disku."""
+        last_path = self.project_root / self.undo_rel_path
+        history_files = self._list_history_files(last_path.parent)
+        if history_files:
+            return len(history_files)
+        return 1 if last_path.is_file() else 0
+
     def _list_history_files(self, history_dir: Path) -> list[Path]:
         if not history_dir.is_dir():
             return []

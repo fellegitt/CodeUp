@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1E222A"/>
+      <stop offset="100%" stop-color="#252A34"/>
+    </linearGradient>
+    <linearGradient id="upGrad" x1="0%" y1="100%" x2="0%" y2="0%">
+      <stop offset="0%" stop-color="#3B82F6"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+  </defs>
+  <rect x="10" y="10" width="236" height="236" rx="52" fill="url(#bgGrad)" stroke="#3B82F6" stroke-width="12"/>
+  <polyline points="82,88 42,128 82,168" fill="none" stroke="#E6EAF2" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="174,88 214,128 174,168" fill="none" stroke="#E6EAF2" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="128" y1="188" x2="128" y2="70" stroke="url(#upGrad)" stroke-width="18" stroke-linecap="round"/>
+  <polyline points="92,108 128,68 164,108" fill="none" stroke="url(#upGrad)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
