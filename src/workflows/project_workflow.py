@@ -1,0 +1,161 @@
+from __future__ import annotations
+#FP: [V3|wf:C] | Orchestrátor otvorenia projektu, auto-detekcie profilu, map.txt, docs/OVERVIEW.md a pravidiel.
+#FD: id=wf.project | triggers=open_project,refresh_map_and_overview,update_config,update_rules | inputs=project_root,name,config | outputs=Result[OpenProjectResult]
+#FD: id=wf.project.rules | triggers=load_rules,reset_rules | inputs=rules_content | outputs=Result[str],Result[Path]
+
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+
+from src.domain.models_project import CommandConfig, ProjectProfile
+from src.domain.result import Result
+from src.repositories.config_repo import StoredProjectConfig
+from src.services.overview_generator import generate_overview_markdown
+from src.services.project_detector import DetectedProject, build_project_profile, detect_project
+from src.services.project_mapper import ProjectMapSnapshot, scan_project_map
+from src.workflows.protocols import ConfigRepoProtocol, MapRepoProtocol, RulesRepoProtocol
+
+_LOG = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class MapAndOverviewResult:
+    """Výsledok regenerácie mapy projektu a prehľadu OVERVIEW.md."""
+
+    map_snapshot: ProjectMapSnapshot
+    overview_markdown: str
+
+
+@dataclass(frozen=True, slots=True)
+class OpenProjectResult:
+    """Výsledok otvorenia projektu vrátane profilu, detekcie a mapy."""
+
+    config: StoredProjectConfig
+    detected: DetectedProject
+    map_snapshot: ProjectMapSnapshot
+    overview_markdown: str
+    created_new: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectWorkflow:
+    """Workflow pre otvorenie projektu, správu konfigurácie, pravidiel a prehľadu."""
+
+    project_root: Path
+    config_repo: ConfigRepoProtocol
+    map_repo: MapRepoProtocol
+    rules_repo: RulesRepoProtocol
+
+    def open_project(
+        self,
+        name: str | None = None,
+        custom_commands: CommandConfig | None = None,
+        show_tooltips: bool = True,
+    ) -> Result[OpenProjectResult]:
+        """Otvorí projekt, prípadne auto-detekuje profil a zregeneruje mapu s OVERVIEW.md."""
+        cfg_res, created_new = self._load_or_create_config(name, custom_commands, show_tooltips)
+        if cfg_res.is_fail:
+            return Result.fail(cfg_res.error or "Chyba konfigurácie.", cfg_res.error_code or "CONFIG_ERROR")
+        stored = cfg_res.unwrap()
+        detected_res = detect_project(self.project_root, custom_commands=stored.profile.commands)
+        if detected_res.is_fail:
+            return Result.fail(detected_res.error or "Detekcia zlyhala.", detected_res.error_code or "DETECT_ERROR")
+        detected = detected_res.unwrap()
+        refresh_res = self.refresh_map_and_overview(profile=stored.profile, detected=detected)
+        if refresh_res.is_fail:
+            return Result.fail(refresh_res.error or "Generovanie mapy zlyhalo.", refresh_res.error_code or "MAP_ERROR")
+        refreshed = refresh_res.unwrap()
+        _LOG.info("Otvorený projekt %s (%s).", stored.profile.name, stored.profile.platform.value)
+        return Result.ok(
+            OpenProjectResult(
+                config=stored,
+                detected=detected,
+                map_snapshot=refreshed.map_snapshot,
+                overview_markdown=refreshed.overview_markdown,
+                created_new=created_new,
+            )
+        )
+
+    def refresh_map_and_overview(
+        self,
+        profile: ProjectProfile | None = None,
+        detected: DetectedProject | None = None,
+        overview_tldr: str | None = None,
+    ) -> Result[MapAndOverviewResult]:
+        """Inkrementálne aktualizuje .codeup/map.txt, cache a docs/OVERVIEW.md."""
+        active_profile = profile
+        if active_profile is None:
+            prof_res = self.config_repo.load_profile()
+            if prof_res.is_fail:
+                return Result.fail(prof_res.error or "Chýba profil projektu.", prof_res.error_code or "CONFIG_ERROR")
+            active_profile = prof_res.unwrap()
+        active_detected = detected
+        if active_detected is None:
+            det_res = detect_project(self.project_root, custom_commands=active_profile.commands)
+            if det_res.is_fail:
+                return Result.fail(det_res.error or "Detekcia zlyhala.", det_res.error_code or "DETECT_ERROR")
+            active_detected = det_res.unwrap()
+        snap_res = scan_project_map(self.project_root)
+        if snap_res.is_fail:
+            return Result.fail(snap_res.error or "Sken mapy zlyhal.", snap_res.error_code or "MAP_ERROR")
+        snapshot = snap_res.unwrap()
+        save_map = self.map_repo.save_map(snapshot.map_text)
+        if save_map.is_fail:
+            return Result.fail(save_map.error or "Zápis map.txt zlyhal.", save_map.error_code or "IO_ERROR")
+        self.map_repo.save_cache({e.rel_path: float(e.mtime_ns) for e in snapshot.entries})
+        existing_overview = self.map_repo.load_overview().unwrap_or("")
+        ov_res = generate_overview_markdown(
+            project_name=active_profile.name,
+            detected=active_detected,
+            entries=snapshot.entries,
+            overview_tldr=overview_tldr,
+            existing_markdown=existing_overview or None,
+        )
+        if ov_res.is_fail:
+            return Result.fail(ov_res.error or "Generovanie OVERVIEW zlyhalo.", ov_res.error_code or "OVERVIEW_ERROR")
+        overview_md = ov_res.unwrap()
+        save_ov = self.map_repo.save_overview(overview_md)
+        if save_ov.is_fail:
+            return Result.fail(save_ov.error or "Zápis OVERVIEW zlyhal.", save_ov.error_code or "IO_ERROR")
+        return Result.ok(MapAndOverviewResult(map_snapshot=snapshot, overview_markdown=overview_md))
+
+    def update_config(self, profile: ProjectProfile, show_tooltips: bool = True) -> Result[StoredProjectConfig]:
+        """Uloží upravenú konfiguráciu projektu."""
+        stored = StoredProjectConfig(profile=profile, show_tooltips=show_tooltips)
+        res = self.config_repo.save_config(stored)
+        if res.is_fail:
+            return Result.fail(res.error or "Uloženie konfigurácie zlyhalo.", res.error_code or "IO_ERROR")
+        return Result.ok(stored)
+
+    def load_rules(self) -> Result[str]:
+        """Načíta aktuálne Coding Rules projektu."""
+        return self.rules_repo.load_rules()
+
+    def update_rules(self, content: str) -> Result[Path]:
+        """Uloží upravené Coding Rules projektu."""
+        return self.rules_repo.save_rules(content)
+
+    def reset_rules(self) -> Result[str]:
+        """Obnoví predvolené Coding Rules."""
+        return self.rules_repo.reset_to_default()
+
+    def _load_or_create_config(
+        self,
+        name: str | None,
+        custom_commands: CommandConfig | None,
+        show_tooltips: bool,
+    ) -> tuple[Result[StoredProjectConfig], bool]:
+        existing = self.config_repo.load_config()
+        if existing.is_ok:
+            return existing, False
+        if existing.error_code != "FILE_NOT_FOUND":
+            return existing, False
+        project_name = (name or self.project_root.name).strip()
+        prof_res = build_project_profile(project_name, self.project_root, custom_commands=custom_commands)
+        if prof_res.is_fail:
+            return Result.fail(prof_res.error or "Vytvorenie profilu zlyhalo.", prof_res.error_code or "PROFILE_ERROR"), False
+        stored = StoredProjectConfig(profile=prof_res.unwrap(), show_tooltips=show_tooltips)
+        save_res = self.config_repo.save_config(stored)
+        if save_res.is_fail:
+            return Result.fail(save_res.error or "Zápis project.json zlyhal.", save_res.error_code or "IO_ERROR"), False
+        return Result.ok(stored), True

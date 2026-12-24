@@ -1,0 +1,154 @@
+from __future__ import annotations
+#FP: [V3|wf:C] | Orchestrátor aplikácie AI odpovede (validácia, undo snapshot, atomický zápis, WIP, TL;DR) a Undo.
+#FD: id=wf.apply | triggers=apply_response,undo | inputs=raw_response | outputs=Result[ApplyResult],Result[tuple[str,...]]
+
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from src.domain.enums import WipStatus
+from src.domain.models_wip import WipTask
+from src.domain.result import Result
+from src.repositories.wip_repo import WipState as RepoWipState
+from src.services.overview_generator import generate_overview_markdown
+from src.services.patch_planner import PlannedPatch, plan_patch
+from src.services.project_detector import detect_project
+from src.services.project_mapper import scan_project_map
+from src.services.response_parser import ParsedAiResponse, parse_ai_response
+from src.services.wip_state_engine import apply_improvement_proposals
+from src.workflows.protocols import ConfigRepoProtocol, MapRepoProtocol, ProjectFsRepoProtocol, WipRepoProtocol
+from src.workflows.wip_workflow import engine_to_repo_state, repo_to_engine_state
+
+
+@dataclass(frozen=True, slots=True)
+class ApplyResult:
+    """Výsledok úspešnej aplikácie AI odpovede do projektu."""
+
+    parsed: ParsedAiResponse
+    planned: PlannedPatch
+    wip_state: RepoWipState
+    test_targets: tuple[str, ...]
+    need_files: tuple[str, ...]
+
+
+def _merge_wip_updates(existing_tasks: tuple[WipTask, ...], updates: Sequence[WipTask]) -> tuple[WipTask, ...]:
+    task_map: dict[str, WipTask] = {t.task_id: t for t in existing_tasks}
+    order: list[str] = [t.task_id for t in existing_tasks]
+    for upd in updates:
+        safe_status = WipStatus.AWAITING_TEST if upd.status == WipStatus.DONE else upd.status
+        safe_task = replace(upd, status=safe_status)
+        if upd.task_id not in task_map:
+            order.append(upd.task_id)
+        task_map[upd.task_id] = safe_task
+    return tuple(task_map[tid] for tid in order)
+
+
+@dataclass(frozen=True, slots=True)
+class ApplyWorkflow:
+    """Workflow pre bezpečnú aplikáciu AI patchu, WIP aktualizácií a akciu Undo."""
+
+    project_root: Path
+    config_repo: ConfigRepoProtocol
+    map_repo: MapRepoProtocol
+    wip_repo: WipRepoProtocol
+    fs_repo: ProjectFsRepoProtocol
+
+    def apply_response(self, raw_response: str) -> Result[ApplyResult]:
+        """Sparsuje AI odpoveď, zvaliduje patch v pamäti, uloží undo a zapíše zmeny."""
+        parsed_res = parse_ai_response(raw_response)
+        if parsed_res.is_fail:
+            return Result.fail(parsed_res.error or "Neplatná AI odpoveď.", parsed_res.error_code or "PARSE_ERROR")
+        parsed = parsed_res.unwrap()
+        affected = tuple(dict.fromkeys(op.rel_path for op in parsed.edits))
+        snap_res = self._read_snapshot(affected)
+        if snap_res.is_fail:
+            return Result.fail(snap_res.error or "Chyba čítania súborov.", snap_res.error_code or "IO_ERROR")
+        plan_res = plan_patch(parsed.edits, snap_res.unwrap())
+        if plan_res.is_fail:
+            return Result.fail(plan_res.error or "Validácia patchu zlyhala.", plan_res.error_code or "PATCH_ERROR")
+        planned = plan_res.unwrap()
+        undo_res = self.fs_repo.create_undo_snapshot(affected)
+        if undo_res.is_fail:
+            return Result.fail(undo_res.error or "Záloha undo zlyhala.", undo_res.error_code or "UNDO_ERROR")
+        write_res = self._write_planned_changes(planned)
+        if write_res.is_fail:
+            return Result.fail(write_res.error or "Zápis zmien zlyhal.", write_res.error_code or "IO_ERROR")
+        wip_res = self._apply_wip_and_metadata(parsed)
+        if wip_res.is_fail:
+            return Result.fail(wip_res.error or "Aktualizácia WIP zlyhala.", wip_res.error_code or "WIP_ERROR")
+        if parsed.overview_tldr:
+            self._update_overview_tldr(parsed.overview_tldr)
+        return Result.ok(
+            ApplyResult(
+                parsed=parsed,
+                planned=planned,
+                wip_state=wip_res.unwrap(),
+                test_targets=parsed.test_targets,
+                need_files=parsed.need_files,
+            )
+        )
+
+    def undo(self) -> Result[tuple[str, ...]]:
+        """Obnoví pôvodný stav súborov z posledného undo snapshotu."""
+        return self.fs_repo.restore_undo_snapshot()
+
+    def _read_snapshot(self, rel_paths: tuple[str, ...]) -> Result[dict[str, str]]:
+        snapshot: dict[str, str] = {}
+        for rel_path in rel_paths:
+            res = self.fs_repo.read_file(rel_path)
+            if res.is_ok:
+                snapshot[rel_path] = res.unwrap()
+            elif res.error_code != "FILE_NOT_FOUND":
+                return Result.fail(res.error or f"Chyba čítania {rel_path}.", res.error_code or "IO_ERROR")
+        return Result.ok(snapshot)
+
+    def _write_planned_changes(self, planned: PlannedPatch) -> Result[None]:
+        for rel_path in (*planned.created_files, *planned.modified_files):
+            res = self.fs_repo.write_file(rel_path, planned.files[rel_path])
+            if res.is_fail:
+                return Result.fail(res.error or f"Chyba zápisu {rel_path}.", res.error_code or "IO_ERROR")
+        for rel_path in planned.deleted_files:
+            res = self.fs_repo.delete_file(rel_path)
+            if res.is_fail:
+                return Result.fail(res.error or f"Chyba mazania {rel_path}.", res.error_code or "IO_ERROR")
+        return Result.ok(None)
+
+    def _apply_wip_and_metadata(self, parsed: ParsedAiResponse) -> Result[RepoWipState]:
+        loaded = self.wip_repo.load()
+        if loaded.is_fail and loaded.error_code != "FILE_NOT_FOUND":
+            return Result.fail(loaded.error or "Chyba čítania WIP.", loaded.error_code or "WIP_ERROR")
+        base_repo = loaded.unwrap() if loaded.is_ok else RepoWipState()
+        merged_tasks = _merge_wip_updates(base_repo.tasks, parsed.wip_updates)
+        engine_state = replace(repo_to_engine_state(base_repo), tasks=merged_tasks)
+        engine_state = apply_improvement_proposals(engine_state, parsed.improvements)
+        updated_repo = engine_to_repo_state(engine_state, base_repo)
+        if parsed.questionnaire is not None:
+            same_q = base_repo.questionnaire is not None and base_repo.questionnaire.questionnaire_id == parsed.questionnaire.questionnaire_id
+            updated_repo = replace(
+                updated_repo,
+                questionnaire=parsed.questionnaire,
+                answers=base_repo.answers if same_q else (),
+            )
+        save_res = self.wip_repo.save(updated_repo)
+        if save_res.is_fail:
+            return Result.fail(save_res.error or "Uloženie WIP zlyhalo.", save_res.error_code or "IO_ERROR")
+        return Result.ok(updated_repo)
+
+    def _update_overview_tldr(self, tldr: str) -> None:
+        prof_res = self.config_repo.load_profile()
+        if prof_res.is_fail:
+            return
+        det_res = detect_project(self.project_root, custom_commands=prof_res.unwrap().commands)
+        snap_res = scan_project_map(self.project_root)
+        if det_res.is_fail or snap_res.is_fail:
+            return
+        existing_ov = self.map_repo.load_overview().unwrap_or("")
+        ov_res = generate_overview_markdown(
+            project_name=prof_res.unwrap().name,
+            detected=det_res.unwrap(),
+            entries=snap_res.unwrap().entries,
+            overview_tldr=tldr,
+            existing_markdown=existing_ov or None,
+        )
+        if ov_res.is_ok:
+            self.map_repo.save_overview(ov_res.unwrap())
