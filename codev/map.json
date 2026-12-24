@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 27,
-    "py_count": 22,
-    "total_loc": 1817,
+    "files_count": 35,
+    "py_count": 30,
+    "total_loc": 2796,
     "max_cc": 20,
-    "avg_cc": 6.14
+    "avg_cc": 6.33
   },
   "files": {
     ".gitignore": {
@@ -101,6 +101,12 @@
       "imports": [],
       "imported_by": [
         "src/domain/models_project.py",
+        "src/repositories/config_repo.py",
+        "src/repositories/fs_atomic.py",
+        "src/repositories/map_repo.py",
+        "src/repositories/project_fs_repo.py",
+        "src/repositories/rules_repo.py",
+        "src/repositories/wip_repo.py",
         "tests/test_domain.py"
       ]
     },
@@ -114,8 +120,11 @@
         "src/domain/models_patch.py",
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
+        "src/repositories/config_repo.py",
+        "src/repositories/wip_repo.py",
         "tests/conftest.py",
-        "tests/test_domain.py"
+        "tests/test_domain.py",
+        "tests/test_repositories.py"
       ]
     },
     "src/domain/models_patch.py": {
@@ -128,8 +137,10 @@
         "src/domain/models_wip.py"
       ],
       "imported_by": [
+        "src/repositories/wip_repo.py",
         "tests/conftest.py",
-        "tests/test_domain.py"
+        "tests/test_domain.py",
+        "tests/test_repositories.py"
       ]
     },
     "src/domain/models_project.py": {
@@ -142,8 +153,10 @@
         "src/domain/enums.py"
       ],
       "imported_by": [
+        "src/repositories/config_repo.py",
         "tests/conftest.py",
-        "tests/test_domain.py"
+        "tests/test_domain.py",
+        "tests/test_repositories.py"
       ]
     },
     "src/domain/models_wip.py": {
@@ -156,8 +169,10 @@
       ],
       "imported_by": [
         "src/domain/models_patch.py",
+        "src/repositories/wip_repo.py",
         "tests/conftest.py",
-        "tests/test_domain.py"
+        "tests/test_domain.py",
+        "tests/test_repositories.py"
       ]
     },
     "src/domain/result.py": {
@@ -167,7 +182,115 @@
       "updated_at": "2026-12-24T15:29:31",
       "imports": [],
       "imported_by": [
+        "src/repositories/config_repo.py",
+        "src/repositories/fs_atomic.py",
+        "src/repositories/map_repo.py",
+        "src/repositories/project_fs_repo.py",
+        "src/repositories/rules_repo.py",
+        "src/repositories/wip_repo.py",
         "tests/test_domain.py"
+      ]
+    },
+    "src/repositories/__init__.py": {
+      "fp": "",
+      "loc": 0,
+      "cc": 1,
+      "updated_at": "2026-12-24T15:36:07",
+      "imports": [],
+      "imported_by": []
+    },
+    "src/repositories/config_repo.py": {
+      "fp": "",
+      "loc": 163,
+      "cc": 5,
+      "updated_at": "2026-12-24T15:36:07",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/enums.py",
+        "src/domain/models_project.py",
+        "src/domain/result.py",
+        "src/repositories/fs_atomic.py"
+      ],
+      "imported_by": [
+        "tests/test_repositories.py"
+      ]
+    },
+    "src/repositories/fs_atomic.py": {
+      "fp": "",
+      "loc": 95,
+      "cc": 6,
+      "updated_at": "2026-12-24T15:36:07",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/result.py"
+      ],
+      "imported_by": [
+        "src/repositories/config_repo.py",
+        "src/repositories/map_repo.py",
+        "src/repositories/project_fs_repo.py",
+        "src/repositories/rules_repo.py",
+        "src/repositories/wip_repo.py",
+        "tests/test_repositories.py"
+      ]
+    },
+    "src/repositories/map_repo.py": {
+      "fp": "",
+      "loc": 58,
+      "cc": 8,
+      "updated_at": "2026-12-24T15:36:07",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/result.py",
+        "src/repositories/fs_atomic.py"
+      ],
+      "imported_by": [
+        "tests/test_repositories.py"
+      ]
+    },
+    "src/repositories/project_fs_repo.py": {
+      "fp": "",
+      "loc": 183,
+      "cc": 12,
+      "updated_at": "2026-12-24T15:36:07",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/result.py",
+        "src/repositories/fs_atomic.py",
+        "src/utils/path_utils.py"
+      ],
+      "imported_by": [
+        "tests/test_repositories.py"
+      ]
+    },
+    "src/repositories/rules_repo.py": {
+      "fp": "",
+      "loc": 56,
+      "cc": 5,
+      "updated_at": "2026-12-24T15:36:07",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/result.py",
+        "src/repositories/fs_atomic.py"
+      ],
+      "imported_by": [
+        "tests/test_repositories.py"
+      ]
+    },
+    "src/repositories/wip_repo.py": {
+      "fp": "",
+      "loc": 275,
+      "cc": 5,
+      "updated_at": "2026-12-24T15:36:07",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/enums.py",
+        "src/domain/models_patch.py",
+        "src/domain/models_wip.py",
+        "src/domain/result.py",
+        "src/repositories/fs_atomic.py"
+      ],
+      "imported_by": [
+        "tests/test_repositories.py"
       ]
     },
     "src/utils/json_utils.py": {
@@ -187,6 +310,7 @@
       "updated_at": "2026-12-24T15:32:15",
       "imports": [],
       "imported_by": [
+        "src/repositories/project_fs_repo.py",
         "tests/test_utils.py"
       ]
     },
@@ -252,6 +376,25 @@
       "cc": 8,
       "updated_at": "2026-12-24T15:32:15",
       "imports": [],
+      "imported_by": []
+    },
+    "tests/test_repositories.py": {
+      "fp": "",
+      "loc": 149,
+      "cc": 13,
+      "updated_at": "2026-12-24T15:36:07",
+      "imports": [
+        "src/domain/enums.py",
+        "src/domain/models_patch.py",
+        "src/domain/models_project.py",
+        "src/domain/models_wip.py",
+        "src/repositories/config_repo.py",
+        "src/repositories/fs_atomic.py",
+        "src/repositories/map_repo.py",
+        "src/repositories/project_fs_repo.py",
+        "src/repositories/rules_repo.py",
+        "src/repositories/wip_repo.py"
+      ],
       "imported_by": []
     },
     "tests/test_utils.py": {

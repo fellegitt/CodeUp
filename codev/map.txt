@@ -21,6 +21,13 @@ root/
    models_project.py
    models_wip.py
    result.py
+  repositories/
+   config_repo.py
+   fs_atomic.py
+   map_repo.py
+   project_fs_repo.py
+   rules_repo.py
+   wip_repo.py
   utils/
    json_utils.py
    path_utils.py
@@ -31,5 +38,6 @@ root/
   test_architecture_guards.py
   test_domain.py
   test_imports.py
+  test_repositories.py
   test_utils.py
 src/gui/icons/ (71 icons)
