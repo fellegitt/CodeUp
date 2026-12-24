@@ -1,8 +1,7 @@
 from __future__ import annotations
+
 #FP: [V3|test:C] | Jednotkové testy utilít pre cesty, JSON extrakciu, tokeny a sanitizáciu textu.
-
 import pytest
-
 from src.utils.json_utils import (
     extract_json_block,
     parse_json_object,

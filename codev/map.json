@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 20,
-    "py_count": 15,
-    "total_loc": 1138,
+    "files_count": 27,
+    "py_count": 22,
+    "total_loc": 1817,
     "max_cc": 20,
-    "avg_cc": 4.8
+    "avg_cc": 6.14
   },
   "files": {
     ".gitignore": {
@@ -170,6 +170,46 @@
         "tests/test_domain.py"
       ]
     },
+    "src/utils/json_utils.py": {
+      "fp": "",
+      "loc": 93,
+      "cc": 10,
+      "updated_at": "2026-12-24T15:32:15",
+      "imports": [],
+      "imported_by": [
+        "tests/test_utils.py"
+      ]
+    },
+    "src/utils/path_utils.py": {
+      "fp": "",
+      "loc": 54,
+      "cc": 12,
+      "updated_at": "2026-12-24T15:32:15",
+      "imports": [],
+      "imported_by": [
+        "tests/test_utils.py"
+      ]
+    },
+    "src/utils/text_utils.py": {
+      "fp": "",
+      "loc": 68,
+      "cc": 4,
+      "updated_at": "2026-12-24T15:32:15",
+      "imports": [],
+      "imported_by": [
+        "tests/test_utils.py"
+      ]
+    },
+    "src/utils/token_utils.py": {
+      "fp": "",
+      "loc": 56,
+      "cc": 6,
+      "updated_at": "2026-12-24T15:32:15",
+      "imports": [],
+      "imported_by": [
+        "tests/test_utils.py"
+      ]
+    },
     "tests/conftest.py": {
       "fp": "",
       "loc": 79,
@@ -181,6 +221,14 @@
         "src/domain/models_project.py",
         "src/domain/models_wip.py"
       ],
+      "imported_by": []
+    },
+    "tests/test_architecture_guards.py": {
+      "fp": "",
+      "loc": 245,
+      "cc": 13,
+      "updated_at": "2026-12-24T15:32:15",
+      "imports": [],
       "imported_by": []
     },
     "tests/test_domain.py": {
@@ -195,6 +243,27 @@
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
         "src/domain/result.py"
+      ],
+      "imported_by": []
+    },
+    "tests/test_imports.py": {
+      "fp": "",
+      "loc": 51,
+      "cc": 8,
+      "updated_at": "2026-12-24T15:32:15",
+      "imports": [],
+      "imported_by": []
+    },
+    "tests/test_utils.py": {
+      "fp": "",
+      "loc": 112,
+      "cc": 10,
+      "updated_at": "2026-12-24T15:32:15",
+      "imports": [
+        "src/utils/json_utils.py",
+        "src/utils/path_utils.py",
+        "src/utils/text_utils.py",
+        "src/utils/token_utils.py"
       ],
       "imported_by": []
     }

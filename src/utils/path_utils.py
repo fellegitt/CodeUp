@@ -1,6 +1,6 @@
 from __future__ import annotations
-#FP: [V3|util:C] | Čistá normalizácia relatívnych ciest a ochrana proti path traversal bez I/O.
 
+#FP: [V3|util:C] | Čistá normalizácia relatívnych ciest a ochrana proti path traversal bez I/O.
 import posixpath
 
 
@@ -12,9 +12,7 @@ def normalize_slashes(path: str) -> str:
 def _has_drive_or_unc_prefix(normalized: str) -> bool:
     if normalized.startswith("/"):
         return True
-    if len(normalized) >= 2 and normalized[1] == ":" and normalized[0].isalpha():
-        return True
-    return False
+    return len(normalized) >= 2 and normalized[1] == ":" and normalized[0].isalpha()
 
 
 def validate_relative_path(raw_path: str) -> str:

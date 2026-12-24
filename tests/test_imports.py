@@ -1,11 +1,11 @@
 from __future__ import annotations
-#FP: [V3|test:C] | Dynamický import modulov v src/ s kontrolou nulových import-time vedľajších efektov.
 
+#FP: [V3|test:C] | Dynamický import modulov v src/ bez import-time vedľajších efektov.
 import contextlib
 import importlib
 import io
-from pathlib import Path
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = ROOT / "src"

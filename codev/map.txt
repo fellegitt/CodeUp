@@ -21,7 +21,15 @@ root/
    models_project.py
    models_wip.py
    result.py
+  utils/
+   json_utils.py
+   path_utils.py
+   text_utils.py
+   token_utils.py
  tests/
   conftest.py
+  test_architecture_guards.py
   test_domain.py
+  test_imports.py
+  test_utils.py
 src/gui/icons/ (71 icons)

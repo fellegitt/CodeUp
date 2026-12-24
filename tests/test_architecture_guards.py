@@ -1,9 +1,9 @@
 from __future__ import annotations
-#FP: [V3|test:C] | AST architektonické guardy pre závislosti vrstiev, SLOC limity a čistotu kódu.
 
+#FP: [V3|test:C] | AST architektonické guardy pre závislosti vrstiev, SLOC limity a čistotu kódu.
 import ast
-from pathlib import Path
 import re
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = ROOT / "src"
@@ -236,7 +236,10 @@ def test_forbidden_code_patterns() -> None:
                     errors.append(f"{rel}:{node.lineno}: zakázaný silent pass v except")
             if isinstance(node, ast.ClassDef) and "Mixin" in node.name:
                 errors.append(f"{rel}:{node.lineno}: zakázaná Mixin trieda '{node.name}'")
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-                if node.func.id in {"print", "getattr", "hasattr"}:
-                    errors.append(f"{rel}:{node.lineno}: zakázané volanie '{node.func.id}()'")
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id in {"print", "getattr", "hasattr"}
+            ):
+                errors.append(f"{rel}:{node.lineno}: zakázané volanie '{node.func.id}()'")
     assert not errors, "\n".join(errors)
