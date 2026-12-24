@@ -295,3 +295,26 @@ def test_apply_rollback_done_protection_priority_and_rejected_persistence(tmp_pa
     )
     assert fail_apply.is_fail
     assert (project_dir / "src" / "calc.py").read_text(encoding="utf-8") == original_calc
+
+
+def test_pack_workflow_includes_saved_screenshots(tmp_path: Path) -> None:
+    project_dir = _init_sample_project(tmp_path)
+    container = _setup_container(project_dir)
+
+    save_res = container.pack_workflow.save_screenshot("ui_bug.png", b"\x89PNG\r\n\x1a\n")
+    assert save_res.is_ok, save_res.error
+    listed = container.pack_workflow.list_screenshots()
+    assert listed.is_ok and len(listed.unwrap()) == 1
+
+    pack_res = container.pack_workflow.pack_prompt("Pozri priložený screenshot.", selected_files=["src/calc.py"])
+    assert pack_res.is_ok, pack_res.error
+    result = pack_res.unwrap()
+    assert len(result.screenshot_paths) == 1
+    assert result.screenshot_paths[0].name == "ui_bug.png"
+    prompt_text = (project_dir / ".codeup" / "out" / "prompt_01.txt").read_text(encoding="utf-8")
+    assert "Priložené screenshoty" in prompt_text
+    assert "ui_bug.png" in prompt_text
+
+    del_res = container.pack_workflow.delete_screenshot("ui_bug.png")
+    assert del_res.is_ok and del_res.unwrap() is True
+    assert container.pack_workflow.list_screenshots().unwrap() == ()

@@ -1,13 +1,19 @@
 from __future__ import annotations
 #FP: [V3|test:C] | Unit testy komponentov FileTreePanel, WipCardPanel, QuestionnairePanel a dialógov.
 
-from PySide6.QtWidgets import QApplication
+from pathlib import Path
+
+from PySide6.QtCore import QMimeData, Qt, QUrl
+from PySide6.QtGui import QImage
+from PySide6.QtWidgets import QApplication, QLabel, QSplitter
 
 from src.domain.enums import QuestionType, WipStatus
 from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
 from src.domain.models_wip import QuestionItem, QuestionOption, Questionnaire, WipTask
 from src.domain.result import Result
+from src.gui.components.collapsible_sidebar import CollapsibleSidebar
 from src.gui.components.file_tree import FileTreePanel
+from src.gui.components.prompt_editor import PromptEditor
 from src.gui.components.questionnaire_panel import QuestionnairePanel
 from src.gui.components.wip_card_panel import WipCardPanel
 from src.gui.dialogs.overview_dialog import OverviewDialog
@@ -138,3 +144,71 @@ def test_overview_dialog_audit_flag() -> None:
     assert "Obsah projektu." in dlg.viewer.toPlainText()
     dlg.audit_btn.click()
     assert dlg.audit_requested is True
+
+
+def test_file_tree_multicolumn_and_folder_propagation() -> None:
+    _ensure_qapp()
+    tree = FileTreePanel()
+    assert tree.tree.columnCount() == 3
+    tree.set_files(
+        ["src/a.py", "src/sub/b.py", "README.md"],
+        file_tokens={"src/a.py": 100, "src/sub/b.py": 200},
+    )
+    src_item = tree.tree.topLevelItem(1)
+    assert src_item is not None and src_item.text(0) == "src"
+    assert src_item.text(1) == "Priečinok"
+    src_item.setCheckState(0, Qt.CheckState.Checked)
+    assert tree.checked_files() == ("src/a.py", "src/sub/b.py")
+    src_item.setCheckState(0, Qt.CheckState.Unchecked)
+    assert tree.checked_files() == ()
+
+
+def test_collapsible_sidebar_toggle_preserves_splitter() -> None:
+    _ensure_qapp()
+    splitter = QSplitter(Qt.Orientation.Horizontal)
+    left = QLabel("Hlavný")
+    sidebar = CollapsibleSidebar("Súbory", QLabel("Strom"), expanded_width=320, collapsed_width=34, parent=splitter)
+    splitter.addWidget(left)
+    splitter.addWidget(sidebar)
+    splitter.setSizes([600, 320])
+    states: list[bool] = []
+    sidebar.toggled.connect(states.append)
+
+    sidebar.collapse_btn.click()
+    assert sidebar.is_expanded() is False
+    assert sidebar.maximumWidth() == 34
+    sidebar.expand_btn.click()
+    assert sidebar.is_expanded() is True
+    assert states == [False, True]
+
+
+def test_prompt_editor_ctrl_v_image_and_urls(tmp_path: Path) -> None:
+    _ensure_qapp()
+    editor = PromptEditor()
+    pasted: list[tuple[bytes, str]] = []
+    removed: list[str] = []
+    editor.screenshot_pasted.connect(lambda data, name: pasted.append((data, name)))
+    editor.screenshot_removed.connect(removed.append)
+
+    img = QImage(16, 16, QImage.Format.Format_RGBA8888)
+    img.fill(Qt.GlobalColor.cyan)
+    mime_img = QMimeData()
+    mime_img.setImageData(img)
+    editor.handle_mime_data(mime_img)
+    assert len(pasted) == 1
+    assert pasted[0][1].endswith(".png")
+    assert len(pasted[0][0]) > 0
+
+    img_file = tmp_path / "ukazka.png"
+    img.save(str(img_file), "PNG")
+    mime_url = QMimeData()
+    mime_url.setUrls([QUrl.fromLocalFile(str(img_file))])
+    editor.handle_mime_data(mime_url)
+    assert len(pasted) == 2
+    assert pasted[1][1] == "ukazka.png"
+
+    editor.add_screenshot_preview(img_file)
+    assert editor.screenshots() == (img_file,)
+    assert editor.screenshot_strip.isHidden() is False
+    editor.setPlainText("Ahoj")
+    assert "4 znakov" in editor.stats_label.text()

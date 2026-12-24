@@ -8,6 +8,10 @@ root/
  pyproject.toml
  requirements.txt
  start.pyw
+ .codeup/
+  map.txt
+  map_cache.json
+  project.json
  docs/
   OVERVIEW.md
  installer/
@@ -33,7 +37,9 @@ root/
   gui/
    components/
     clipboard_io.py
+    collapsible_sidebar.py
     file_tree.py
+    prompt_editor.py
     questionnaire_panel.py
     wip_card_panel.py
    dialogs/

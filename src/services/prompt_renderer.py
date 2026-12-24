@@ -83,6 +83,7 @@ class PromptRenderInput:
     wip_tasks: tuple[WipTask, ...] = ()
     questionnaire_answers: tuple[QuestionnaireAnswer, ...] = ()
     last_test_result: TestResult | None = None
+    screenshot_paths: tuple[str, ...] = ()
     system_contract: str = DEFAULT_SYSTEM_CONTRACT
     max_test_output_chars: int = DEFAULT_TEST_OUTPUT_MAX_CHARS
 
@@ -185,6 +186,9 @@ def _build_sections(data: PromptRenderInput) -> list[tuple[str, str]]:
     sections.append(("WIP backlog", _format_wip_backlog(data.wip_tasks)))
     sections.append(("Odpovede z dotazníka", _format_questionnaire(data.questionnaire_answers)))
     sections.append(("Posledný výsledok testov", _format_last_test_result(data.last_test_result, data.max_test_output_chars)))
+    if data.screenshot_paths:
+        shot_lines = "\n".join(f"- {sanitize_text(path)}" for path in data.screenshot_paths)
+        sections.append(("Priložené screenshoty", shot_lines))
     sections.append(("Používateľský prompt", data.user_prompt))
     return sections
 

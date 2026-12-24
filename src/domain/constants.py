@@ -22,6 +22,8 @@ PROJECT_PROFILE_PATH: Final[str] = ".codeup/project.json"
 WIP_TASKS_PATH: Final[str] = ".codeup/wip.json"
 RULES_PATH: Final[str] = ".codeup/coding_rules.md"
 HISTORY_DIR: Final[str] = ".codeup/history"
+SCREENSHOTS_DIR: Final[str] = ".codeup/screenshots"
+ALLOWED_SCREENSHOT_EXTS: Final[tuple[str, ...]] = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
 STATS_PATH: Final[str] = ".codeup/stats.json"
 IMPROVEMENTS_PATH: Final[str] = ".codeup/improvements.json"
 

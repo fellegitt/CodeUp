@@ -28,4 +28,8 @@ class MainWindowSignals(QObject):
     approve_proposal_requested = Signal(str)
     reject_proposal_requested = Signal(str)
     save_questionnaire_requested = Signal()
+    screenshot_pasted = Signal(bytes, str)
+    screenshot_removed = Signal(str)
+    navigation_changed = Signal(int)
+    sidebar_toggled = Signal(bool)
     background_result_ready = Signal(str, object)

@@ -24,15 +24,16 @@ def _resolve_clipboard(clipboard: QClipboard | None) -> QClipboard | None:
 def copy_prompt_files_to_clipboard(
     paths: Sequence[Path],
     clipboard: QClipboard | None = None,
+    extra_files: Sequence[Path] = (),
 ) -> Result[int]:
-    """Vloží zoznam existujúcich prompt súborov do schránky ako natívne URL odkazy."""
+    """Vloží zoznam prompt súborov a priložených screenshotov do schránky ako URL odkazy."""
     if not paths:
         return Result.fail("Nie sú k dispozícii žiadne súbory promptu na skopírovanie.", "NO_FILES")
     urls: list[QUrl] = []
-    for path in paths:
+    for path in (*paths, *extra_files):
         resolved = Path(path).resolve()
         if not resolved.is_file():
-            return Result.fail(f"Súbor promptu neexistuje: {resolved}", "FILE_NOT_FOUND")
+            return Result.fail(f"Súbor na skopírovanie neexistuje: {resolved}", "FILE_NOT_FOUND")
         urls.append(QUrl.fromLocalFile(str(resolved)))
     target_clipboard = _resolve_clipboard(clipboard)
     if target_clipboard is None:

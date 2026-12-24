@@ -107,6 +107,21 @@ def test_prepare_fix_prompt_and_controls(tmp_path: Path) -> None:
         assert view.file_tree.checked_files() == ("tests/test_fail.py",)
         assert "AssertionError" in view.prompt_edit.toPlainText()
         assert view.include_overview_check.isChecked() is True
+
+        nav_events: list[int] = []
+        sidebar_events: list[bool] = []
+        view.signals.navigation_changed.connect(nav_events.append)
+        view.signals.sidebar_toggled.connect(sidebar_events.append)
+        view.nav_wip_btn.click()
+        assert nav_events == [1]
+        assert view.center_tabs.currentWidget() is view.wip_panel
+        view.right_sidebar.toggle()
+        assert sidebar_events == [False]
+
+        controller.handle_screenshot_pasted(b"\x89PNG\r\n\x1a\n", "test_shot.png")
+        assert len(view.prompt_edit.screenshots()) == 1
+        controller.handle_screenshot_removed("test_shot.png")
+        assert view.prompt_edit.screenshots() == ()
     finally:
         controller.shutdown()
         container.task_runner.shutdown(wait=True)

@@ -84,6 +84,8 @@ class MainWindowController:
         s.approve_proposal_requested.connect(lambda pid: self._refresh_wip_from_result(self.container.wip_workflow.approve_proposal(pid)) if pid else None)
         s.reject_proposal_requested.connect(lambda pid: self._refresh_wip_from_result(self.container.wip_workflow.reject_proposal(pid)) if pid else None)
         s.save_questionnaire_requested.connect(self.handle_save_questionnaire)
+        s.screenshot_pasted.connect(self.handle_screenshot_pasted)
+        s.screenshot_removed.connect(self.handle_screenshot_removed)
         s.background_result_ready.connect(self._on_background_result)
         self.view.file_tree.selection_changed.connect(lambda _f: self._update_budget_meter())
         self.view.prompt_edit.textChanged.connect(self._update_budget_meter)
@@ -119,15 +121,37 @@ class MainWindowController:
         self.view.file_tree.set_checked_files(files)
         self.view.set_status_text(f"Automaticky vybraných {len(files)} súborov z WIP.")
 
+    def handle_screenshot_pasted(self, data: bytes, filename: str) -> None:
+        """Uloží vložený screenshot cez PackWorkflow a zobrazí jeho miniatúru."""
+        res = self.container.pack_workflow.save_screenshot(filename, data)
+        if res.is_fail:
+            self._show_error("Screenshot", res.error or "Uloženie screenshotu zlyhalo.")
+            return
+        self.view.prompt_edit.add_screenshot_preview(res.unwrap())
+        self.view.set_status_text(f"Priložený screenshot {res.unwrap().name}.")
+
+    def handle_screenshot_removed(self, filename: str) -> None:
+        """Odstráni dočasný screenshot cez PackWorkflow a aktualizuje lištu náhľadov."""
+        res = self.container.pack_workflow.delete_screenshot(filename)
+        if res.is_fail:
+            self._show_error("Screenshot", res.error or "Odstránenie screenshotu zlyhalo.")
+            return
+        shots = self.container.pack_workflow.list_screenshots().unwrap_or(())
+        self.view.prompt_edit.set_screenshots(shots)
+        self.view.set_status_text(f"Odstránený screenshot {filename}.")
+
     def handle_pack(self, audit_mode: bool = False) -> None:
         """Zabalí prompt_01..N.txt na pozadí a vloží ho do schránky."""
         prompt_text = self.view.prompt_edit.toPlainText()
         selected = self.view.file_tree.checked_files()
         include_ov = self.view.include_overview_check.isChecked()
+        shots = self.view.prompt_edit.screenshots()
         msg = "Pripravujem Overview Audit balenie..." if audit_mode else "Balím prompt do súborov..."
         self._submit_bg(
             "audit_pack" if audit_mode else "pack",
-            lambda _t: self.container.pack_workflow.pack_prompt(prompt_text, selected, audit_mode, include_ov),
+            lambda _t: self.container.pack_workflow.pack_prompt(
+                prompt_text, selected, audit_mode, include_ov, screenshot_paths=shots
+            ),
             msg,
         )
 
@@ -246,10 +270,9 @@ class MainWindowController:
         budget = self.container.pack_workflow.estimate_budget(self.view.prompt_edit.toPlainText(), selected)
         near_limit = budget.estimated_parts >= max(1, budget.max_files - 1) and budget.estimated_parts > 1
         level = "danger" if budget.exceeds_limits else ("warning" if near_limit else "normal")
-        self.view.file_tree.set_budget_status(
-            f"Vybrané: {len(selected)} súborov | ~{budget.total_tokens} tokenov | {budget.estimated_parts} častí",
-            level=level,
-        )
+        summary = f"Vybrané: {len(selected)} súborov | ~{budget.total_tokens} tokenov | {budget.estimated_parts} častí"
+        self.view.file_tree.set_budget_status(summary, level=level)
+        self.view.set_token_badge(budget.total_tokens, summary)
 
     def _apply_map_snapshot(self, rel_paths: list[str], overview_md: str, preserve_checked: bool) -> None:
         self._last_overview_md = overview_md
@@ -267,6 +290,8 @@ class MainWindowController:
             state = rec.unwrap()
             assert state is not None
             self.view.set_recent_projects(state.recent_projects, current_path=state.last_project_path)
+        shots = self.container.pack_workflow.list_screenshots().unwrap_or(())
+        self.view.prompt_edit.set_screenshots(shots)
         wip_res = self.container.wip_workflow.load_state()
         if wip_res.is_ok:
             self._update_wip_ui(wip_res.unwrap(), increment_round=False)
@@ -281,8 +306,8 @@ class MainWindowController:
             clip_res = copy_prompt_text_to_clipboard("\n\n".join(part.content for part in res.bundle.parts))
             msg = f"Skopírovaný text promptu ({clip_res.unwrap()} znakov) do schránky." if clip_res.is_ok else ""
         else:
-            clip_res = copy_prompt_files_to_clipboard(res.written_paths)
-            msg = f"Skopírovaných {clip_res.unwrap()} prompt súborov do schránky." if clip_res.is_ok else ""
+            clip_res = copy_prompt_files_to_clipboard(res.written_paths, extra_files=res.screenshot_paths)
+            msg = f"Skopírovaných {clip_res.unwrap()} súborov do schránky." if clip_res.is_ok else ""
         if clip_res.is_fail:
             self._show_error("Schránka", clip_res.error or "Kopírovanie do schránky zlyhalo.")
             return

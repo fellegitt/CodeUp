@@ -1,15 +1,18 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | Strom súborov projektu s filtrom, zachovaním výberu, živým token metrom a Git výberom.
+#FP: [V3|ui:C] | Viacstĺpcový strom súborov (Názov, Typ, Tokeny) s propagáciou priečinkov, filtrom a token metrom.
 #FD: id=ui.file_tree | triggers=set_files,set_checked_files,apply_filter | inputs=rel_paths,file_tokens,query | outputs=selection_changed,auto_select_requested,git_select_requested
 
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QPushButton,
+    QStyle,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -26,8 +29,17 @@ _LEVEL_OBJECT_NAMES: dict[str, str] = {
 }
 
 
+def _file_type_label(rel_path: str) -> str:
+    suffix = Path(rel_path).suffix.upper()
+    return suffix if suffix else "Súbor"
+
+
+def _token_text(tokens: int | None) -> str:
+    return f"{tokens} tok" if tokens is not None else "—"
+
+
 class FileTreePanel(QWidget):
-    """Komponent stromu súborov projektu s filtrom, rozpočtom tokenov a zaškrtávaním."""
+    """Viacstĺpcový komponent stromu súborov projektu s filtrom a rozpočtom tokenov."""
 
     selection_changed = Signal(tuple)
     auto_select_requested = Signal()
@@ -46,30 +58,44 @@ class FileTreePanel(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(6)
 
+        top_row = QHBoxLayout()
+        top_row.setSpacing(4)
         self.filter_edit = QLineEdit(self)
         self.filter_edit.setPlaceholderText("Filtrovať súbory...")
         self.filter_edit.textChanged.connect(self.apply_filter)
-        root.addWidget(self.filter_edit)
+        top_row.addWidget(self.filter_edit, 1)
 
-        actions_row = QHBoxLayout()
-        actions_row.setSpacing(6)
-        self.auto_wip_btn = QPushButton("Auto-vybrať z WIP", self)
+        style = self.style()
+        self.auto_wip_btn = QPushButton("WIP", self)
+        self.auto_wip_btn.setObjectName("iconActionBtn")
+        self.auto_wip_btn.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_DialogApplyButton))
         self.auto_wip_btn.clicked.connect(self.auto_select_requested.emit)
-        self.git_select_btn = QPushButton("Vybrať zmenené (Git)", self)
+
+        self.git_select_btn = QPushButton("Git", self)
+        self.git_select_btn.setObjectName("iconActionBtn")
+        self.git_select_btn.setIcon(style.standardIcon(QStyle.StandardPixmap.SP_BrowserReload))
         self.git_select_btn.clicked.connect(self.git_select_requested.emit)
-        self.clear_btn = QPushButton("Zrušiť výber", self)
+
+        self.clear_btn = QPushButton("×", self)
+        self.clear_btn.setObjectName("iconActionBtn")
         self.clear_btn.clicked.connect(self.clear_selection)
-        actions_row.addWidget(self.auto_wip_btn)
-        actions_row.addWidget(self.git_select_btn)
-        actions_row.addWidget(self.clear_btn)
-        root.addLayout(actions_row)
+
+        for btn in (self.auto_wip_btn, self.git_select_btn, self.clear_btn):
+            top_row.addWidget(btn)
+        root.addLayout(top_row)
 
         self.budget_label = QLabel("Vybrané: 0 súborov | ~0 tokenov | 1 časť", self)
         self.budget_label.setObjectName("mutedLabel")
         root.addWidget(self.budget_label)
 
         self.tree = QTreeWidget(self)
-        self.tree.setHeaderHidden(True)
+        self.tree.setColumnCount(3)
+        self.tree.setHeaderLabels(["Názov", "Typ", "Tokeny"])
+        self.tree.setHeaderHidden(False)
+        hdr = self.tree.header()
+        hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         self.tree.itemChanged.connect(self._on_item_changed)
         root.addWidget(self.tree, 1)
 
@@ -81,7 +107,7 @@ class FileTreePanel(QWidget):
         apply_tooltip(self.git_select_btn, "Automaticky zaškrtne súbory zmenené podľa Git statusu.", enabled)
         apply_tooltip(self.clear_btn, "Zruší zaškrtnutie všetkých súborov v strome.", enabled)
         apply_tooltip(self.budget_label, "Živý odhad počtu vybraných súborov, tokenov a častí prompt_XX.txt.", enabled)
-        apply_tooltip(self.tree, "Strom súborov projektu na výber kontextu pre AI prompt.", enabled)
+        apply_tooltip(self.tree, "Strom súborov projektu (priečinky umožňujú hromadný výber podstromu).", enabled)
         self._refresh_item_tooltips()
 
     def set_budget_status(self, text: str, level: str = "normal") -> None:
@@ -102,22 +128,19 @@ class FileTreePanel(QWidget):
         """Naplní strom hierarchiou relatívnych ciest so zachovaním zaškrtnutých súborov."""
         prev_checked = set(self.checked_files()) if preserve_checked else set()
         if file_tokens is not None:
-            self._file_tokens = {
-                k.strip().replace("\\", "/"): v for k, v in file_tokens.items()
-            }
+            self._file_tokens = {k.strip().replace("\\", "/"): v for k, v in file_tokens.items()}
         self.tree.blockSignals(True)
         self.tree.clear()
         self._file_items.clear()
         folder_nodes: dict[str, QTreeWidgetItem] = {}
         for rel_path in sorted(set(rel_paths)):
             clean = rel_path.strip().replace("\\", "/")
-            if not clean:
-                continue
-            self._insert_path(clean, folder_nodes)
-        if prev_checked:
-            for rel_path, item in self._file_items.items():
-                if rel_path in prev_checked:
-                    item.setCheckState(0, Qt.CheckState.Checked)
+            if clean:
+                self._insert_path(clean, folder_nodes)
+        for rel_path, item in self._file_items.items():
+            if rel_path in prev_checked:
+                item.setCheckState(0, Qt.CheckState.Checked)
+        self._sync_all_folders(self.tree.invisibleRootItem())
         self.tree.expandToDepth(1)
         self.tree.blockSignals(False)
         self._refresh_item_tooltips()
@@ -130,8 +153,8 @@ class FileTreePanel(QWidget):
         wanted = {p.strip().replace("\\", "/") for p in rel_paths}
         self.tree.blockSignals(True)
         for rel_path, item in self._file_items.items():
-            state = Qt.CheckState.Checked if rel_path in wanted else Qt.CheckState.Unchecked
-            item.setCheckState(0, state)
+            item.setCheckState(0, Qt.CheckState.Checked if rel_path in wanted else Qt.CheckState.Unchecked)
+        self._sync_all_folders(self.tree.invisibleRootItem())
         self.tree.blockSignals(False)
         self.selection_changed.emit(self.checked_files())
 
@@ -141,12 +164,13 @@ class FileTreePanel(QWidget):
 
     def checked_files(self) -> tuple[str, ...]:
         """Vráti zoradenú n-ticu relatívnych ciest zaškrtnutých súborov."""
-        selected = [
-            rel_path
-            for rel_path, item in self._file_items.items()
-            if item.checkState(0) == Qt.CheckState.Checked
-        ]
-        return tuple(sorted(selected))
+        return tuple(
+            sorted(
+                rel_path
+                for rel_path, item in self._file_items.items()
+                if item.checkState(0) == Qt.CheckState.Checked
+            )
+        )
 
     def apply_filter(self, query: str) -> None:
         """Zobrazí len položky vyhovujúce textovému filtru a ich rodičovské priečinky."""
@@ -161,8 +185,9 @@ class FileTreePanel(QWidget):
         existing = folder_nodes.get(key)
         if existing is not None:
             return existing
-        node = QTreeWidgetItem([folder])
-        node.setFlags(node.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
+        node = QTreeWidgetItem([folder, "Priečinok", ""])
+        node.setFlags(node.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+        node.setCheckState(0, Qt.CheckState.Unchecked)
         self.tree.addTopLevelItem(node) if parent_item is None else parent_item.addChild(node)
         folder_nodes[key] = node
         return node
@@ -176,10 +201,12 @@ class FileTreePanel(QWidget):
         for folder in parts[:-1]:
             acc.append(folder)
             parent_item = self._get_or_create_folder(folder, "/".join(acc), parent_item, folder_nodes)
-        leaf = QTreeWidgetItem([parts[-1]])
+        tokens = self._file_tokens.get(rel_path)
+        leaf = QTreeWidgetItem([parts[-1], _file_type_label(rel_path), _token_text(tokens)])
         leaf.setFlags(leaf.flags() | Qt.ItemFlag.ItemIsUserCheckable)
         leaf.setCheckState(0, Qt.CheckState.Unchecked)
         leaf.setData(0, Qt.ItemDataRole.UserRole, rel_path)
+        leaf.setTextAlignment(2, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.tree.addTopLevelItem(leaf) if parent_item is None else parent_item.addChild(leaf)
         self._file_items[rel_path] = leaf
 
@@ -189,8 +216,7 @@ class FileTreePanel(QWidget):
                 item.setToolTip(0, "")
                 continue
             tokens = self._file_tokens.get(rel_path)
-            tip = f"{rel_path} (~{tokens} tokenov)" if tokens is not None else rel_path
-            item.setToolTip(0, tip)
+            item.setToolTip(0, f"{rel_path} (~{tokens} tokenov)" if tokens is not None else rel_path)
 
     def _filter_branch(self, item: QTreeWidgetItem, needle: str) -> bool:
         if item.childCount() == 0:
@@ -198,15 +224,49 @@ class FileTreePanel(QWidget):
             visible = not needle or needle in rel_path
             item.setHidden(not visible)
             return visible
-        any_visible = False
-        for idx in range(item.childCount()):
-            if self._filter_branch(item.child(idx), needle):
-                any_visible = True
+        any_visible = any(self._filter_branch(item.child(idx), needle) for idx in range(item.childCount()))
         item.setHidden(not any_visible)
         if needle and any_visible:
             item.setExpanded(True)
         return any_visible
 
-    def _on_item_changed(self, item: QTreeWidgetItem, _column: int) -> None:
-        if item.data(0, Qt.ItemDataRole.UserRole):
-            self.selection_changed.emit(self.checked_files())
+    def _set_subtree_check_state(self, item: QTreeWidgetItem, state: Qt.CheckState) -> None:
+        for idx in range(item.childCount()):
+            child = item.child(idx)
+            child.setCheckState(0, state)
+            if child.childCount() > 0:
+                self._set_subtree_check_state(child, state)
+
+    def _sync_parent_states(self, item: QTreeWidgetItem | None) -> None:
+        while item is not None:
+            states = {item.child(i).checkState(0) for i in range(item.childCount())}
+            if states == {Qt.CheckState.Checked}:
+                item.setCheckState(0, Qt.CheckState.Checked)
+            elif states == {Qt.CheckState.Unchecked}:
+                item.setCheckState(0, Qt.CheckState.Unchecked)
+            elif states:
+                item.setCheckState(0, Qt.CheckState.PartiallyChecked)
+            item = item.parent()
+
+    def _sync_all_folders(self, parent: QTreeWidgetItem) -> Qt.CheckState:
+        if parent.childCount() == 0:
+            return parent.checkState(0)
+        states = {self._sync_all_folders(parent.child(i)) for i in range(parent.childCount())}
+        state = (
+            Qt.CheckState.Checked
+            if states == {Qt.CheckState.Checked}
+            else (Qt.CheckState.Unchecked if states == {Qt.CheckState.Unchecked} else Qt.CheckState.PartiallyChecked)
+        )
+        if parent is not self.tree.invisibleRootItem():
+            parent.setCheckState(0, state)
+        return state
+
+    def _on_item_changed(self, item: QTreeWidgetItem, column: int) -> None:
+        if column != 0:
+            return
+        self.tree.blockSignals(True)
+        if item.childCount() > 0 and item.checkState(0) != Qt.CheckState.PartiallyChecked:
+            self._set_subtree_check_state(item, item.checkState(0))
+        self._sync_parent_states(item.parent())
+        self.tree.blockSignals(False)
+        self.selection_changed.emit(self.checked_files())

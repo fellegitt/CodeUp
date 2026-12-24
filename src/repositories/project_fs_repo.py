@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
-from src.domain.constants import HISTORY_DIR
+from src.domain.constants import ALLOWED_SCREENSHOT_EXTS, HISTORY_DIR, SCREENSHOTS_DIR
 from src.domain.result import Result
 from src.repositories.fs_atomic import (
     atomic_write_json,
@@ -236,6 +236,51 @@ class ProjectFsRepository:
             if del_res.is_fail:
                 return Result.fail(del_res.error or "Chyba mazania", error_code="IO_ERROR")
         return Result.ok(None)
+
+    def _resolve_screenshot_path(self, filename: str) -> Result[Path]:
+        clean_name = Path(filename.strip()).name
+        if not clean_name or clean_name != filename.strip() or ".." in clean_name:
+            return Result.fail(f"Neplatný názov screenshotu: '{filename}'.", "INVALID_PATH")
+        if Path(clean_name).suffix.lower() not in ALLOWED_SCREENSHOT_EXTS:
+            return Result.fail(f"Nepodporovaná prípona screenshotu: '{clean_name}'.", "INVALID_EXT")
+        return Result.ok(self.project_root / SCREENSHOTS_DIR / clean_name)
+
+    def save_screenshot(self, filename: str, data: bytes) -> Result[Path]:
+        """Atomicky uloží obrázok screenshotu do .codeup/screenshots."""
+        if not data:
+            return Result.fail("Obsah screenshotu je prázdny.", "EMPTY_DATA")
+        path_res = self._resolve_screenshot_path(filename)
+        if path_res.is_fail:
+            return path_res
+        target = path_res.unwrap()
+        dir_res = ensure_dir(target.parent)
+        if dir_res.is_fail:
+            return Result.fail(dir_res.error or "Chyba vytvorenia priečinka", "IO_ERROR")
+        tmp = target.with_suffix(target.suffix + ".tmp")
+        try:
+            tmp.write_bytes(data)
+            tmp.replace(target)
+        except OSError as exc:
+            return Result.fail(f"Zápis screenshotu zlyhal: {exc}", "IO_ERROR")
+        return Result.ok(target)
+
+    def list_screenshots(self) -> Result[tuple[Path, ...]]:
+        """Vráti zoradený zoznam dočasných screenshotov v .codeup/screenshots."""
+        shot_dir = self.project_root / SCREENSHOTS_DIR
+        if not shot_dir.is_dir():
+            return Result.ok(())
+        try:
+            items = sorted(p for p in shot_dir.iterdir() if p.is_file() and p.suffix.lower() in ALLOWED_SCREENSHOT_EXTS)
+        except OSError as exc:
+            return Result.fail(f"Čítanie screenshotov zlyhalo: {exc}", "IO_ERROR")
+        return Result.ok(tuple(items))
+
+    def delete_screenshot(self, filename: str) -> Result[bool]:
+        """Bezpečne odstráni dočasný screenshot z .codeup/screenshots."""
+        path_res = self._resolve_screenshot_path(filename)
+        if path_res.is_fail:
+            return Result.fail(path_res.error or "Neplatný názov screenshotu", "INVALID_PATH")
+        return delete_file_safe(path_res.unwrap())
 
     def write_prompt_pack(self, parts: Sequence[str]) -> Result[tuple[Path, ...]]:
         """Vymaže staré prompt_*.txt a atomicky zapíše prompt_01..N.txt."""

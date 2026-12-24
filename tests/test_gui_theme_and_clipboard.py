@@ -31,6 +31,8 @@ def test_stylesheet_has_high_contrast_and_no_black_on_black() -> None:
     assert "warningLabel" in qss
     assert "dangerLabel" in qss
     assert "successLabel" in qss
+    assert "tokenBadge" in qss
+    assert "collapsibleSidebar" in qss
 
 
 def test_apply_tooltip_respects_global_setting() -> None:
@@ -46,17 +48,19 @@ def test_clipboard_copy_urls_and_read_text(tmp_path: Path) -> None:
     app = _ensure_qapp()
     p1 = tmp_path / "prompt_01.txt"
     p2 = tmp_path / "prompt_02.txt"
+    shot = tmp_path / "shot.png"
     p1.write_text("časť 1", encoding="utf-8")
     p2.write_text("časť 2", encoding="utf-8")
+    shot.write_bytes(b"PNG")
 
     clipboard = app.clipboard()
-    res = copy_prompt_files_to_clipboard([p1, p2], clipboard=clipboard)
+    res = copy_prompt_files_to_clipboard([p1, p2], clipboard=clipboard, extra_files=[shot])
     assert res.is_ok
-    assert res.unwrap() == 2
+    assert res.unwrap() == 3
     mime = clipboard.mimeData()
     assert mime.hasUrls()
     copied_names = [Path(u.toLocalFile()).name for u in mime.urls()]
-    assert copied_names == ["prompt_01.txt", "prompt_02.txt"]
+    assert copied_names == ["prompt_01.txt", "prompt_02.txt", "shot.png"]
 
     clipboard.setText("   ")
     empty_res = read_ai_response_from_clipboard(clipboard=clipboard)

@@ -38,6 +38,7 @@ class PackResult:
     bundle: SplitPromptBundle
     written_paths: tuple[Path, ...]
     selected_files: tuple[str, ...]
+    screenshot_paths: tuple[Path, ...] = ()
 
 
 def _build_renderer_answers(wip_state: RepoWipState) -> tuple[QuestionnaireAnswer, ...]:
@@ -87,6 +88,27 @@ class PackWorkflow:
             return Result.fail(wip_res.error or "Chyba čítania WIP.", wip_res.error_code or "WIP_ERROR")
         return Result.ok((prof_res.unwrap(), rules_res.unwrap(), wip_res.unwrap() if wip_res.is_ok else RepoWipState()))
 
+    def save_screenshot(self, filename: str, data: bytes) -> Result[Path]:
+        """Uloží dočasný screenshot cez repozitár projektu."""
+        return self.fs_repo.save_screenshot(filename, data)
+
+    def list_screenshots(self) -> Result[tuple[Path, ...]]:
+        """Načíta zoznam existujúcich screenshotov projektu."""
+        return self.fs_repo.list_screenshots()
+
+    def delete_screenshot(self, filename: str) -> Result[bool]:
+        """Odstráni dočasný screenshot podľa názvu súboru."""
+        return self.fs_repo.delete_screenshot(filename)
+
+    def _resolve_screenshots(self, screenshot_paths: Sequence[Path | str] | None) -> tuple[Path, ...]:
+        raw = self.fs_repo.list_screenshots().unwrap_or(()) if screenshot_paths is None else screenshot_paths
+        resolved: list[Path] = []
+        for item in raw:
+            p = Path(item)
+            if p.is_file():
+                resolved.append(p)
+        return tuple(dict.fromkeys(resolved))
+
     def _render_and_split(
         self,
         user_prompt: str,
@@ -96,13 +118,15 @@ class PackWorkflow:
         sources: tuple[PromptSourceFile, ...],
         audit_mode: bool,
         include_overview: bool,
+        screenshot_names: tuple[str, ...] = (),
     ) -> Result[SplitPromptBundle]:
         active_tasks = tuple(t for t in wip_state.tasks if t.status != WipStatus.DONE)
         overview_md = self.map_repo.load_overview().unwrap_or("") if (include_overview or audit_mode) else ""
         render_res = render_prompt(PromptRenderInput(
             user_prompt=user_prompt, coding_rules=rules, project_profile=profile, overview_markdown=overview_md,
             include_overview=include_overview, audit_mode=audit_mode, map_text=self.map_repo.load_map().unwrap_or(""),
-            wip_tasks=active_tasks, questionnaire_answers=_build_renderer_answers(wip_state), last_test_result=wip_state.last_verify,
+            wip_tasks=active_tasks, questionnaire_answers=_build_renderer_answers(wip_state),
+            last_test_result=wip_state.last_verify, screenshot_paths=screenshot_names,
         ))
         if render_res.is_fail:
             return Result.fail(render_res.error or "Renderovanie zlyhalo.", render_res.error_code or "RENDER_ERROR")
@@ -118,8 +142,9 @@ class PackWorkflow:
         selected_files: Sequence[str] | None = None,
         audit_mode: bool = False,
         include_overview: bool = True,
+        screenshot_paths: Sequence[Path | str] | None = None,
     ) -> Result[PackResult]:
-        """Vyrenderuje hlavičku, pribalí súbory a zapíše prompt_01..N.txt."""
+        """Vyrenderuje hlavičku, pribalí súbory aj screenshoty a zapíše prompt_01..N.txt."""
         ctx_res = self._load_pack_context()
         if ctx_res.is_fail:
             return Result.fail(ctx_res.error or "Chyba načítania kontextu.", ctx_res.error_code or "CONFIG_ERROR")
@@ -128,14 +153,16 @@ class PackWorkflow:
         src_res = self._load_source_files(resolved)
         if src_res.is_fail:
             return Result.fail(src_res.error or "Chyba čítania súborov.", src_res.error_code or "IO_ERROR")
-        bundle_res = self._render_and_split(user_prompt, profile, rules, wip_state, src_res.unwrap(), audit_mode, include_overview)
+        shots = self._resolve_screenshots(screenshot_paths)
+        shot_names = tuple(p.name for p in shots)
+        bundle_res = self._render_and_split(user_prompt, profile, rules, wip_state, src_res.unwrap(), audit_mode, include_overview, shot_names)
         if bundle_res.is_fail:
             return Result.fail(bundle_res.error or "Zostavenie promptu zlyhalo.", bundle_res.error_code or "PACK_ERROR")
         bundle = bundle_res.unwrap()
         write_res = self.fs_repo.write_prompt_pack([part.content for part in bundle.parts])
         if write_res.is_fail:
             return Result.fail(write_res.error or "Zápis promptov zlyhal.", write_res.error_code or "IO_ERROR")
-        return Result.ok(PackResult(bundle=bundle, written_paths=write_res.unwrap(), selected_files=resolved))
+        return Result.ok(PackResult(bundle=bundle, written_paths=write_res.unwrap(), selected_files=resolved, screenshot_paths=shots))
 
     def estimate_file_tokens(self, rel_paths: Sequence[str]) -> dict[str, int]:
         """Odhadne počet tokenov pre každý čitateľný súbor projektu cez fs_repo."""
