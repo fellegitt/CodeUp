@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 35,
-    "py_count": 30,
-    "total_loc": 2796,
+    "files_count": 40,
+    "py_count": 35,
+    "total_loc": 3696,
     "max_cc": 20,
-    "avg_cc": 6.33
+    "avg_cc": 6.63
   },
   "files": {
     ".gitignore": {
@@ -122,8 +122,10 @@
         "src/domain/models_wip.py",
         "src/repositories/config_repo.py",
         "src/repositories/wip_repo.py",
+        "src/services/project_detector.py",
         "tests/conftest.py",
         "tests/test_domain.py",
+        "tests/test_project_detector_and_mapper.py",
         "tests/test_repositories.py"
       ]
     },
@@ -154,8 +156,10 @@
       ],
       "imported_by": [
         "src/repositories/config_repo.py",
+        "src/services/project_detector.py",
         "tests/conftest.py",
         "tests/test_domain.py",
+        "tests/test_project_detector_and_mapper.py",
         "tests/test_repositories.py"
       ]
     },
@@ -188,6 +192,9 @@
         "src/repositories/project_fs_repo.py",
         "src/repositories/rules_repo.py",
         "src/repositories/wip_repo.py",
+        "src/services/overview_generator.py",
+        "src/services/project_detector.py",
+        "src/services/project_mapper.py",
         "tests/test_domain.py"
       ]
     },
@@ -293,6 +300,58 @@
         "tests/test_repositories.py"
       ]
     },
+    "src/services/__init__.py": {
+      "fp": "",
+      "loc": 0,
+      "cc": 1,
+      "updated_at": "2026-12-24T15:40:40",
+      "imports": [],
+      "imported_by": []
+    },
+    "src/services/overview_generator.py": {
+      "fp": "",
+      "loc": 139,
+      "cc": 6,
+      "updated_at": "2026-12-24T15:40:40",
+      "imports": [
+        "src/domain/result.py",
+        "src/services/project_detector.py",
+        "src/services/project_mapper.py",
+        "src/utils/text_utils.py"
+      ],
+      "imported_by": [
+        "tests/test_project_detector_and_mapper.py"
+      ]
+    },
+    "src/services/project_detector.py": {
+      "fp": "",
+      "loc": 298,
+      "cc": 8,
+      "updated_at": "2026-12-24T15:40:40",
+      "imports": [
+        "src/domain/enums.py",
+        "src/domain/models_project.py",
+        "src/domain/result.py"
+      ],
+      "imported_by": [
+        "src/services/overview_generator.py",
+        "tests/test_project_detector_and_mapper.py"
+      ]
+    },
+    "src/services/project_mapper.py": {
+      "fp": "",
+      "loc": 252,
+      "cc": 9,
+      "updated_at": "2026-12-24T15:40:40",
+      "imports": [
+        "src/domain/result.py",
+        "src/utils/path_utils.py"
+      ],
+      "imported_by": [
+        "src/services/overview_generator.py",
+        "tests/test_project_detector_and_mapper.py"
+      ]
+    },
     "src/utils/json_utils.py": {
       "fp": "",
       "loc": 93,
@@ -311,6 +370,7 @@
       "imports": [],
       "imported_by": [
         "src/repositories/project_fs_repo.py",
+        "src/services/project_mapper.py",
         "tests/test_utils.py"
       ]
     },
@@ -321,6 +381,7 @@
       "updated_at": "2026-12-24T15:32:15",
       "imports": [],
       "imported_by": [
+        "src/services/overview_generator.py",
         "tests/test_utils.py"
       ]
     },
@@ -376,6 +437,20 @@
       "cc": 8,
       "updated_at": "2026-12-24T15:32:15",
       "imports": [],
+      "imported_by": []
+    },
+    "tests/test_project_detector_and_mapper.py": {
+      "fp": "",
+      "loc": 211,
+      "cc": 18,
+      "updated_at": "2026-12-24T15:40:44",
+      "imports": [
+        "src/domain/enums.py",
+        "src/domain/models_project.py",
+        "src/services/overview_generator.py",
+        "src/services/project_detector.py",
+        "src/services/project_mapper.py"
+      ],
       "imported_by": []
     },
     "tests/test_repositories.py": {

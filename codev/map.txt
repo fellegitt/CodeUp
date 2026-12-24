@@ -28,6 +28,10 @@ root/
    project_fs_repo.py
    rules_repo.py
    wip_repo.py
+  services/
+   overview_generator.py
+   project_detector.py
+   project_mapper.py
   utils/
    json_utils.py
    path_utils.py
@@ -38,6 +42,7 @@ root/
   test_architecture_guards.py
   test_domain.py
   test_imports.py
+  test_project_detector_and_mapper.py
   test_repositories.py
   test_utils.py
 src/gui/icons/ (71 icons)
