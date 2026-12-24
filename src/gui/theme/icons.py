@@ -35,14 +35,56 @@ _SVG_PATHS: Final[dict[str, str]] = {
     "git": '<path d="M5 3a2 2 0 1 0 1 3.7V9.3A2 2 0 1 0 7 9.3V6.7A2 2 0 0 0 5 3zm6 3a2 2 0 1 0-1 3.7V11a1 1 0 0 1-1 1H7.7a2 2 0 1 0 0 1H9a2 2 0 0 0 2-2V9.7A2 2 0 0 0 11 6z"/>',
     "reset": '<path d="M2.5 8a5.5 5.5 0 1 1 1.6 3.9L6 10H2v4l1.4-1.4A6.5 6.5 0 1 0 1.5 8h1z"/>',
     "cancel": '<path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 1a6 6 0 1 1 0 12A6 6 0 0 1 8 2zm-3 3l6 6-.7.7-6-6L5 5zm6 0l-6 6 .7.7 6-6L11 5z"/>',
+    "lock": '<path d="M11 6V4.5a3 3 0 0 0-6 0V6H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-1zM6 4.5a2 2 0 1 1 4 0V6H6V4.5zM12 7v6H4V7h8z"/>',
+    "search": '<path d="M11.7 10.3l2.6 2.6-.7.7-2.6-2.6a5 5 0 1 1 .7-.7zM7 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/>',
+    "new_project": '<path d="M7.5 2H2v12h12V7h-1v6H3V3h4.5V2zm3.5 0h1v2.5H14v1h-2V8h-1V5.5H9v-1h2V2z"/>',
+    "save": '<path d="M2 2h9l3 3v9H2V2zm1 1v10h10V5.4L10.6 3H3zm2 0h4v3H5V3zm1 6h4v3H6V9z"/>',
+    "browser": '<path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm5.9 6.5h-2.5a11 11 0 0 0-1-4 6 6 0 0 1 3.5 4zM8 2.1c.9 1.1 1.6 3 1.8 5.4H6.2c.2-2.4.9-4.3 1.8-5.4zM2.1 8.5h2.5c.1 1.5.5 2.9 1 4a6 6 0 0 1-3.5-4zm2.5-1H2.1a6 6 0 0 1 3.5-4c-.5 1.1-.9 2.5-1 4zm3.4 6.4c-.9-1.1-1.6-3-1.8-5.4h3.6c-.2 2.4-.9 4.3-1.8 5.4zm2.4-1.4c.5-1.1.9-2.5 1-4h2.5a6 6 0 0 1-3.5 4z"/>',
+    "switch_on": '<path d="M5 4h6a4 4 0 0 1 0 8H5a4 4 0 0 1 0-8zm6 6.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/>',
+    "switch_off": '<path d="M5 4h6a4 4 0 0 1 0 8H5a4 4 0 0 1 0-8zm0 1a3 3 0 0 0 0 6h6a3 3 0 0 0 0-6H5zm0 5a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/>',
+}
+
+SWITCH_OFF_COLOR: Final[str] = "#858585"
+
+ICON_COLORS: Final[dict[str, str]] = {
+    "prompt": "#4FC1FF",
+    "wip": "#4EC9B0",
+    "questionnaire": "#C586C0",
+    "folder_open": "#DCB67A",
+    "new_project": "#89D185",
+    "refresh": "#4FC1FF",
+    "rules": "#C586C0",
+    "overview": "#75BEFF",
+    "play": "#89D185",
+    "settings": "#D7BA7D",
+    "book": "#4EC9B0",
+    "pack": "#4FC1FF",
+    "audit": "#CE9178",
+    "apply": "#89D185",
+    "undo": "#F48771",
+    "fix": "#CCA700",
+    "close": "#F48771",
+    "add": "#89D185",
+    "priority": "#CCA700",
+    "trash": "#F48771",
+    "clear": "#CE9178",
+    "check": "#89D185",
+    "git": "#F14E32",
+    "reset": "#75BEFF",
+    "cancel": "#F48771",
+    "lock": "#CCA700",
+    "search": "#4FC1FF",
+    "save": "#4EC9B0",
+    "browser": "#75BEFF",
 }
 
 
-def get_icon(name: str, color: str = "#CCCCCC", size: int = 20) -> QIcon:
-    """Vykreslí jednotnú MS/VS Code vektorovú SVG ikonu pre daný kľúč."""
+def get_icon(name: str, color: str | None = None, size: int = 20) -> QIcon:
+    """Vykreslí jednotnú MS/VS Code vektorovú SVG ikonu s predvolenou farbou podľa roly."""
+    resolved_color = color if color is not None else ICON_COLORS.get(name, "#CCCCCC")
     body = _SVG_PATHS.get(name, _SVG_PATHS["overview"])
     svg = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="{color}">'
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="{resolved_color}">'
         f"{body}</svg>"
     )
     renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
@@ -52,3 +94,10 @@ def get_icon(name: str, color: str = "#CCCCCC", size: int = 20) -> QIcon:
     renderer.render(painter)
     painter.end()
     return QIcon(pixmap)
+
+
+def get_switch_icon(checked: bool, active_color: str = "#4EC9B0", size: int = 24) -> QIcon:
+    """Vykreslí prepínaciu ikonu (vo vypnutom stave vždy sivú)."""
+    if checked:
+        return get_icon("switch_on", color=active_color, size=size)
+    return get_icon("switch_off", color=SWITCH_OFF_COLOR, size=size)

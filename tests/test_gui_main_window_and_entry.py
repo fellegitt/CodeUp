@@ -131,8 +131,16 @@ def test_prepare_fix_prompt_and_controls(tmp_path: Path) -> None:
         assert view.prompt_target_combo.itemText(0) == "Gemini"
         assert view.prompt_target_combo.itemText(1) == "AI Studio"
         action_texts = [a.text() for a in view.file_menu.actions() if not a.isSeparator()]
+        assert "Projekt" in action_texts
         assert "Inštrukcie" in action_texts
         assert "Nastavenia..." in action_texts
+        proj_texts = [a.text() for a in view.project_menu.actions()]
+        assert "Vytvoriť projekt..." in proj_texts
+        assert "Otvoriť projekt..." in proj_texts
+        assert "Naposledy otvorené projekty" in proj_texts
+        assert view.pack_btn.text() == ""
+        assert view.clipboard_scan_btn.isCheckable() is True
+        assert view.clipboard_scan_btn.isChecked() is False
     finally:
         controller.shutdown()
         container.task_runner.shutdown(wait=True)

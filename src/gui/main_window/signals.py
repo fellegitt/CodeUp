@@ -8,8 +8,10 @@ from PySide6.QtCore import QObject, Signal
 class MainWindowSignals(QObject):
     """Centrálne Qt signály spájajúce deklaratívny view s radičom udalostí."""
 
+    create_project_requested = Signal()
     open_project_requested = Signal(str)
     refresh_map_requested = Signal()
+    clipboard_scan_toggled = Signal(bool)
     auto_select_wip_requested = Signal()
     git_select_requested = Signal()
     pack_requested = Signal()

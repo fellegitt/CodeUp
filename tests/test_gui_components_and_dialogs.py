@@ -149,17 +149,23 @@ def test_overview_dialog_audit_flag() -> None:
     assert dlg.audit_requested is True
 
 
-def test_file_tree_multicolumn_and_folder_propagation() -> None:
+def test_file_tree_multicolumn_and_folder_propagation(tmp_path: Path) -> None:
     _ensure_qapp()
     tree = FileTreePanel()
     assert tree.tree.columnCount() == 3
+    tree.set_blacklist_patterns(files=["secret.env"], dirs=["build"], extensions=[".pyc"])
     tree.set_files(
-        ["src/a.py", "src/sub/b.py", "README.md"],
+        ["src/a.py", "src/sub/b.py", "README.md", "secret.env", "build/out.txt", "src/x.pyc"],
         file_tokens={"src/a.py": 100, "src/sub/b.py": 200},
     )
     src_item = tree.tree.topLevelItem(1)
     assert src_item is not None and src_item.text(0) == "src"
+    assert src_item.isExpanded() is False
     assert src_item.text(1) == "Priečinok"
+    assert tree.auto_wip_btn.text() == ""
+    assert tree.git_select_btn.text() == ""
+    tree.watch_directory(tmp_path)
+    tree.stop_watching()
     src_item.setCheckState(0, Qt.CheckState.Checked)
     assert tree.checked_files() == ("src/a.py", "src/sub/b.py")
     src_item.setCheckState(0, Qt.CheckState.Unchecked)

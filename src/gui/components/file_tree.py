@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QFileSystemWatcher, QTimer, Qt, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
@@ -38,18 +38,41 @@ def _token_text(tokens: int | None) -> str:
     return f"{tokens} tok" if tokens is not None else "—"
 
 
+def _is_blacklisted(rel_path: str, files: set[str], dirs: set[str], exts: set[str]) -> bool:
+    norm = rel_path.strip().replace("\\", "/")
+    if norm in files:
+        return True
+    p = Path(norm)
+    if p.name in files:
+        return True
+    if any(part in dirs for part in p.parts[:-1]):
+        return True
+    return bool(p.suffix.lower() in exts)
+
+
 class FileTreePanel(QWidget):
-    """Viacstĺpcový komponent stromu súborov projektu s filtrom a rozpočtom tokenov."""
+    """Viacstĺpcový komponent stromu súborov projektu s filtrom, blacklistom a sledovaním zmien."""
 
     selection_changed = Signal(tuple)
     auto_select_requested = Signal()
     git_select_requested = Signal()
+    files_changed_on_disk = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._file_items: dict[str, QTreeWidgetItem] = {}
         self._file_tokens: dict[str, int] = {}
+        self._bl_files: set[str] = set()
+        self._bl_dirs: set[str] = set()
+        self._bl_exts: set[str] = set()
         self._tooltips_enabled = True
+        self._watcher = QFileSystemWatcher(self)
+        self._watch_timer = QTimer(self)
+        self._watch_timer.setSingleShot(True)
+        self._watch_timer.setInterval(300)
+        self._watch_timer.timeout.connect(self.files_changed_on_disk.emit)
+        self._watcher.directoryChanged.connect(lambda _p: self._watch_timer.start())
+        self._watcher.fileChanged.connect(lambda _p: self._watch_timer.start())
         self._build_ui()
         self.set_tooltips_enabled(True)
 
@@ -67,16 +90,14 @@ class FileTreePanel(QWidget):
 
         self.auto_wip_btn = QToolButton(self)
         self.auto_wip_btn.setObjectName("iconActionBtn")
-        self.auto_wip_btn.setText("WIP")
-        self.auto_wip_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.auto_wip_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self.auto_wip_btn.setIcon(get_icon("wip"))
         self.auto_wip_btn.setAutoRaise(True)
         self.auto_wip_btn.clicked.connect(self.auto_select_requested.emit)
 
         self.git_select_btn = QToolButton(self)
         self.git_select_btn.setObjectName("iconActionBtn")
-        self.git_select_btn.setText("Git")
-        self.git_select_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.git_select_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self.git_select_btn.setIcon(get_icon("git"))
         self.git_select_btn.setAutoRaise(True)
         self.git_select_btn.clicked.connect(self.git_select_requested.emit)
@@ -142,18 +163,56 @@ class FileTreePanel(QWidget):
         folder_nodes: dict[str, QTreeWidgetItem] = {}
         for rel_path in sorted(set(rel_paths)):
             clean = rel_path.strip().replace("\\", "/")
-            if clean:
+            if clean and not _is_blacklisted(clean, self._bl_files, self._bl_dirs, self._bl_exts):
                 self._insert_path(clean, folder_nodes)
         for rel_path, item in self._file_items.items():
             if rel_path in prev_checked:
                 item.setCheckState(0, Qt.CheckState.Checked)
         self._sync_all_folders(self.tree.invisibleRootItem())
-        self.tree.expandToDepth(1)
+        self.tree.collapseAll()
         self.tree.blockSignals(False)
         self._refresh_item_tooltips()
         self.apply_filter(self.filter_edit.text())
         if preserve_checked and prev_checked:
             self.selection_changed.emit(self.checked_files())
+
+    def set_blacklist_patterns(
+        self,
+        files: Sequence[str] = (),
+        dirs: Sequence[str] = (),
+        extensions: Sequence[str] = (),
+    ) -> None:
+        """Nastaví pravidlá blacklistu pre skrytie položiek v strome súborov."""
+        self._bl_files = {f.strip().replace("\\", "/") for f in files if f.strip()}
+        self._bl_dirs = {d.strip().strip("/\\") for d in dirs if d.strip()}
+        self._bl_exts = {
+            (e.strip().lower() if e.strip().startswith(".") else f".{e.strip().lower()}")
+            for e in extensions
+            if e.strip()
+        }
+
+    def watch_directory(self, root_path: Path | None) -> None:
+        """Sleduje zmeny súborov v koreňovom priečinku projektu a podpriečinkoch."""
+        self.stop_watching()
+        if root_path is None or not root_path.is_dir():
+            return
+        ignored = {".git", ".venv", "__pycache__", ".codeup"} | self._bl_dirs
+        dirs_to_watch = [str(root_path)]
+        for sub in root_path.rglob("*"):
+            if sub.is_dir() and not any(part in ignored for part in sub.relative_to(root_path).parts):
+                dirs_to_watch.append(str(sub))
+        if dirs_to_watch:
+            self._watcher.addPaths(dirs_to_watch[:256])
+
+    def stop_watching(self) -> None:
+        """Ukončí sledovanie zmien na disku."""
+        self._watch_timer.stop()
+        watched_dirs = self._watcher.directories()
+        if watched_dirs:
+            self._watcher.removePaths(watched_dirs)
+        watched_files = self._watcher.files()
+        if watched_files:
+            self._watcher.removePaths(watched_files)
 
     def set_checked_files(self, rel_paths: Sequence[str]) -> None:
         """Zaškrtne zadané súbory v strome a ostatné odškrtne."""

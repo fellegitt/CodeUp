@@ -39,7 +39,7 @@ from src.gui.components.questionnaire_panel import QuestionnairePanel
 from src.gui.components.wip_card_panel import WipCardPanel
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.theme.app_icon import load_app_icon
-from src.gui.theme.icons import get_icon
+from src.gui.theme.icons import get_icon, get_switch_icon
 from src.gui.theme.stylesheet import apply_tooltip
 
 
@@ -62,10 +62,15 @@ class MainWindowView(QMainWindow):
 
     def _build_menu_bar(self) -> None:
         self.file_menu = self.menuBar().addMenu("Súbor")
+        self.project_menu = self.file_menu.addMenu(get_icon("folder_open"), "Projekt")
+        self.create_project_action = QAction(get_icon("new_project"), "Vytvoriť projekt...", self)
         self.open_project_action = QAction(get_icon("folder_open"), "Otvoriť projekt...", self)
+        self.recent_projects_menu = self.project_menu.addMenu(get_icon("refresh"), "Naposledy otvorené projekty")
+        self.project_menu.addAction(self.create_project_action)
+        self.project_menu.addAction(self.open_project_action)
+        self.project_menu.addMenu(self.recent_projects_menu)
         self.instructions_action = QAction(get_icon("book"), "Inštrukcie", self)
         self.settings_action = QAction(get_icon("settings"), "Nastavenia...", self)
-        self.file_menu.addAction(self.open_project_action)
         self.file_menu.addSeparator()
         self.file_menu.addAction(self.instructions_action)
         self.file_menu.addAction(self.settings_action)
@@ -95,11 +100,7 @@ class MainWindowView(QMainWindow):
         self.status_label.setObjectName("mutedLabel")
         self.info_budget_label = QLabel("Rozpočet: 0 súborov", central)
         self.info_budget_label.setObjectName("mutedLabel")
-        self.cancel_bg_btn = QToolButton(central)
-        self.cancel_bg_btn.setText("Zrušiť")
-        self.cancel_bg_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.cancel_bg_btn.setIcon(get_icon("cancel", color="#FFFFFF"))
-        self.cancel_bg_btn.setObjectName("dangerButton")
+        self.cancel_bg_btn = self._make_tool_btn(central, "cancel", obj_name="dangerButton", icon_color="#FFFFFF")
         self.cancel_bg_btn.setEnabled(False)
         status_row.addWidget(self.status_label, 1)
         status_row.addWidget(self.info_budget_label)
@@ -112,7 +113,7 @@ class MainWindowView(QMainWindow):
         icon_name: str,
         text: str = "",
         obj_name: str = "iconActionBtn",
-        icon_color: str = "#CCCCCC",
+        icon_color: str | None = None,
     ) -> QToolButton:
         btn = QToolButton(parent)
         btn.setObjectName(obj_name)
@@ -143,11 +144,11 @@ class MainWindowView(QMainWindow):
         self.token_badge = QLabel("0 tok", bar)
         self.token_badge.setObjectName("tokenBadge")
 
-        self.open_project_btn = self._make_tool_btn(bar, "folder_open", "Otvoriť")
-        self.refresh_map_btn = self._make_tool_btn(bar, "refresh", "Obnoviť mapu")
-        self.rules_btn = self._make_tool_btn(bar, "rules", "Pravidlá")
-        self.overview_btn = self._make_tool_btn(bar, "overview", "Prehľad")
-        self.run_tests_btn = self._make_tool_btn(bar, "play", "Testy")
+        self.open_project_btn = self._make_tool_btn(bar, "folder_open")
+        self.refresh_map_btn = self._make_tool_btn(bar, "refresh")
+        self.rules_btn = self._make_tool_btn(bar, "rules")
+        self.overview_btn = self._make_tool_btn(bar, "overview")
+        self.run_tests_btn = self._make_tool_btn(bar, "play")
         self.settings_btn = self._make_tool_btn(bar, "settings")
 
         row.addWidget(self.project_title_label)
@@ -225,11 +226,20 @@ class MainWindowView(QMainWindow):
         toolbar.addWidget(self.prompt_target_combo)
         toolbar.addStretch(1)
 
-        self.pack_btn = self._make_tool_btn(page, "pack", "Pack to Clipboard", "primaryButton", "#FFFFFF")
-        self.audit_btn = self._make_tool_btn(page, "audit", "Overview Audit")
-        self.apply_btn = self._make_tool_btn(page, "apply", "Apply from Clipboard")
-        self.undo_btn = self._make_tool_btn(page, "undo", "Undo (0)", "dangerButton", "#FFFFFF")
-        for btn in (self.pack_btn, self.audit_btn, self.apply_btn, self.undo_btn):
+        self.clipboard_scan_btn = QToolButton(page)
+        self.clipboard_scan_btn.setObjectName("iconActionBtn")
+        self.clipboard_scan_btn.setCheckable(True)
+        self.clipboard_scan_btn.setChecked(False)
+        self.clipboard_scan_btn.setAutoRaise(True)
+        self.clipboard_scan_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        self.clipboard_scan_btn.setIcon(get_switch_icon(False))
+        self.clipboard_scan_btn.toggled.connect(self._on_clipboard_scan_toggled)
+
+        self.pack_btn = self._make_tool_btn(page, "pack", obj_name="primaryButton", icon_color="#FFFFFF")
+        self.audit_btn = self._make_tool_btn(page, "audit")
+        self.apply_btn = self._make_tool_btn(page, "apply")
+        self.undo_btn = self._make_tool_btn(page, "undo", obj_name="dangerButton", icon_color="#FFFFFF")
+        for btn in (self.clipboard_scan_btn, self.pack_btn, self.audit_btn, self.apply_btn, self.undo_btn):
             toolbar.addWidget(btn)
         layout.addLayout(toolbar)
 
@@ -238,7 +248,7 @@ class MainWindowView(QMainWindow):
 
         tests_hdr = QHBoxLayout()
         tests_hdr.addWidget(QLabel("Výstup lokálnych testov:", page), 1)
-        self.prepare_fix_btn = self._make_tool_btn(page, "fix", "Pripraviť Fix prompt")
+        self.prepare_fix_btn = self._make_tool_btn(page, "fix")
         self.prepare_fix_btn.setEnabled(False)
         tests_hdr.addWidget(self.prepare_fix_btn)
         layout.addLayout(tests_hdr)
@@ -278,7 +288,12 @@ class MainWindowView(QMainWindow):
             btn.style().unpolish(btn)
             btn.style().polish(btn)
 
+    def _on_clipboard_scan_toggled(self, checked: bool) -> None:
+        self.clipboard_scan_btn.setIcon(get_switch_icon(checked))
+        self.signals.clipboard_scan_toggled.emit(checked)
+
     def _connect_signals(self) -> None:
+        self.create_project_action.triggered.connect(self.signals.create_project_requested.emit)
         self.open_project_action.triggered.connect(lambda: self.signals.open_project_requested.emit(""))
         self.instructions_action.triggered.connect(self.signals.open_instructions_dialog_requested.emit)
         self.settings_action.triggered.connect(self.signals.open_settings_dialog_requested.emit)
@@ -326,14 +341,22 @@ class MainWindowView(QMainWindow):
             self.signals.open_project_requested.emit(path)
 
     def set_recent_projects(self, paths: Sequence[str], current_path: str = "") -> None:
-        """Naplní zoznam nedávnych projektov bez vyvolania re-entrantného signálu."""
+        """Naplní zoznam nedávnych projektov v comboboxe aj vo File menu."""
         self.recent_projects_combo.blockSignals(True)
         self.recent_projects_combo.clear()
+        self.recent_projects_menu.clear()
         for idx, raw_path in enumerate(paths):
             label = raw_path.replace("\\", "/").rstrip("/").split("/")[-1] or raw_path
             self.recent_projects_combo.addItem(f"{label} — {raw_path}", raw_path)
             if current_path and raw_path == current_path:
                 self.recent_projects_combo.setCurrentIndex(idx)
+            act = QAction(f"{label} — {raw_path}", self)
+            act.triggered.connect(lambda _=False, p=raw_path: self.signals.open_project_requested.emit(p))
+            self.recent_projects_menu.addAction(act)
+        if not paths:
+            empty_act = QAction("(Žiadne nedávne projekty)", self)
+            empty_act.setEnabled(False)
+            self.recent_projects_menu.addAction(empty_act)
         self.recent_projects_combo.setVisible(bool(paths))
         self.recent_projects_combo.blockSignals(False)
 
@@ -359,6 +382,7 @@ class MainWindowView(QMainWindow):
             self.include_overview_check: "Zahrnie obsah docs/OVERVIEW.md do hlavičky vygenerovaného promptu.",
             self.copy_as_text_check: "Skopíruje prompt ako čistý text do schránky (vhodné pre webové chaty).",
             self.prompt_target_combo: "Výber cieľovej služby pre prilepenie promptu zo schránky (Gemini alebo AI Studio).",
+            self.clipboard_scan_btn: "Zapne alebo vypne 1-sekundové automatické skenovanie schránky (vypnuté = sivé).",
             self.pack_btn: "Zabalí zadanie, pravidlá, WIP, screenshoty a vybrané súbory do schránky (Ctrl+Shift+C).",
             self.audit_btn: "Pripraví Overview / Audit balenie projektu do schránky.",
             self.apply_btn: "Načíta AI odpoveď zo schránky, zvaliduje patch a uloží Undo snapshot (Ctrl+Shift+V).",
@@ -386,8 +410,9 @@ class MainWindowView(QMainWindow):
         self.status_label.setText(message)
 
     def set_undo_count(self, count: int) -> None:
-        """Aktualizuje zobrazenie počtu dostupných krokov v Undo histórii."""
-        self.undo_btn.setText(f"Undo ({max(0, count)})")
+        """Aktualizuje tooltip tlačidla Undo s počtom dostupných krokov."""
+        tip = f"Obnoví pôvodný stav súborov z posledného Undo snapshotu (dostupné: {max(0, count)})."
+        apply_tooltip(self.undo_btn, tip, self._tooltips_enabled)
 
     def set_busy(self, busy: bool, status_text: str = "") -> None:
         """Prepne zablokovanie akčných tlačidiel a povolí zrušenie počas behu úlohy."""

@@ -4,9 +4,9 @@
   "stats": {
     "files_count": 97,
     "py_count": 86,
-    "total_loc": 12652,
+    "total_loc": 12948,
     "max_cc": 29,
-    "avg_cc": 7.64
+    "avg_cc": 7.83
   },
   "files": {
     ".gitignore": {
@@ -412,9 +412,9 @@
     },
     "src/gui/components/clipboard_io.py": {
       "fp": "",
-      "loc": 71,
-      "cc": 5,
-      "updated_at": "2026-12-24T16:55:25",
+      "loc": 189,
+      "cc": 10,
+      "updated_at": "2026-12-24T20:39:53",
       "imports": [
         "src/domain/result.py"
       ],
@@ -439,9 +439,9 @@
     },
     "src/gui/components/file_tree.py": {
       "fp": "",
-      "loc": 279,
-      "cc": 9,
-      "updated_at": "2026-12-24T17:05:01",
+      "loc": 338,
+      "cc": 10,
+      "updated_at": "2026-12-24T20:39:53",
       "imports": [
         "src/gui/theme/icons.py",
         "src/gui/theme/stylesheet.py"
@@ -610,9 +610,9 @@
     },
     "src/gui/main_window/signals.py": {
       "fp": "",
-      "loc": 37,
+      "loc": 39,
       "cc": 1,
-      "updated_at": "2026-12-24T17:05:01",
+      "updated_at": "2026-12-24T20:39:53",
       "imports": [],
       "imported_by": [
         "src/gui/main_window/events.py",
@@ -623,9 +623,9 @@
     },
     "src/gui/main_window/view.py": {
       "fp": "",
-      "loc": 433,
-      "cc": 5,
-      "updated_at": "2026-12-24T17:05:01",
+      "loc": 458,
+      "cc": 6,
+      "updated_at": "2026-12-24T20:39:53",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -669,9 +669,9 @@
     },
     "src/gui/theme/icons.py": {
       "fp": "",
-      "loc": 54,
-      "cc": 1,
-      "updated_at": "2026-12-24T17:05:01",
+      "loc": 103,
+      "cc": 2,
+      "updated_at": "2026-12-24T20:39:53",
       "imports": [],
       "imported_by": [
         "src/gui/components/collapsible_sidebar.py",
@@ -1294,9 +1294,9 @@
     },
     "tests/test_gui_components_and_dialogs.py": {
       "fp": "",
-      "loc": 262,
-      "cc": 9,
-      "updated_at": "2026-12-24T17:05:04",
+      "loc": 268,
+      "cc": 10,
+      "updated_at": "2026-12-24T20:39:58",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_project.py",
@@ -1318,9 +1318,9 @@
     },
     "tests/test_gui_main_window_and_entry.py": {
       "fp": "",
-      "loc": 138,
-      "cc": 20,
-      "updated_at": "2026-12-24T17:05:04",
+      "loc": 146,
+      "cc": 27,
+      "updated_at": "2026-12-24T20:39:59",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_patch.py",
@@ -1353,9 +1353,9 @@
     },
     "tests/test_gui_theme_and_clipboard.py": {
       "fp": "",
-      "loc": 94,
+      "loc": 123,
       "cc": 12,
-      "updated_at": "2026-12-24T17:05:04",
+      "updated_at": "2026-12-24T20:39:59",
       "imports": [
         "src/gui/components/clipboard_io.py",
         "src/gui/theme/app_icon.py",
