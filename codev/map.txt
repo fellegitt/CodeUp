@@ -3,9 +3,11 @@
 root/
  .gitignore
  config.json
+ install.pyw
  prompt.txt
  pyproject.toml
  requirements.txt
+ start.pyw
  docs/
   OVERVIEW.md
  installer/
@@ -43,8 +45,10 @@ root/
     signals.py
     view.py
    theme/
+    app_icon.py
     stylesheet.py
   repositories/
+   app_state_repo.py
    config_repo.py
    fs_atomic.py
    map_repo.py
@@ -53,6 +57,7 @@ root/
    wip_repo.py
   services/
    command_runner.py
+   local_installer.py
    overview_generator.py
    patch_planner.py
    project_detector.py
@@ -75,6 +80,7 @@ root/
    wip_workflow.py
  tests/
   conftest.py
+  test_app_state_and_installer.py
   test_architecture_guards.py
   test_domain.py
   test_gui_components_and_dialogs.py

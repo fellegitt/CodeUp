@@ -15,9 +15,14 @@ from PySide6.QtWidgets import (
 )
 
 from src.domain.enums import ImprovementCategory, WipStatus
-from src.domain.models_wip import ImprovementProposal, WipTask
+from src.domain.models_wip import (
+    PRIORITY_PREFIX,
+    ImprovementProposal,
+    WipRoundStats,
+    WipTask,
+    is_high_priority,
+)
 from src.gui.theme.stylesheet import apply_tooltip
-from src.services.wip_state_engine import PRIORITY_PREFIX, RoundStats, is_high_priority
 
 _VISIBLE_PROPOSAL_CATEGORIES = frozenset({
     ImprovementCategory.UI_UX,
@@ -67,38 +72,35 @@ class WipCardPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
-
-        self.stats_label = QLabel(
-            "Kolo #1 | Ukončené: 0 | Zlyhané: 0 | Nové: 0 | Auto-tech: 0 | Aktívne: 0",
-            self,
-        )
+        self.stats_label = QLabel("Kolo #1 | Ukončené: 0 | Zlyhané: 0 | Nové: 0 | Auto-tech: 0 | Aktívne: 0", self)
         self.stats_label.setObjectName("mutedLabel")
         layout.addWidget(self.stats_label)
-
-        quick_row = QHBoxLayout()
-        self.quick_task_edit = QLineEdit(self)
-        self.quick_task_edit.setPlaceholderText("Rýchle pridanie WIP úlohy...")
-        self.add_task_btn = QPushButton("Pridať", self)
-        quick_row.addWidget(self.quick_task_edit, 1)
-        quick_row.addWidget(self.add_task_btn)
-        layout.addLayout(quick_row)
-
+        layout.addLayout(self._build_quick_row())
         layout.addWidget(QLabel("Aktívna WIP fronta:", self))
         self.wip_list = QListWidget(self)
         layout.addWidget(self.wip_list, 2)
-
-        wip_btns = QHBoxLayout()
-        self.toggle_priority_btn = QPushButton("Prepnúť prioritu [!]", self)
-        self.delete_task_btn = QPushButton("Zmazať úlohu", self)
-        self.clear_completed_btn = QPushButton("Vyčistiť dokončené", self)
-        wip_btns.addWidget(self.toggle_priority_btn)
-        wip_btns.addWidget(self.delete_task_btn)
-        wip_btns.addWidget(self.clear_completed_btn)
-        layout.addLayout(wip_btns)
-
+        layout.addLayout(self._build_wip_buttons())
         layout.addWidget(QLabel("Návrhy vylepšení (ui_ux, workflow, simplicity):", self))
         self.proposals_list = QListWidget(self)
         layout.addWidget(self.proposals_list, 1)
+
+    def _build_quick_row(self) -> QHBoxLayout:
+        row = QHBoxLayout()
+        self.quick_task_edit = QLineEdit(self)
+        self.quick_task_edit.setPlaceholderText("Rýchle pridanie WIP úlohy...")
+        self.add_task_btn = QPushButton("Pridať", self)
+        row.addWidget(self.quick_task_edit, 1)
+        row.addWidget(self.add_task_btn)
+        return row
+
+    def _build_wip_buttons(self) -> QHBoxLayout:
+        row = QHBoxLayout()
+        self.toggle_priority_btn = QPushButton("Prepnúť prioritu [!]", self)
+        self.delete_task_btn = QPushButton("Zmazať úlohu", self)
+        self.clear_completed_btn = QPushButton("Vyčistiť dokončené", self)
+        for btn in (self.toggle_priority_btn, self.delete_task_btn, self.clear_completed_btn):
+            row.addWidget(btn)
+        return row
 
     def _connect_signals(self) -> None:
         self.add_task_btn.clicked.connect(self._emit_add_task)
@@ -124,7 +126,7 @@ class WipCardPanel(QWidget):
         if item is not None:
             self.delete_task_requested.emit(str(item.data(Qt.ItemDataRole.UserRole) or ""))
 
-    def render_round_stats(self, stats: RoundStats) -> None:
+    def render_round_stats(self, stats: WipRoundStats) -> None:
         """Aktualizuje horný pruh štatistík aktuálneho kola."""
         self.stats_label.setText(
             f"Kolo #{stats.round_number} | Ukončené: {stats.done_count} | "

@@ -1,5 +1,5 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | Dialóg pre priamu editáciu 16 Coding Rules, limitov tokenov/súborov, tooltipov a príkazov projektu.
+#FP: [V3|ui:C] | Dialóg pre priamu editáciu Coding Rules, limitov tokenov/súborov, tooltipov a príkazov projektu.
 #FD: id=ui.rules_editor | triggers=result_payload,reset_rules | inputs=ProjectProfile,rules_text,show_tooltips | outputs=RulesEditorResult
 
 import shlex
@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.domain.constants import MAX_FILES, MAX_TOKENS_PER_FILE
+from src.domain.constants import CODING_RULES_COUNT, MAX_FILES, MAX_TOKENS_PER_FILE
 from src.domain.models_project import ProjectProfile
 from src.domain.result import Result
 from src.gui.theme.stylesheet import apply_tooltip
@@ -74,36 +74,35 @@ class RulesEditorDialog(QDialog):
     def _build_ui(self, profile: ProjectProfile, rules_text: str, show_tooltips: bool) -> None:
         layout = QVBoxLayout(self)
         layout.setSpacing(8)
-
-        layout.addWidget(QLabel("16 Coding Rules (Markdown):", self))
+        layout.addWidget(QLabel(f"{CODING_RULES_COUNT} Coding Rules (Markdown):", self))
         self.rules_edit = QPlainTextEdit(self)
         self.rules_edit.setPlainText(rules_text)
         layout.addWidget(self.rules_edit, 1)
+        layout.addLayout(self._build_form_layout(profile, show_tooltips))
+        layout.addLayout(self._build_button_row())
 
+    def _build_form_layout(self, profile: ProjectProfile, show_tooltips: bool) -> QFormLayout:
         form = QFormLayout()
         self.max_tokens_spin = QSpinBox(self)
         self.max_tokens_spin.setRange(1000, 500000)
         self.max_tokens_spin.setSingleStep(1000)
         self.max_tokens_spin.setValue(profile.limits.max_tokens_per_file or MAX_TOKENS_PER_FILE)
         form.addRow("Max. tokenov na súbor:", self.max_tokens_spin)
-
         self.max_files_spin = QSpinBox(self)
         self.max_files_spin.setRange(1, 100)
         self.max_files_spin.setValue(profile.limits.max_files or MAX_FILES)
         form.addRow("Max. súborov v jednej časti:", self.max_files_spin)
-
         self.test_cmd_edit = QLineEdit(" ".join(profile.commands.test_command), self)
         form.addRow("Príkaz pre testy:", self.test_cmd_edit)
-
         self.lint_cmd_edit = QLineEdit(" ".join(profile.commands.lint_command), self)
         form.addRow("Príkaz pre lint:", self.lint_cmd_edit)
-
         self.tooltips_check = QCheckBox("Zobrazovať slovenské tooltipy v GUI", self)
         self.tooltips_check.setChecked(show_tooltips)
         self.tooltips_check.toggled.connect(self._apply_tooltips)
         form.addRow("Tooltipy:", self.tooltips_check)
-        layout.addLayout(form)
+        return form
 
+    def _build_button_row(self) -> QHBoxLayout:
         btn_row = QHBoxLayout()
         self.reset_btn = QPushButton("Obnoviť predvolené pravidlá", self)
         self.reset_btn.clicked.connect(self._handle_reset)
@@ -116,16 +115,16 @@ class RulesEditorDialog(QDialog):
         btn_row.addStretch(1)
         btn_row.addWidget(self.cancel_btn)
         btn_row.addWidget(self.save_btn)
-        layout.addLayout(btn_row)
+        return btn_row
 
     def _apply_tooltips(self, enabled: bool) -> None:
-        apply_tooltip(self.rules_edit, "Priama editácia 16 Coding Rules prikladaných do promptov.", enabled)
+        apply_tooltip(self.rules_edit, f"Priama editácia {CODING_RULES_COUNT} Coding Rules prikladaných do promptov.", enabled)
         apply_tooltip(self.max_tokens_spin, "Maximálny odhadovaný počet tokenov v jednom súbore prompt_XX.txt.", enabled)
         apply_tooltip(self.max_files_spin, "Maximálny počet súborov zabalených do jedného výstupného promptu.", enabled)
         apply_tooltip(self.test_cmd_edit, "Príkaz spúšťaný akciou Run Tests (napr. pytest -q).", enabled)
         apply_tooltip(self.lint_cmd_edit, "Voliteľný lint príkaz spúšťaný po testoch (napr. ruff check src).", enabled)
         apply_tooltip(self.tooltips_check, "Globálne zapnutie alebo vypnutie slovenských tooltipov v rozhraní.", enabled)
-        apply_tooltip(self.reset_btn, "Obnoví text 16 Coding Rules na predvolenú šablónu projektu.", enabled)
+        apply_tooltip(self.reset_btn, f"Obnoví text {CODING_RULES_COUNT} Coding Rules na predvolenú šablónu projektu.", enabled)
         apply_tooltip(self.cancel_btn, "Zavrie dialóg bez uloženia zmien.", enabled)
         apply_tooltip(self.save_btn, "Uloží upravené pravidlá, limity a príkazy do konfigurácie projektu.", enabled)
 
@@ -139,21 +138,13 @@ class RulesEditorDialog(QDialog):
     def _handle_save(self) -> None:
         rules_text = self.rules_edit.toPlainText()
         if not rules_text.strip():
-            QMessageBox.warning(
-                self,
-                "Neplatné pravidlá",
-                "Coding Rules nesmú byť prázdne.",
-            )
+            QMessageBox.warning(self, "Neplatné pravidlá", "Coding Rules nesmú byť prázdne.")
             return
         try:
             test_cmd = _parse_command_text(self.test_cmd_edit.text())
             lint_cmd = _parse_command_text(self.lint_cmd_edit.text())
         except ValueError as exc:
-            QMessageBox.warning(
-                self,
-                "Neplatný príkaz",
-                f"Príkaz obsahuje neuzavreté úvodzovky: {exc}",
-            )
+            QMessageBox.warning(self, "Neplatný príkaz", f"Príkaz obsahuje neuzavreté úvodzovky: {exc}")
             return
         self._result = RulesEditorResult(
             rules_text=rules_text,

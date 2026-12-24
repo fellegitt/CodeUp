@@ -8,6 +8,8 @@ from pathlib import Path
 
 from src.domain.constants import MAX_FILES, MAX_TOKENS_PER_FILE
 from src.domain.enums import WipStatus
+from src.domain.models_project import ProjectProfile
+from src.domain.models_wip import COMMENT_PREFIX
 from src.domain.result import Result
 from src.repositories.wip_repo import WipState as RepoWipState
 from src.services.prompt_renderer import PromptRenderInput, QuestionnaireAnswer, render_prompt
@@ -26,7 +28,7 @@ from src.workflows.protocols import (
     RulesRepoProtocol,
     WipRepoProtocol,
 )
-from src.workflows.wip_workflow import COMMENT_PREFIX, select_active_wip_files
+from src.workflows.wip_workflow import select_active_wip_files
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +75,43 @@ class PackWorkflow:
     wip_repo: WipRepoProtocol
     fs_repo: ProjectFsRepoProtocol
 
+    def _load_pack_context(self) -> Result[tuple[ProjectProfile, str, RepoWipState]]:
+        prof_res = self.config_repo.load_profile()
+        if prof_res.is_fail:
+            return Result.fail(prof_res.error or "Chýba profil projektu.", prof_res.error_code or "CONFIG_ERROR")
+        rules_res = self.rules_repo.load_rules()
+        if rules_res.is_fail:
+            return Result.fail(rules_res.error or "Chýbajú Coding Rules.", rules_res.error_code or "RULES_ERROR")
+        wip_res = self.wip_repo.load()
+        if wip_res.is_fail and wip_res.error_code not in ("NOT_FOUND", "FILE_NOT_FOUND"):
+            return Result.fail(wip_res.error or "Chyba čítania WIP.", wip_res.error_code or "WIP_ERROR")
+        return Result.ok((prof_res.unwrap(), rules_res.unwrap(), wip_res.unwrap() if wip_res.is_ok else RepoWipState()))
+
+    def _render_and_split(
+        self,
+        user_prompt: str,
+        profile: ProjectProfile,
+        rules: str,
+        wip_state: RepoWipState,
+        sources: tuple[PromptSourceFile, ...],
+        audit_mode: bool,
+        include_overview: bool,
+    ) -> Result[SplitPromptBundle]:
+        active_tasks = tuple(t for t in wip_state.tasks if t.status != WipStatus.DONE)
+        overview_md = self.map_repo.load_overview().unwrap_or("") if (include_overview or audit_mode) else ""
+        render_res = render_prompt(PromptRenderInput(
+            user_prompt=user_prompt, coding_rules=rules, project_profile=profile, overview_markdown=overview_md,
+            include_overview=include_overview, audit_mode=audit_mode, map_text=self.map_repo.load_map().unwrap_or(""),
+            wip_tasks=active_tasks, questionnaire_answers=_build_renderer_answers(wip_state), last_test_result=wip_state.last_verify,
+        ))
+        if render_res.is_fail:
+            return Result.fail(render_res.error or "Renderovanie zlyhalo.", render_res.error_code or "RENDER_ERROR")
+        split_res = split_prompt_context(
+            header_text=render_res.unwrap(), source_files=sources,
+            max_tokens_per_file=profile.limits.max_tokens_per_file, max_files=profile.limits.max_files,
+        )
+        return split_res if split_res.is_ok else Result.fail(split_res.error or "Delenie promptu zlyhalo.", split_res.error_code or "SPLIT_ERROR")
+
     def pack_prompt(
         self,
         user_prompt: str,
@@ -81,52 +120,22 @@ class PackWorkflow:
         include_overview: bool = True,
     ) -> Result[PackResult]:
         """Vyrenderuje hlavičku, pribalí súbory a zapíše prompt_01..N.txt."""
-        prof_res = self.config_repo.load_profile()
-        if prof_res.is_fail:
-            return Result.fail(prof_res.error or "Chýba profil projektu.", prof_res.error_code or "CONFIG_ERROR")
-        profile = prof_res.unwrap()
-        rules_res = self.rules_repo.load_rules()
-        if rules_res.is_fail:
-            return Result.fail(rules_res.error or "Chýbajú Coding Rules.", rules_res.error_code or "RULES_ERROR")
-        wip_res = self.wip_repo.load()
-        wip_state = wip_res.unwrap() if wip_res.is_ok else RepoWipState()
-        if wip_res.is_fail and wip_res.error_code not in ("NOT_FOUND", "FILE_NOT_FOUND"):
-            return Result.fail(wip_res.error or "Chyba čítania WIP.", wip_res.error_code or "WIP_ERROR")
-        resolved_files = tuple(dict.fromkeys(selected_files)) if selected_files is not None else select_active_wip_files(wip_state)
-        src_res = self._load_source_files(resolved_files)
+        ctx_res = self._load_pack_context()
+        if ctx_res.is_fail:
+            return Result.fail(ctx_res.error or "Chyba načítania kontextu.", ctx_res.error_code or "CONFIG_ERROR")
+        profile, rules, wip_state = ctx_res.unwrap()
+        resolved = tuple(dict.fromkeys(selected_files)) if selected_files is not None else select_active_wip_files(wip_state)
+        src_res = self._load_source_files(resolved)
         if src_res.is_fail:
             return Result.fail(src_res.error or "Chyba čítania súborov.", src_res.error_code or "IO_ERROR")
-        active_tasks = tuple(t for t in wip_state.tasks if t.status != WipStatus.DONE)
-        overview_md = self.map_repo.load_overview().unwrap_or("") if (include_overview or audit_mode) else ""
-        render_res = render_prompt(
-            PromptRenderInput(
-                user_prompt=user_prompt,
-                coding_rules=rules_res.unwrap(),
-                project_profile=profile,
-                overview_markdown=overview_md,
-                include_overview=include_overview,
-                audit_mode=audit_mode,
-                map_text=self.map_repo.load_map().unwrap_or(""),
-                wip_tasks=active_tasks,
-                questionnaire_answers=_build_renderer_answers(wip_state),
-                last_test_result=wip_state.last_verify,
-            )
-        )
-        if render_res.is_fail:
-            return Result.fail(render_res.error or "Renderovanie zlyhalo.", render_res.error_code or "RENDER_ERROR")
-        split_res = split_prompt_context(
-            header_text=render_res.unwrap(),
-            source_files=src_res.unwrap(),
-            max_tokens_per_file=profile.limits.max_tokens_per_file,
-            max_files=profile.limits.max_files,
-        )
-        if split_res.is_fail:
-            return Result.fail(split_res.error or "Delenie promptu zlyhalo.", split_res.error_code or "SPLIT_ERROR")
-        bundle = split_res.unwrap()
+        bundle_res = self._render_and_split(user_prompt, profile, rules, wip_state, src_res.unwrap(), audit_mode, include_overview)
+        if bundle_res.is_fail:
+            return Result.fail(bundle_res.error or "Zostavenie promptu zlyhalo.", bundle_res.error_code or "PACK_ERROR")
+        bundle = bundle_res.unwrap()
         write_res = self.fs_repo.write_prompt_pack([part.content for part in bundle.parts])
         if write_res.is_fail:
             return Result.fail(write_res.error or "Zápis promptov zlyhal.", write_res.error_code or "IO_ERROR")
-        return Result.ok(PackResult(bundle=bundle, written_paths=write_res.unwrap(), selected_files=resolved_files))
+        return Result.ok(PackResult(bundle=bundle, written_paths=write_res.unwrap(), selected_files=resolved))
 
     def estimate_file_tokens(self, rel_paths: Sequence[str]) -> dict[str, int]:
         """Odhadne počet tokenov pre každý čitateľný súbor projektu cez fs_repo."""

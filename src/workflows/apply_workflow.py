@@ -2,24 +2,23 @@ from __future__ import annotations
 #FP: [V3|wf:C] | Orchestrátor aplikácie AI odpovede (validácia, undo snapshot, atomický zápis, WIP, TL;DR) a Undo.
 #FD: id=wf.apply | triggers=apply_response,undo | inputs=raw_response | outputs=Result[ApplyResult],Result[tuple[str,...]]
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from src.domain.enums import WipStatus
-from src.domain.models_wip import WipTask
+from src.domain.models_wip import PRIORITY_PREFIX, WipTask, is_high_priority
 from src.domain.result import Result
 from src.repositories.wip_repo import WipState as RepoWipState
 from src.services.patch_planner import PlannedPatch, plan_patch
 from src.services.response_parser import ParsedAiResponse, parse_ai_response
-from src.services.wip_state_engine import (
-    PRIORITY_PREFIX,
-    apply_improvement_proposals,
-    is_high_priority,
-)
+from src.services.wip_state_engine import apply_improvement_proposals
 from src.workflows.project_workflow import regenerate_map_and_overview
 from src.workflows.protocols import ConfigRepoProtocol, MapRepoProtocol, ProjectFsRepoProtocol, WipRepoProtocol
 from src.workflows.wip_workflow import engine_to_repo_state, repo_to_engine_state
+
+_LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,8 +61,7 @@ class ApplyWorkflow:
     wip_repo: WipRepoProtocol
     fs_repo: ProjectFsRepoProtocol
 
-    def apply_response(self, raw_response: str) -> Result[ApplyResult]:
-        """Sparsuje AI odpoveď, zvaliduje patch v pamäti, uloží undo a zapíše zmeny."""
+    def _prepare_patch(self, raw_response: str) -> Result[tuple[ParsedAiResponse, PlannedPatch, tuple[str, ...]]]:
         parsed_res = parse_ai_response(raw_response)
         if parsed_res.is_fail:
             return Result.fail(parsed_res.error or "Neplatná AI odpoveď.", parsed_res.error_code or "PARSE_ERROR")
@@ -75,31 +73,29 @@ class ApplyWorkflow:
         plan_res = plan_patch(parsed.edits, snap_res.unwrap())
         if plan_res.is_fail:
             return Result.fail(plan_res.error or "Validácia patchu zlyhala.", plan_res.error_code or "PATCH_ERROR")
-        planned = plan_res.unwrap()
+        return Result.ok((parsed, plan_res.unwrap(), affected))
+
+    def apply_response(self, raw_response: str) -> Result[ApplyResult]:
+        """Sparsuje AI odpoveď, zvaliduje patch v pamäti, uloží undo a zapíše zmeny."""
+        prep_res = self._prepare_patch(raw_response)
+        if prep_res.is_fail:
+            return Result.fail(prep_res.error or "Príprava patchu zlyhala.", prep_res.error_code or "PATCH_ERROR")
+        parsed, planned, affected = prep_res.unwrap()
         undo_res = self.fs_repo.create_undo_snapshot(affected)
         if undo_res.is_fail:
             return Result.fail(undo_res.error or "Záloha undo zlyhala.", undo_res.error_code or "UNDO_ERROR")
         write_res = self._write_planned_changes(planned)
         if write_res.is_fail:
-            self.fs_repo.restore_undo_snapshot(undo_res.unwrap())
-            return Result.fail(
-                f"{write_res.error or 'Zápis zmien zlyhal.'} (vykonaný automatický rollback)",
-                write_res.error_code or "IO_ERROR",
-            )
+            rb = self.fs_repo.restore_undo_snapshot(undo_res.unwrap())
+            if rb.is_fail:
+                _LOG.error("Automatický rollback po zlyhaní zápisu zlyhal: %s", rb.error)
+            return Result.fail(f"{write_res.error or 'Zápis zmien zlyhal.'} (vykonaný automatický rollback)", write_res.error_code or "IO_ERROR")
         wip_res = self._apply_wip_and_metadata(parsed)
         if wip_res.is_fail:
             return Result.fail(wip_res.error or "Aktualizácia WIP zlyhala.", wip_res.error_code or "WIP_ERROR")
         if parsed.overview_tldr:
             self._update_overview_tldr(parsed.overview_tldr)
-        return Result.ok(
-            ApplyResult(
-                parsed=parsed,
-                planned=planned,
-                wip_state=wip_res.unwrap(),
-                test_targets=parsed.test_targets,
-                need_files=parsed.need_files,
-            )
-        )
+        return Result.ok(ApplyResult(parsed, planned, wip_res.unwrap(), parsed.test_targets, parsed.need_files))
 
     def undo(self) -> Result[tuple[str, ...]]:
         """Obnoví pôvodný stav súborov z posledného undo snapshotu."""
@@ -152,9 +148,11 @@ class ApplyWorkflow:
         return Result.ok(updated_repo)
 
     def _update_overview_tldr(self, tldr: str) -> None:
-        regenerate_map_and_overview(
+        res = regenerate_map_and_overview(
             project_root=self.project_root,
             config_repo=self.config_repo,
             map_repo=self.map_repo,
             overview_tldr=tldr,
         )
+        if res.is_fail:
+            _LOG.warning("Aktualizácia OVERVIEW TL;DR zlyhala: %s", res.error)

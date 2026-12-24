@@ -2,8 +2,17 @@ from __future__ import annotations
 #FP: [V3|dom:C] | Nemenné DTO modely pre WIP úlohy, štatistiky kôl, návrhy vylepšení a dotazník.
 
 from dataclasses import dataclass
+from typing import Final
 
 from src.domain.enums import ImprovementCategory, QuestionType, WipStatus
+
+TECH_TASK_PREFIX: Final[str] = "[tech]"
+PRIORITY_PREFIX: Final[str] = "[!]"
+NORMAL_PRIORITY: Final[int] = 1
+HIGH_PRIORITY: Final[int] = 2
+COMMENT_PREFIX: Final[str] = "__comment__:"
+YES_VALUE: Final[str] = "Áno"
+NO_VALUE: Final[str] = "Nie"
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,3 +127,86 @@ class Questionnaire:
             raise ValueError("questionnaire_id nesmie byť prázdny.")
         if not self.title.strip():
             raise ValueError("title dotazníka nesmie byť prázdny.")
+
+
+@dataclass(frozen=True, slots=True)
+class StoredQuestionAnswer:
+    """Nemenná perzistovaná odpoveď používateľa na jednu otázku dotazníka."""
+
+    question_id: str
+    values: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.question_id.strip():
+            raise ValueError("question_id odpovede nesmie byť prázdny.")
+
+
+@dataclass(frozen=True, slots=True)
+class QuestionAnswerInput:
+    """Odpoveď používateľa na jednu otázku dotazníka vrátane komentára."""
+
+    question_id: str
+    selected_option_ids: tuple[str, ...] = ()
+    yes_no_value: bool | None = None
+    comment: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.question_id.strip():
+            raise ValueError("question_id nesmie byť prázdny.")
+
+
+@dataclass(frozen=True, slots=True)
+class QuestionnaireSubmission:
+    """Validované odpovede dotazníka s komentármi k otázkam a globálnym komentárom."""
+
+    questionnaire_id: str
+    answers: tuple[QuestionAnswerInput, ...] = ()
+    global_comment: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.questionnaire_id.strip():
+            raise ValueError("questionnaire_id nesmie byť prázdny.")
+
+
+@dataclass(frozen=True, slots=True)
+class VerifyReport:
+    """Správa o výsledku overovacích testov pre Test-Gated WIP."""
+
+    exit_code: int
+    command: str = ""
+    error_output: str = ""
+    duration_sec: float = 0.0
+    failed_tests: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.duration_sec < 0.0:
+            raise ValueError("duration_sec nesmie byť záporný.")
+
+    @property
+    def passed(self) -> bool:
+        """Vráti True, ak testy skončili úspešne s exit kódom 0."""
+        return self.exit_code == 0
+
+
+@dataclass(frozen=True, slots=True)
+class WipRoundStats:
+    """Štatistiky jedného kola spracovania WIP stavu."""
+
+    round_number: int
+    done_count: int = 0
+    failed_count: int = 0
+    added_count: int = 0
+    auto_tech_count: int = 0
+    active_count: int = 0
+
+    def __post_init__(self) -> None:
+        if self.round_number < 1:
+            raise ValueError("round_number musí byť aspoň 1.")
+        counts = (self.done_count, self.failed_count, self.added_count, self.auto_tech_count, self.active_count)
+        if any(count < 0 for count in counts):
+            raise ValueError("Počítadlá WipRoundStats nesmú byť záporné.")
+
+
+def is_high_priority(task: WipTask) -> bool:
+    """Vráti True, ak má úloha zvýšenú prioritu [!]."""
+    return task.priority > NORMAL_PRIORITY or task.title.startswith(PRIORITY_PREFIX)

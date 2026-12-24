@@ -155,6 +155,18 @@ class FileTreePanel(QWidget):
         for idx in range(root.childCount()):
             self._filter_branch(root.child(idx), needle)
 
+    def _get_or_create_folder(
+        self, folder: str, key: str, parent_item: QTreeWidgetItem | None, folder_nodes: dict[str, QTreeWidgetItem]
+    ) -> QTreeWidgetItem:
+        existing = folder_nodes.get(key)
+        if existing is not None:
+            return existing
+        node = QTreeWidgetItem([folder])
+        node.setFlags(node.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
+        self.tree.addTopLevelItem(node) if parent_item is None else parent_item.addChild(node)
+        folder_nodes[key] = node
+        return node
+
     def _insert_path(self, rel_path: str, folder_nodes: dict[str, QTreeWidgetItem]) -> None:
         parts = [part for part in rel_path.split("/") if part]
         if not parts:
@@ -163,25 +175,12 @@ class FileTreePanel(QWidget):
         acc: list[str] = []
         for folder in parts[:-1]:
             acc.append(folder)
-            key = "/".join(acc)
-            node = folder_nodes.get(key)
-            if node is None:
-                node = QTreeWidgetItem([folder])
-                node.setFlags(node.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
-                if parent_item is None:
-                    self.tree.addTopLevelItem(node)
-                else:
-                    parent_item.addChild(node)
-                folder_nodes[key] = node
-            parent_item = node
+            parent_item = self._get_or_create_folder(folder, "/".join(acc), parent_item, folder_nodes)
         leaf = QTreeWidgetItem([parts[-1]])
         leaf.setFlags(leaf.flags() | Qt.ItemFlag.ItemIsUserCheckable)
         leaf.setCheckState(0, Qt.CheckState.Unchecked)
         leaf.setData(0, Qt.ItemDataRole.UserRole, rel_path)
-        if parent_item is None:
-            self.tree.addTopLevelItem(leaf)
-        else:
-            parent_item.addChild(leaf)
+        self.tree.addTopLevelItem(leaf) if parent_item is None else parent_item.addChild(leaf)
         self._file_items[rel_path] = leaf
 
     def _refresh_item_tooltips(self) -> None:

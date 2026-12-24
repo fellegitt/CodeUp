@@ -132,6 +132,53 @@ def _build_timeout_result(
     )
 
 
+def _execute_subprocess(
+    args: list[str],
+    display_cmd: str,
+    work_dir: Path | None,
+    timeout_sec: int | float,
+    env: Mapping[str, str] | None,
+    max_error_lines: int,
+    max_error_chars: int,
+) -> Result[tuple[subprocess.CompletedProcess[str], float]]:
+    resolved_args = _resolve_venv_executable(args, work_dir)
+    run_env = {**os.environ, **env} if env is not None else None
+    creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    started = time.monotonic()
+    try:
+        completed = subprocess.run(
+            resolved_args, cwd=work_dir, env=run_env, capture_output=True, text=True,
+            encoding=UTF8_ENCODING, errors="replace", timeout=timeout_sec, check=False, creationflags=creationflags,
+        )
+    except subprocess.TimeoutExpired as exc:
+        return _build_timeout_result(display_cmd, timeout_sec, exc, max_error_lines, max_error_chars)
+    except FileNotFoundError as exc:
+        return Result.fail(f"Príkaz '{args[0]}' nebol nájdený: {exc}", error_code="COMMAND_NOT_FOUND")
+    except OSError as exc:
+        return Result.fail(f"Systémová chyba príkazu '{display_cmd}': {exc}", error_code="COMMAND_OS_ERROR")
+    return Result.ok((completed, max(0.0, time.monotonic() - started)))
+
+
+def _build_test_result(
+    completed: subprocess.CompletedProcess[str],
+    display_cmd: str,
+    elapsed: float,
+    max_error_lines: int,
+    max_error_chars: int,
+) -> TestResult:
+    stdout = normalize_newlines(completed.stdout)
+    stderr = normalize_newlines(completed.stderr)
+    passed = completed.returncode == 0
+    failed_tests = () if passed else extract_failed_tests(f"{stdout}\n{stderr}")
+    if not passed:
+        stderr = compact_error_output(stdout, stderr, max_lines=max_error_lines, max_chars=max_error_chars)
+        stdout = _truncate_chars(stdout, max_error_chars) if stdout else ""
+    return TestResult(
+        command=display_cmd, passed=passed, exit_code=completed.returncode,
+        duration_sec=elapsed, stdout=stdout, stderr=stderr, failed_tests=failed_tests,
+    )
+
+
 def run_command(
     command: str | Sequence[str],
     cwd: Path | str | None = None,
@@ -150,50 +197,11 @@ def run_command(
     work_dir = Path(cwd) if cwd is not None else None
     if work_dir is not None and not work_dir.is_dir():
         return Result.fail(f"Pracovný priečinok neexistuje: {work_dir}", error_code="INVALID_CWD")
-    resolved_args = _resolve_venv_executable(args, work_dir)
-    run_env = {**os.environ, **env} if env is not None else None
-    creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-    started = time.monotonic()
-    try:
-        completed = subprocess.run(
-            resolved_args,
-            cwd=work_dir,
-            env=run_env,
-            capture_output=True,
-            text=True,
-            encoding=UTF8_ENCODING,
-            errors="replace",
-            timeout=timeout_sec,
-            check=False,
-            creationflags=creationflags,
-        )
-    except subprocess.TimeoutExpired as exc:
-        return _build_timeout_result(display_cmd, timeout_sec, exc, max_error_lines, max_error_chars)
-    except FileNotFoundError as exc:
-        return Result.fail(f"Príkaz '{args[0]}' nebol nájdený: {exc}", error_code="COMMAND_NOT_FOUND")
-    except OSError as exc:
-        return Result.fail(f"Systémová chyba príkazu '{display_cmd}': {exc}", error_code="COMMAND_OS_ERROR")
-
-    elapsed = max(0.0, time.monotonic() - started)
-    stdout = normalize_newlines(completed.stdout)
-    stderr = normalize_newlines(completed.stderr)
-    passed = completed.returncode == 0
-    failed_tests = () if passed else extract_failed_tests(f"{stdout}\n{stderr}")
-    if not passed:
-        compact = compact_error_output(stdout, stderr, max_lines=max_error_lines, max_chars=max_error_chars)
-        stderr = compact
-        stdout = _truncate_chars(stdout, max_error_chars) if stdout else ""
-    return Result.ok(
-        TestResult(
-            command=display_cmd,
-            passed=passed,
-            exit_code=completed.returncode,
-            duration_sec=elapsed,
-            stdout=stdout,
-            stderr=stderr,
-            failed_tests=failed_tests,
-        )
-    )
+    exec_res = _execute_subprocess(args, display_cmd, work_dir, timeout_sec, env, max_error_lines, max_error_chars)
+    if exec_res.is_fail:
+        return Result.fail(exec_res.error or "Chyba príkazu.", exec_res.error_code or "COMMAND_ERROR")
+    completed, elapsed = exec_res.unwrap()
+    return Result.ok(_build_test_result(completed, display_cmd, elapsed, max_error_lines, max_error_chars))
 
 
 def run_commands(

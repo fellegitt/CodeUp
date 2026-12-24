@@ -1,6 +1,7 @@
 from __future__ import annotations
 #FP: [V3|repo:C] | Čítanie/zápis zdrojových súborov, undo snapshot a čistý zápis .codeup/out/prompt_01..N.txt.
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,6 +19,7 @@ from src.repositories.fs_atomic import (
 )
 from src.utils.path_utils import validate_relative_path
 
+_LOG = logging.getLogger(__name__)
 PROMPT_OUT_DIR: Final[str] = ".codeup/out"
 UNDO_SNAPSHOT_PATH: Final[str] = f"{HISTORY_DIR}/last_undo.json"
 UNDO_HISTORY_PREFIX: Final[str] = "undo_"
@@ -43,6 +45,11 @@ class UndoSnapshot:
     entries: tuple[UndoEntry, ...] = ()
 
 
+def _log_if_fail[T](res: Result[T], context: str) -> None:
+    if res.is_fail:
+        _LOG.warning("%s: %s", context, res.error)
+
+
 def _serialize_snapshot(snapshot: UndoSnapshot) -> dict[str, Any]:
     return {
         "entries": [
@@ -60,9 +67,7 @@ def _deserialize_snapshot(raw: dict[str, Any]) -> UndoSnapshot:
     for item in raw_entries:
         if not isinstance(item, dict):
             raise ValueError("Položka undo snapshotu musí byť objekt.")
-        rel = item.get("rel_path")
-        existed = item.get("existed")
-        content = item.get("original_content", "")
+        rel, existed, content = item.get("rel_path"), item.get("existed"), item.get("original_content", "")
         if not isinstance(rel, str) or not isinstance(existed, bool) or not isinstance(content, str):
             raise ValueError("Neplatné polia v položke undo snapshotu.")
         entries.append(UndoEntry(rel_path=validate_relative_path(rel), existed=existed, original_content=content))
@@ -80,44 +85,31 @@ class ProjectFsRepository:
     def _resolve_safe(self, rel_path: str) -> Result[tuple[str, Path]]:
         try:
             clean_rel = validate_relative_path(rel_path)
-        except ValueError as exc:
-            return Result.fail(str(exc), error_code="INVALID_PATH")
-        candidate = self.project_root / clean_rel
-        try:
+            candidate = self.project_root / clean_rel
             root_resolved = self.project_root.resolve()
             candidate_resolved = candidate.resolve()
-        except OSError as exc:
-            return Result.fail(f"Chyba vyhodnotenia cesty '{clean_rel}': {exc}", error_code="INVALID_PATH")
+        except (ValueError, OSError) as exc:
+            return Result.fail(f"Neplatná cesta '{rel_path}': {exc}", error_code="INVALID_PATH")
         if not candidate_resolved.is_relative_to(root_resolved):
-            return Result.fail(
-                f"Cesta '{clean_rel}' smeruje mimo koreň projektu.",
-                error_code="INVALID_PATH",
-            )
+            return Result.fail(f"Cesta '{clean_rel}' smeruje mimo koreň projektu.", error_code="INVALID_PATH")
         return Result.ok((clean_rel, candidate))
 
     def read_file(self, rel_path: str) -> Result[str]:
         """Bezpečne prečíta zdrojový súbor podľa relatívnej cesty."""
         resolved = self._resolve_safe(rel_path)
-        if resolved.is_fail:
-            return Result.fail(resolved.error or "Neplatná cesta", error_code="INVALID_PATH")
-        return read_text_safe(resolved.unwrap()[1])
+        return read_text_safe(resolved.unwrap()[1]) if resolved.is_ok else Result.fail(resolved.error or "Neplatná cesta", "INVALID_PATH")
 
     def write_file(self, rel_path: str, content: str) -> Result[Path]:
         """Atomicky zapíše zdrojový súbor podľa relatívnej cesty."""
         resolved = self._resolve_safe(rel_path)
-        if resolved.is_fail:
-            return Result.fail(resolved.error or "Neplatná cesta", error_code="INVALID_PATH")
-        return atomic_write_text(resolved.unwrap()[1], content)
+        return atomic_write_text(resolved.unwrap()[1], content) if resolved.is_ok else Result.fail(resolved.error or "Neplatná cesta", "INVALID_PATH")
 
     def delete_file(self, rel_path: str) -> Result[bool]:
         """Bezpečne zmaže zdrojový súbor podľa relatívnej cesty."""
         resolved = self._resolve_safe(rel_path)
-        if resolved.is_fail:
-            return Result.fail(resolved.error or "Neplatná cesta", error_code="INVALID_PATH")
-        return delete_file_safe(resolved.unwrap()[1])
+        return delete_file_safe(resolved.unwrap()[1]) if resolved.is_ok else Result.fail(resolved.error or "Neplatná cesta", "INVALID_PATH")
 
-    def create_undo_snapshot(self, rel_paths: Sequence[str]) -> Result[UndoSnapshot]:
-        """Vytvorí a uloží undo snapshot pre zadané relatívne cesty."""
+    def _collect_undo_entries(self, rel_paths: Sequence[str]) -> Result[tuple[UndoEntry, ...]]:
         entries: list[UndoEntry] = []
         seen: set[str] = set()
         for raw_rel in rel_paths:
@@ -133,53 +125,63 @@ class ProjectFsRepository:
                 continue
             content_res = read_text_safe(full_path)
             if content_res.is_fail:
-                return Result.fail(content_res.error or "Chyba čítania zálohy", error_code=content_res.error_code or "IO_ERROR")
+                return Result.fail(content_res.error or "Chyba čítania zálohy", content_res.error_code or "IO_ERROR")
             entries.append(UndoEntry(rel_path=clean_rel, existed=True, original_content=content_res.unwrap()))
-        snapshot = UndoSnapshot(entries=tuple(entries))
+        return Result.ok(tuple(entries))
+
+    def create_undo_snapshot(self, rel_paths: Sequence[str]) -> Result[UndoSnapshot]:
+        """Vytvorí a uloží undo snapshot pre zadané relatívne cesty."""
+        entries_res = self._collect_undo_entries(rel_paths)
+        if entries_res.is_fail:
+            return Result.fail(entries_res.error or "Chyba zberu zálohy", entries_res.error_code or "IO_ERROR")
+        snapshot = UndoSnapshot(entries=entries_res.unwrap())
         payload = _serialize_snapshot(snapshot)
         last_path = self.project_root / self.undo_rel_path
         save_res = atomic_write_json(last_path, payload)
         if save_res.is_fail:
-            return Result.fail(save_res.error or "Chyba uloženia zálohy", error_code=save_res.error_code or "IO_ERROR")
+            return Result.fail(save_res.error or "Chyba uloženia zálohy", save_res.error_code or "IO_ERROR")
         hist_save = self._save_rotating_history(last_path.parent, payload)
         if hist_save.is_fail:
-            return Result.fail(hist_save.error or "Chyba histórie záloh", error_code=hist_save.error_code or "IO_ERROR")
+            return Result.fail(hist_save.error or "Chyba histórie záloh", hist_save.error_code or "IO_ERROR")
         return Result.ok(snapshot)
 
     def load_undo_snapshot(self) -> Result[UndoSnapshot]:
         """Načíta posledný uložený undo snapshot (rotujúca história alebo last_undo.json)."""
         last_path = self.project_root / self.undo_rel_path
         history_files = self._list_history_files(last_path.parent)
-        target_path = history_files[-1] if history_files else last_path
-        raw_res = read_json_object(target_path)
+        raw_res = read_json_object(history_files[-1] if history_files else last_path)
         if raw_res.is_fail:
-            return Result.fail(raw_res.error or "Chyba čítania zálohy", error_code=raw_res.error_code or "IO_ERROR")
+            return Result.fail(raw_res.error or "Chyba čítania zálohy", raw_res.error_code or "IO_ERROR")
         try:
             return Result.ok(_deserialize_snapshot(raw_res.unwrap()))
         except ValueError as exc:
             return Result.fail(f"Neplatný undo snapshot: {exc}", error_code="UNDO_ERROR")
 
+    def _resolve_undo_target(self, snapshot: UndoSnapshot | None) -> Result[tuple[UndoSnapshot, Path | None]]:
+        if snapshot is not None:
+            return Result.ok((snapshot, None))
+        last_path = self.project_root / self.undo_rel_path
+        history_files = self._list_history_files(last_path.parent)
+        used_history = history_files[-1] if history_files else None
+        loaded = self.load_undo_snapshot()
+        if loaded.is_fail:
+            return Result.fail(loaded.error or "Chýba undo snapshot", loaded.error_code or "UNDO_ERROR")
+        return Result.ok((loaded.unwrap(), used_history))
+
     def restore_undo_snapshot(self, snapshot: UndoSnapshot | None = None) -> Result[tuple[str, ...]]:
         """Obnoví pôvodný obsah súborov zo snapshotu alebo najnovšej histórie undo."""
-        active = snapshot
-        used_history_file: Path | None = None
-        if active is None:
-            last_path = self.project_root / self.undo_rel_path
-            history_files = self._list_history_files(last_path.parent)
-            if history_files:
-                used_history_file = history_files[-1]
-            loaded = self.load_undo_snapshot()
-            if loaded.is_fail:
-                return Result.fail(loaded.error or "Chýba undo snapshot", error_code=loaded.error_code or "UNDO_ERROR")
-            active = loaded.unwrap()
+        target_res = self._resolve_undo_target(snapshot)
+        if target_res.is_fail:
+            return Result.fail(target_res.error or "Chýba undo snapshot", target_res.error_code or "UNDO_ERROR")
+        active, used_history_file = target_res.unwrap()
         restored: list[str] = []
         for entry in active.entries:
             res = self.write_file(entry.rel_path, entry.original_content) if entry.existed else self.delete_file(entry.rel_path)
             if res.is_fail:
-                return Result.fail(res.error or "Obnova zlyhala", error_code=res.error_code or "IO_ERROR")
+                return Result.fail(res.error or "Obnova zlyhala", res.error_code or "IO_ERROR")
             restored.append(entry.rel_path)
         if used_history_file is not None:
-            delete_file_safe(used_history_file)
+            _log_if_fail(delete_file_safe(used_history_file), f"Zmazanie použitej undo zálohy {used_history_file}")
             self._sync_last_undo_from_history()
         return Result.ok(tuple(restored))
 
@@ -187,43 +189,39 @@ class ProjectFsRepository:
         """Vráti aktuálny počet dostupných undo snapshotov na disku."""
         last_path = self.project_root / self.undo_rel_path
         history_files = self._list_history_files(last_path.parent)
-        if history_files:
-            return len(history_files)
-        return 1 if last_path.is_file() else 0
+        return len(history_files) if history_files else (1 if last_path.is_file() else 0)
 
     def _list_history_files(self, history_dir: Path) -> list[Path]:
         if not history_dir.is_dir():
             return []
         try:
             return sorted(history_dir.glob(UNDO_HISTORY_GLOB))
-        except OSError:
+        except OSError as exc:
+            _LOG.warning("Nepodarilo sa načítať históriu undo v %s: %s", history_dir, exc)
             return []
 
     def _save_rotating_history(self, history_dir: Path, payload: dict[str, Any]) -> Result[Path]:
         existing = self._list_history_files(history_dir)
-        next_idx = 1
-        for path in existing:
-            stem_num = path.stem[len(UNDO_HISTORY_PREFIX):]
-            if stem_num.isdigit():
-                next_idx = max(next_idx, int(stem_num) + 1)
-        hist_path = history_dir / f"{UNDO_HISTORY_PREFIX}{next_idx:04d}.json"
+        nums = [int(p.stem[len(UNDO_HISTORY_PREFIX):]) for p in existing if p.stem[len(UNDO_HISTORY_PREFIX):].isdigit()]
+        hist_path = history_dir / f"{UNDO_HISTORY_PREFIX}{(max(nums, default=0) + 1):04d}.json"
         res = atomic_write_json(hist_path, payload)
         if res.is_fail:
             return res
-        updated = self._list_history_files(history_dir)
-        for obsolete in updated[:-MAX_UNDO_HISTORY]:
-            delete_file_safe(obsolete)
+        for obsolete in self._list_history_files(history_dir)[:-MAX_UNDO_HISTORY]:
+            _log_if_fail(delete_file_safe(obsolete), f"Čistenie starej undo zálohy {obsolete}")
         return res
 
     def _sync_last_undo_from_history(self) -> None:
         last_path = self.project_root / self.undo_rel_path
         remaining = self._list_history_files(last_path.parent)
         if not remaining:
-            delete_file_safe(last_path)
+            _log_if_fail(delete_file_safe(last_path), f"Zmazanie {last_path}")
             return
         prev_res = read_json_object(remaining[-1])
-        if prev_res.is_ok:
-            atomic_write_json(last_path, prev_res.unwrap())
+        if prev_res.is_fail:
+            _LOG.warning("Čítanie predchádzajúcej undo zálohy zlyhalo: %s", prev_res.error)
+            return
+        _log_if_fail(atomic_write_json(last_path, prev_res.unwrap()), f"Synchronizácia {last_path}")
 
     def _clear_old_prompts(self, out_dir: Path) -> Result[None]:
         dir_res = ensure_dir(out_dir)

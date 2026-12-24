@@ -3,33 +3,35 @@ from __future__ import annotations
 #FD: id=wf.wip | triggers=add_task,toggle_priority,clear_completed,approve_proposal,reject_proposal | inputs=task_id,proposal_id | outputs=Result[WipState]
 #FD: id=wf.wip.questionnaire | triggers=save_questionnaire_answers,get_auto_selected_files | inputs=answers,global_comment | outputs=Result[WipState],Result[tuple[str,...]]
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from typing import Final
 
 from src.domain.enums import WipStatus
 from src.domain.models_patch import TestResult
-from src.domain.models_wip import WipTask
+from src.domain.models_wip import (
+    COMMENT_PREFIX,
+    NO_VALUE,
+    YES_VALUE,
+    QuestionAnswerInput as EngineQuestionAnswer,
+    StoredQuestionAnswer as RepoQuestionAnswer,
+    VerifyReport,
+    WipRoundStats,
+    WipTask,
+)
 from src.domain.result import Result
-from src.repositories.wip_repo import QuestionAnswer as RepoQuestionAnswer
 from src.repositories.wip_repo import WipState as RepoWipState
 from src.services.wip_state_engine import (
-    QuestionAnswer as EngineQuestionAnswer,
-    VerifyReport,
     WipState as EngineWipState,
     add_task as engine_add_task,
     approve_proposal as engine_approve_proposal,
     clear_completed_tasks,
+    compute_round_stats as engine_compute_round_stats,
     delete_task as engine_delete_task,
     reject_proposal as engine_reject_proposal,
     toggle_task_priority,
     validate_questionnaire_answers,
 )
 from src.workflows.protocols import WipRepoProtocol
-
-COMMENT_PREFIX: Final[str] = "__comment__:"
-YES_VALUE: Final[str] = "Áno"
-NO_VALUE: Final[str] = "Nie"
 
 
 def select_active_wip_files(wip_state: RepoWipState) -> tuple[str, ...]:
@@ -172,13 +174,24 @@ class WipWorkflow:
             return Result.fail(loaded.error or "Chyba načítania WIP.", loaded.error_code or "WIP_ERROR")
         return Result.ok(select_active_wip_files(loaded.unwrap()))
 
-    def _mutate_engine(self, mutator: object) -> Result[RepoWipState]:
+    def compute_round_stats(
+        self, previous: RepoWipState, current: RepoWipState, round_number: int
+    ) -> tuple[WipRoundStats, int]:
+        """Vypočíta štatistiky kola bez toho, aby GUI vrstva importovala služby."""
+        prev_engine = repo_to_engine_state(previous)
+        curr_engine = repo_to_engine_state(current)
+        next_round = max(1, round_number, curr_engine.round_number)
+        return engine_compute_round_stats(prev_engine, curr_engine, next_round), next_round
+
+    def _mutate_engine(
+        self, mutator: Callable[[EngineWipState], Result[EngineWipState]]
+    ) -> Result[RepoWipState]:
         loaded = self.load_state()
         if loaded.is_fail:
             return loaded
         repo_state = loaded.unwrap()
         engine_state = repo_to_engine_state(repo_state)
-        next_res = mutator(engine_state)  # type: ignore[operator]
+        next_res = mutator(engine_state)
         if next_res.is_fail:
             return Result.fail(next_res.error or "Mutácia WIP zlyhala.", next_res.error_code or "WIP_ERROR")
         updated_repo = engine_to_repo_state(next_res.unwrap(), repo_state)

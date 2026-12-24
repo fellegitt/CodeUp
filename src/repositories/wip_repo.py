@@ -10,26 +10,15 @@ from src.domain.enums import ImprovementCategory, QuestionType, WipStatus
 from src.domain.models_patch import TestResult
 from src.domain.models_wip import (
     ImprovementProposal,
-    Questionnaire,
     QuestionItem,
+    Questionnaire,
     QuestionOption,
     RoundStats,
+    StoredQuestionAnswer as QuestionAnswer,
     WipTask,
 )
 from src.domain.result import Result
 from src.repositories.fs_atomic import atomic_write_json, read_json_object
-
-
-@dataclass(frozen=True, slots=True)
-class QuestionAnswer:
-    """Nemenná odpoveď používateľa na jednu otázku dotazníka."""
-
-    question_id: str
-    values: tuple[str, ...] = ()
-
-    def __post_init__(self) -> None:
-        if not self.question_id.strip():
-            raise ValueError("question_id odpovede nesmie byť prázdny.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,31 +57,31 @@ def _as_str_tuple(raw: Any, label: str) -> tuple[str, ...]:
 
 
 def _as_int(raw: Any, label: str, default: int = 0) -> int:
-    value = default if raw is None else raw
-    if isinstance(value, bool) or not isinstance(value, int):
+    val = default if raw is None else raw
+    if isinstance(val, bool) or not isinstance(val, int):
         raise ValueError(f"Položka '{label}' musí byť celé číslo.")
-    return value
+    return val
 
 
 def _as_float(raw: Any, label: str, default: float = 0.0) -> float:
-    value = default if raw is None else raw
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+    val = default if raw is None else raw
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
         raise ValueError(f"Položka '{label}' musí byť číslo.")
-    return float(value)
+    return float(val)
 
 
 def _as_bool(raw: Any, label: str, default: bool = False) -> bool:
-    value = default if raw is None else raw
-    if not isinstance(value, bool):
+    val = default if raw is None else raw
+    if not isinstance(val, bool):
         raise ValueError(f"Položka '{label}' musí byť bool.")
-    return value
+    return val
 
 
 def _as_str(raw: Any, label: str, default: str = "") -> str:
-    value = default if raw is None else raw
-    if not isinstance(value, str):
+    val = default if raw is None else raw
+    if not isinstance(val, str):
         raise ValueError(f"Položka '{label}' musí byť reťazec.")
-    return value
+    return val
 
 
 def _ser_task(t: WipTask) -> dict[str, Any]:
@@ -110,16 +99,15 @@ def _deser_task(raw: Any) -> WipTask:
         description=_as_str(d.get("description"), "description"),
         status=WipStatus(_as_str(d.get("status"), "status", WipStatus.TODO.value)),
         files=_as_str_tuple(d.get("files"), "files"), priority=_as_int(d.get("priority"), "priority", 1),
-        depends_on=_as_str_tuple(d.get("depends_on"), "depends_on"),
-        last_error=_as_str(d.get("last_error"), "last_error"),
+        depends_on=_as_str_tuple(d.get("depends_on"), "depends_on"), last_error=_as_str(d.get("last_error"), "last_error"),
     )
 
 
 def _ser_stats(s: RoundStats) -> dict[str, Any]:
     return {
-        "round_number": s.round_number, "prompt_tokens": s.prompt_tokens,
-        "response_tokens": s.response_tokens, "attached_files_count": s.attached_files_count,
-        "wasted_files": list(s.wasted_files), "duration_sec": s.duration_sec, "succeeded": s.succeeded,
+        "round_number": s.round_number, "prompt_tokens": s.prompt_tokens, "response_tokens": s.response_tokens,
+        "attached_files_count": s.attached_files_count, "wasted_files": list(s.wasted_files),
+        "duration_sec": s.duration_sec, "succeeded": s.succeeded,
     }
 
 
@@ -160,22 +148,13 @@ def _ser_questionnaire(q: Questionnaire | None) -> dict[str, Any] | None:
         "questionnaire_id": q.questionnaire_id, "title": q.title,
         "questions": [
             {
-                "question_id": item.question_id, "prompt": item.prompt,
-                "question_type": item.question_type.value, "required": item.required,
+                "question_id": item.question_id, "prompt": item.prompt, "question_type": item.question_type.value,
+                "required": item.required,
                 "options": [{"option_id": o.option_id, "label": o.label, "description": o.description} for o in item.options],
             }
             for item in q.questions
         ],
     }
-
-
-def _deser_option(raw: Any) -> QuestionOption:
-    od = _as_dict(raw, "option")
-    return QuestionOption(
-        option_id=_as_str(od.get("option_id"), "option_id"),
-        label=_as_str(od.get("label"), "label"),
-        description=_as_str(od.get("description"), "description"),
-    )
 
 
 def _deser_questionnaire(raw: Any) -> Questionnaire | None:
@@ -185,11 +164,18 @@ def _deser_questionnaire(raw: Any) -> Questionnaire | None:
     questions: list[QuestionItem] = []
     for raw_q in _as_list(d.get("questions"), "questions"):
         qd = _as_dict(raw_q, "question")
-        options = tuple(_deser_option(o) for o in _as_list(qd.get("options"), "options"))
+        opts = tuple(
+            QuestionOption(
+                option_id=_as_str(_as_dict(o, "option").get("option_id"), "option_id"),
+                label=_as_str(_as_dict(o, "option").get("label"), "label"),
+                description=_as_str(_as_dict(o, "option").get("description"), "description"),
+            )
+            for o in _as_list(qd.get("options"), "options")
+        )
         questions.append(QuestionItem(
             question_id=_as_str(qd.get("question_id"), "question_id"), prompt=_as_str(qd.get("prompt"), "prompt"),
             question_type=QuestionType(_as_str(qd.get("question_type"), "question_type", QuestionType.SINGLE_CHOICE.value)),
-            options=options, required=_as_bool(qd.get("required"), "required", True),
+            options=opts, required=_as_bool(qd.get("required"), "required", True),
         ))
     return Questionnaire(
         questionnaire_id=_as_str(d.get("questionnaire_id"), "questionnaire_id"),
@@ -201,9 +187,8 @@ def _ser_verify(v: TestResult | None) -> dict[str, Any] | None:
     if v is None:
         return None
     return {
-        "command": v.command, "passed": v.passed, "exit_code": v.exit_code,
-        "duration_sec": v.duration_sec, "stdout": v.stdout,
-        "stderr": v.stderr, "failed_tests": list(v.failed_tests),
+        "command": v.command, "passed": v.passed, "exit_code": v.exit_code, "duration_sec": v.duration_sec,
+        "stdout": v.stdout, "stderr": v.stderr, "failed_tests": list(v.failed_tests),
     }
 
 
@@ -221,8 +206,7 @@ def _deser_verify(raw: Any) -> TestResult | None:
 
 def _serialize_state(state: WipState) -> dict[str, Any]:
     return {
-        "schema_version": state.schema_version,
-        "tasks": [_ser_task(t) for t in state.tasks],
+        "schema_version": state.schema_version, "tasks": [_ser_task(t) for t in state.tasks],
         "round_stats": [_ser_stats(s) for s in state.round_stats],
         "improvements": [_ser_improvement(p) for p in state.improvements],
         "rejected_proposals": [_ser_improvement(p) for p in state.rejected_proposals],
@@ -267,7 +251,7 @@ class WipRepository:
         """Načíta a deserializuje stav wip.json do typovaného WipState."""
         raw_res = read_json_object(self.wip_path)
         if raw_res.is_fail:
-            return Result.fail(raw_res.error or "Chyba čítania wip.json", error_code=raw_res.error_code or "IO_ERROR")
+            return Result.fail(raw_res.error or "Chyba čítania wip.json", raw_res.error_code or "IO_ERROR")
         try:
             return Result.ok(_deserialize_state(raw_res.unwrap()))
         except ValueError as exc:

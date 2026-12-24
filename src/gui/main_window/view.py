@@ -3,7 +3,6 @@ from __future__ import annotations
 #FD: id=ui.main_window.view | triggers=render_wip_state,set_tooltips_enabled,set_test_output | inputs=WipState,Questionnaire | outputs=MainWindowSignals
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence, QShortcut
@@ -23,17 +22,21 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.domain.models_wip import ImprovementProposal, Questionnaire, WipTask
+from src.domain.constants import CODING_RULES_COUNT
+from src.domain.models_wip import (
+    ImprovementProposal,
+    QuestionAnswerInput,
+    Questionnaire,
+    StoredQuestionAnswer,
+    WipRoundStats,
+    WipTask,
+)
 from src.gui.components.file_tree import FileTreePanel
 from src.gui.components.questionnaire_panel import QuestionnairePanel
 from src.gui.components.wip_card_panel import WipCardPanel
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.theme.app_icon import load_app_icon
 from src.gui.theme.stylesheet import apply_tooltip
-from src.services.wip_state_engine import QuestionAnswer, RoundStats
-
-if TYPE_CHECKING:
-    from src.repositories.wip_repo import QuestionAnswer as RepoQuestionAnswer
 
 
 class MainWindowView(QMainWindow):
@@ -241,7 +244,7 @@ class MainWindowView(QMainWindow):
             self.recent_projects_combo: "Rýchle prepnutie medzi nedávno otvorenými projektmi.",
             self.open_project_btn: "Otvorí priečinok projektu a zdeteguje profil.",
             self.refresh_map_btn: "Inkrementálne pregeneruje .codeup/map.txt a docs/OVERVIEW.md (Ctrl+R).",
-            self.rules_btn: "Otvorí editor 16 Coding Rules, limitov a testovacích príkazov.",
+            self.rules_btn: f"Otvorí editor {CODING_RULES_COUNT} Coding Rules, limitov a testovacích príkazov.",
             self.overview_btn: "Zobrazí súhrn projektu docs/OVERVIEW.md.",
             self.prompt_edit: "Textové zadanie úlohy, ktoré sa zabalí do prompt_01..N.txt.",
             self.include_overview_check: "Zahrnie obsah docs/OVERVIEW.md do hlavičky vygenerovaného promptu.",
@@ -283,7 +286,7 @@ class MainWindowView(QMainWindow):
         self.test_output_edit.setPlainText(text)
         self.prepare_fix_btn.setEnabled(failed)
 
-    def render_round_stats(self, stats: RoundStats) -> None:
+    def render_round_stats(self, stats: WipRoundStats) -> None:
         """Vykreslí horný pruh štatistík kola vo WIP karte."""
         self.wip_panel.render_round_stats(stats)
 
@@ -298,7 +301,7 @@ class MainWindowView(QMainWindow):
     def render_questionnaire(
         self,
         questionnaire: Questionnaire | None,
-        saved_answers: Sequence[RepoQuestionAnswer] = (),
+        saved_answers: Sequence[StoredQuestionAnswer] = (),
     ) -> None:
         """Vyrenderuje dotazník s predvyplnenými odpoveďami a prepne kartu len pri novom ID."""
         self.questionnaire_panel.render_questionnaire(questionnaire, saved_answers=saved_answers)
@@ -309,6 +312,6 @@ class MainWindowView(QMainWindow):
         else:
             self._last_questionnaire_id = None
 
-    def collect_questionnaire_answers(self) -> tuple[list[QuestionAnswer], str]:
+    def collect_questionnaire_answers(self) -> tuple[list[QuestionAnswerInput], str]:
         """Zozbiera odpovede z aktívneho panelu dotazníka."""
         return self.questionnaire_panel.collect_answers()
