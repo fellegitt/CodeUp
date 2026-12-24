@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 97,
-    "py_count": 86,
-    "total_loc": 12948,
+    "files_count": 98,
+    "py_count": 87,
+    "total_loc": 13348,
     "max_cc": 29,
-    "avg_cc": 7.83
+    "avg_cc": 7.91
   },
   "files": {
     ".gitignore": {
@@ -144,6 +144,7 @@
         "src/main.py",
         "tests/test_app_state_and_installer.py",
         "tests/test_gui_smoke.py",
+        "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_workflows_integration.py"
       ]
     },
@@ -206,6 +207,7 @@
         "src/domain/models_project.py",
         "src/gui/components/prompt_editor.py",
         "src/gui/dialogs/rules_editor.py",
+        "src/gui/dialogs/settings_dialog.py",
         "src/gui/main_window/view.py",
         "src/repositories/config_repo.py",
         "src/repositories/fs_atomic.py",
@@ -256,6 +258,7 @@
         "tests/test_gui_components_and_dialogs.py",
         "tests/test_gui_main_window_and_entry.py",
         "tests/test_gui_smoke.py",
+        "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_project_detector_and_mapper.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py",
@@ -301,7 +304,9 @@
         "src/domain/enums.py"
       ],
       "imported_by": [
+        "src/gui/dialogs/instructions_dialog.py",
         "src/gui/dialogs/rules_editor.py",
+        "src/gui/dialogs/settings_dialog.py",
         "src/repositories/config_repo.py",
         "src/repositories/rules_repo.py",
         "src/services/project_detector.py",
@@ -315,6 +320,7 @@
         "tests/test_domain.py",
         "tests/test_gui_components_and_dialogs.py",
         "tests/test_gui_smoke.py",
+        "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_project_detector_and_mapper.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py",
@@ -469,9 +475,9 @@
     },
     "src/gui/components/questionnaire_panel.py": {
       "fp": "",
-      "loc": 182,
+      "loc": 181,
       "cc": 8,
-      "updated_at": "2026-12-24T17:05:01",
+      "updated_at": "2026-12-24T20:42:39",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_wip.py",
@@ -481,14 +487,15 @@
       "imported_by": [
         "src/gui/main_window/view.py",
         "tests/test_gui_components_and_dialogs.py",
-        "tests/test_gui_smoke.py"
+        "tests/test_gui_smoke.py",
+        "tests/test_gui_step2_dialogs_and_controller.py"
       ]
     },
     "src/gui/components/wip_card_panel.py": {
       "fp": "",
-      "loc": 230,
+      "loc": 224,
       "cc": 6,
-      "updated_at": "2026-12-24T17:05:01",
+      "updated_at": "2026-12-24T20:42:39",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_wip.py",
@@ -498,7 +505,8 @@
       "imported_by": [
         "src/gui/main_window/view.py",
         "tests/test_gui_components_and_dialogs.py",
-        "tests/test_gui_smoke.py"
+        "tests/test_gui_smoke.py",
+        "tests/test_gui_step2_dialogs_and_controller.py"
       ]
     },
     "src/gui/dialogs/__init__.py": {
@@ -511,38 +519,41 @@
     },
     "src/gui/dialogs/instructions_dialog.py": {
       "fp": "",
-      "loc": 130,
-      "cc": 3,
-      "updated_at": "2026-12-24T17:05:01",
+      "loc": 210,
+      "cc": 6,
+      "updated_at": "2026-12-24T20:42:39",
       "imports": [
+        "src/domain/models_project.py",
         "src/domain/result.py",
         "src/gui/theme/icons.py",
         "src/gui/theme/stylesheet.py"
       ],
       "imported_by": [
         "src/gui/main_window/events.py",
-        "tests/test_gui_components_and_dialogs.py"
+        "tests/test_gui_components_and_dialogs.py",
+        "tests/test_gui_step2_dialogs_and_controller.py"
       ]
     },
     "src/gui/dialogs/overview_dialog.py": {
       "fp": "",
-      "loc": 69,
+      "loc": 67,
       "cc": 2,
-      "updated_at": "2026-12-24T17:05:01",
+      "updated_at": "2026-12-24T20:42:39",
       "imports": [
         "src/gui/theme/icons.py",
         "src/gui/theme/stylesheet.py"
       ],
       "imported_by": [
         "src/gui/main_window/events.py",
-        "tests/test_gui_components_and_dialogs.py"
+        "tests/test_gui_components_and_dialogs.py",
+        "tests/test_gui_step2_dialogs_and_controller.py"
       ]
     },
     "src/gui/dialogs/rules_editor.py": {
       "fp": "",
-      "loc": 175,
+      "loc": 172,
       "cc": 4,
-      "updated_at": "2026-12-24T17:05:01",
+      "updated_at": "2026-12-24T20:42:39",
       "imports": [
         "src/domain/constants.py",
         "src/domain/models_project.py",
@@ -553,22 +564,26 @@
       "imported_by": [
         "src/gui/main_window/events.py",
         "tests/test_gui_components_and_dialogs.py",
-        "tests/test_gui_smoke.py"
+        "tests/test_gui_smoke.py",
+        "tests/test_gui_step2_dialogs_and_controller.py"
       ]
     },
     "src/gui/dialogs/settings_dialog.py": {
       "fp": "",
-      "loc": 108,
-      "cc": 3,
-      "updated_at": "2026-12-24T17:05:01",
+      "loc": 242,
+      "cc": 7,
+      "updated_at": "2026-12-24T20:42:39",
       "imports": [
+        "src/domain/constants.py",
+        "src/domain/models_project.py",
         "src/gui/theme/icons.py",
         "src/gui/theme/stylesheet.py",
         "src/repositories/config_repo.py"
       ],
       "imported_by": [
         "src/gui/main_window/events.py",
-        "tests/test_gui_components_and_dialogs.py"
+        "tests/test_gui_components_and_dialogs.py",
+        "tests/test_gui_step2_dialogs_and_controller.py"
       ]
     },
     "src/gui/main_window/__init__.py": {
@@ -581,9 +596,9 @@
     },
     "src/gui/main_window/events.py": {
       "fp": "",
-      "loc": 418,
-      "cc": 10,
-      "updated_at": "2026-12-24T17:05:01",
+      "loc": 506,
+      "cc": 11,
+      "updated_at": "2026-12-24T20:42:39",
       "imports": [
         "src/background/task_runner.py",
         "src/bootstrap.py",
@@ -605,7 +620,8 @@
       ],
       "imported_by": [
         "src/main.py",
-        "tests/test_gui_smoke.py"
+        "tests/test_gui_smoke.py",
+        "tests/test_gui_step2_dialogs_and_controller.py"
       ]
     },
     "src/gui/main_window/signals.py": {
@@ -618,7 +634,8 @@
         "src/gui/main_window/events.py",
         "src/gui/main_window/view.py",
         "src/main.py",
-        "tests/test_gui_smoke.py"
+        "tests/test_gui_smoke.py",
+        "tests/test_gui_step2_dialogs_and_controller.py"
       ]
     },
     "src/gui/main_window/view.py": {
@@ -643,7 +660,8 @@
       "imported_by": [
         "src/gui/main_window/events.py",
         "src/main.py",
-        "tests/test_gui_smoke.py"
+        "tests/test_gui_smoke.py",
+        "tests/test_gui_step2_dialogs_and_controller.py"
       ]
     },
     "src/gui/theme/__init__.py": {
@@ -753,6 +771,7 @@
         "src/workflows/project_workflow.py",
         "src/workflows/protocols.py",
         "tests/test_gui_components_and_dialogs.py",
+        "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_repositories.py"
       ]
     },
@@ -1348,6 +1367,28 @@
         "src/gui/main_window/signals.py",
         "src/gui/main_window/view.py",
         "src/services/wip_state_engine.py"
+      ],
+      "imported_by": []
+    },
+    "tests/test_gui_step2_dialogs_and_controller.py": {
+      "fp": "",
+      "loc": 110,
+      "cc": 7,
+      "updated_at": "2026-12-24T20:42:45",
+      "imports": [
+        "src/bootstrap.py",
+        "src/domain/enums.py",
+        "src/domain/models_project.py",
+        "src/gui/components/questionnaire_panel.py",
+        "src/gui/components/wip_card_panel.py",
+        "src/gui/dialogs/instructions_dialog.py",
+        "src/gui/dialogs/overview_dialog.py",
+        "src/gui/dialogs/rules_editor.py",
+        "src/gui/dialogs/settings_dialog.py",
+        "src/gui/main_window/events.py",
+        "src/gui/main_window/signals.py",
+        "src/gui/main_window/view.py",
+        "src/repositories/config_repo.py"
       ],
       "imported_by": []
     },

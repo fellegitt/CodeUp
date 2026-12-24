@@ -77,9 +77,8 @@ class QuestionnairePanel(QWidget):
         self.global_comment_edit.setPlaceholderText("Voliteľný globálny komentár k dotazníku...")
         layout.addWidget(self.global_comment_edit)
         self.save_btn = QToolButton(self)
-        self.save_btn.setText("Uložiť odpovede")
-        self.save_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.save_btn.setIcon(get_icon("check", color="#FFFFFF"))
+        self.save_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        self.save_btn.setIcon(get_icon("save", color="#FFFFFF"))
         self.save_btn.setObjectName("primaryButton")
         layout.addWidget(self.save_btn)
 

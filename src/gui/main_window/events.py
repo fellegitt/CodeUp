@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from src.bootstrap import AppContainer, build_app_container
@@ -16,6 +18,9 @@ from src.domain.result import Result
 from src.gui.components.clipboard_io import (
     copy_prompt_files_to_clipboard,
     copy_prompt_text_to_clipboard,
+    extract_contract_summary,
+    is_contract_payload,
+    open_ai_in_browser,
     read_ai_response_from_clipboard,
 )
 from src.gui.dialogs.instructions_dialog import InstructionsDialog
@@ -55,10 +60,16 @@ class MainWindowController:
         self._last_verify_result: VerifyResult | None = None
         self._round_number = 1
         self._prev_wip_state: RepoWipState | None = None
+        self._last_scanned_clipboard: str = ""
+        self._clipboard_timer = QTimer(self.view)
+        self._clipboard_timer.setInterval(1000)
+        self._clipboard_timer.timeout.connect(self._on_clipboard_timer_tick)
 
     def _wire_signals(self) -> None:
         s = self.signals
+        s.create_project_requested.connect(self.handle_create_project)
         s.open_project_requested.connect(self.handle_open_project)
+        s.clipboard_scan_toggled.connect(self.handle_clipboard_scan_toggled)
         s.refresh_map_requested.connect(self.handle_refresh_map)
         s.auto_select_wip_requested.connect(self.handle_auto_select_wip)
         s.git_select_requested.connect(
@@ -99,11 +110,19 @@ class MainWindowController:
         """Spustí úvodné načítanie projektu na pozadí."""
         self._submit_bg("open_project", lambda _t: self.container.project_workflow.open_project(), "Načítavam projekt...")
 
+    def handle_create_project(self) -> None:
+        """Vytvorí nový projekt vo vybranom priečinku a otvorí ho."""
+        chosen = QFileDialog.getExistingDirectory(self.view, "Vyberte priečinok pre nový projekt")
+        if chosen:
+            self.handle_open_project(chosen)
+
     def handle_open_project(self, directory: str = "") -> None:
         """Otvorí vybraný priečinok projektu a znova zapojí AppContainer."""
         chosen = directory.strip() or QFileDialog.getExistingDirectory(self.view, "Vyberte koreňový priečinok projektu")
         if not chosen:
             return
+        self._clipboard_timer.stop()
+        self.view.file_tree.stop_watching()
         self.container.task_runner.shutdown(wait=True)
         self._reset_session_state()
         self.view.set_undo_count(0)
@@ -233,7 +252,7 @@ class MainWindowController:
             self.handle_pack(audit_mode=True)
 
     def handle_open_settings_dialog(self) -> None:
-        """Otvorí dialóg Nastavenia s URL odkazmi pre Gemini a AI Studio a uloží ich cez config_repo."""
+        """Otvorí dialóg Nastavenia s kategóriami, URL odkazmi a editorom blacklistu."""
         cfg_res = self.container.project_workflow.load_config()
         if cfg_res.is_fail:
             self._show_error("Nastavenia", cfg_res.error or "Najprv otvorte projekt.")
@@ -244,8 +263,14 @@ class MainWindowController:
             return
         payload = dlg.result_payload()
         assert payload is not None
+        updated_profile = replace(
+            stored.profile,
+            blacklist=payload.blacklist,
+            limits=replace(stored.profile.limits, max_tokens_per_file=payload.max_tokens_per_file, max_files=payload.max_files),
+            commands=replace(stored.profile.commands, test_command=payload.test_command, lint_command=payload.lint_command),
+        )
         updated = StoredProjectConfig(
-            profile=stored.profile,
+            profile=updated_profile,
             show_tooltips=payload.show_tooltips,
             gemini_url=payload.gemini_url,
             ai_studio_url=payload.ai_studio_url,
@@ -254,16 +279,20 @@ class MainWindowController:
         if save_res.is_fail:
             self._show_error("Nastavenia", save_res.error or "Uloženie nastavení zlyhalo.")
             return
+        self._apply_blacklist_to_tree(updated_profile.blacklist)
         self.view.set_tooltips_enabled(payload.show_tooltips)
-        self.view.set_status_text("Nastavenia URL odkazov boli uložené.")
+        self.view.set_status_text("Nastavenia projektu a blacklist boli uložené.")
+        self.handle_refresh_map()
 
     def handle_open_instructions_dialog(self) -> None:
-        """Otvorí dvojkartový dialóg Inštrukcie (Coding Rules a Inštrukcie)."""
+        """Otvorí dialóg Inštrukcie s kategóriami a uzamknutými systémovými inštrukciami."""
         cfg_res = self.container.project_workflow.load_config()
         if cfg_res.is_fail:
             self._show_error("Inštrukcie", cfg_res.error or "Najprv otvorte projekt.")
             return
         stored = cfg_res.unwrap()
+        rules_repo = self.container.project_workflow.rules_repo
+        bundle = rules_repo.load_instructions_bundle().unwrap_or(None)
         rules_text = self.container.project_workflow.load_rules().unwrap_or("")
         instr_text = self.container.project_workflow.load_overview().unwrap_or("")
         dlg = InstructionsDialog(
@@ -271,12 +300,17 @@ class MainWindowController:
             instructions_text=instr_text,
             show_tooltips=stored.show_tooltips,
             on_reset_rules=self.container.project_workflow.reset_rules,
+            bundle=bundle,
             parent=self.view,
         )
         if dlg.exec() != dlg.DialogCode.Accepted or dlg.result_payload() is None:
             return
         payload = dlg.result_payload()
         assert payload is not None
+        rules_repo.save_global_coding_rules(payload.global_coding_rules or payload.rules_text)
+        rules_repo.save_global_design_rules(payload.global_design_rules)
+        rules_repo.save_project_rules(payload.project_rules)
+        rules_repo.save_project_design_rules(payload.project_design_rules)
         save_res = self.container.project_workflow.save_rules_and_settings(
             stored.profile,
             payload.rules_text,
@@ -287,9 +321,9 @@ class MainWindowController:
             stored.show_tooltips,
         )
         if save_res.is_fail:
-            self._show_error("Inštrukcie", save_res.error or "Uloženie Coding Rules zlyhalo.")
+            self._show_error("Inštrukcie", save_res.error or "Uloženie inštrukcií zlyhalo.")
             return
-        self.view.set_status_text("Coding Rules boli uložené.")
+        self.view.set_status_text("Inštrukcie boli uložené.")
 
     def handle_save_questionnaire(self) -> None:
         """Uloží odpovede dotazníka cez WipWorkflow."""
@@ -300,15 +334,65 @@ class MainWindowController:
             return
         self.view.set_status_text("Odpovede dotazníka boli uložené.")
 
+    def handle_clipboard_scan_toggled(self, enabled: bool) -> None:
+        """Zapne alebo vypne 1-sekundové skenovanie schránky podľa kontraktu."""
+        if enabled:
+            self._clipboard_timer.start()
+            self.view.set_status_text("Automatické skenovanie schránky (1s) je zapnuté.")
+        else:
+            self._clipboard_timer.stop()
+            self.view.set_status_text("Automatické skenovanie schránky je vypnuté.")
+
+    def _on_clipboard_timer_tick(self) -> None:
+        clip_res = read_ai_response_from_clipboard()
+        if clip_res.is_fail:
+            return
+        raw = clip_res.unwrap()
+        if raw == self._last_scanned_clipboard or not is_contract_payload(raw):
+            return
+        self._last_scanned_clipboard = raw
+        self._submit_bg(
+            "clipboard_apply",
+            lambda _t: self.container.apply_workflow.process_clipboard_payload(raw),
+            "Spracúvam kontrakt zo schránky...",
+        )
+
+    def _apply_blacklist_to_tree(self, blacklist: object) -> None:
+        files = getattr(blacklist, "files", ())
+        dirs = getattr(blacklist, "dirs", ())
+        exts = blacklist.normalized_extensions() if hasattr(blacklist, "normalized_extensions") else ()
+        self.view.file_tree.set_blacklist_patterns((*files, *dirs, *exts))
+
+    def _confirm_and_open_next_prompt(self, raw_payload: str) -> None:
+        summary = extract_contract_summary(raw_payload)
+        reply = QMessageBox.question(
+            self.view,
+            "Pokračovať v úlohe?",
+            f"Odpoveď bola spracovaná a uložená do WIP.\n\n{summary}\n\nSkopírovať prompt a otvoriť AI v prehliadači?",
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+        cfg_res = self.container.project_workflow.load_config()
+        root_dir = Path(cfg_res.unwrap().profile.root_path) if cfg_res.is_ok else Path(".")
+        out_files = sorted((root_dir / ".codeup" / "out").glob("prompt_*.txt"))
+        if out_files:
+            copy_prompt_files_to_clipboard(out_files)
+        elif (root_dir / "prompt.txt").is_file():
+            copy_prompt_text_to_clipboard((root_dir / "prompt.txt").read_text(encoding="utf-8"))
+        ai_url = cfg_res.unwrap().gemini_url if cfg_res.is_ok else "https://gemini.google.com"
+        open_ai_in_browser(ai_url)
+
     def shutdown(self) -> None:
-        """Čisto ukončí pracovné vlákno runnera."""
+        """Čisto ukončí časovač, watcher a pracovné vlákno runnera."""
+        self._clipboard_timer.stop()
+        self.view.file_tree.stop_watching()
         self.container.task_runner.shutdown(wait=True)
 
     def _submit_bg[T](self, op_name: str, fn: Callable[[CancelToken], Result[T]], busy_text: str) -> None:
         self.view.set_busy(True, busy_text)
         self.container.task_runner.submit(fn, on_done=lambda res: self.signals.background_result_ready.emit(op_name, res))
 
-    def _on_background_result(self, _op_name: str, result: Result[_BgPayload]) -> None:
+    def _on_background_result(self, op_name: str, result: Result[_BgPayload]) -> None:
         self.view.set_busy(False)
         if result.is_fail:
             self.view.set_status_text(result.error or "Operácia zlyhala.")
@@ -326,6 +410,8 @@ class MainWindowController:
                 self._apply_pack_result(payload)
             case ApplyResult():
                 self._apply_patch_result(payload)
+                if op_name == "clipboard_apply":
+                    self._confirm_and_open_next_prompt(self._last_scanned_clipboard)
             case VerifyResult():
                 self._apply_verify_result(payload)
 
@@ -347,6 +433,8 @@ class MainWindowController:
     def _apply_open_project_result(self, res: OpenProjectResult) -> None:
         self.view.set_project_header(res.config.profile.name, res.config.profile.platform.value)
         self.view.set_tooltips_enabled(res.config.show_tooltips)
+        self._apply_blacklist_to_tree(res.config.profile.blacklist)
+        self.view.file_tree.watch_directory(Path(res.config.profile.root_path))
         self._apply_map_snapshot([e.rel_path for e in res.map_snapshot.entries], res.overview_markdown, preserve_checked=False)
         self.view.set_undo_count(self.container.apply_workflow.undo_count())
         rec = self.container.project_workflow.record_recent_project()
