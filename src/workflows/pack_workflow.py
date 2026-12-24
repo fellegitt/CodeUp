@@ -92,7 +92,7 @@ class PackWorkflow:
             return Result.fail(rules_res.error or "Chýbajú Coding Rules.", rules_res.error_code or "RULES_ERROR")
         wip_res = self.wip_repo.load()
         wip_state = wip_res.unwrap() if wip_res.is_ok else RepoWipState()
-        if wip_res.is_fail and wip_res.error_code != "FILE_NOT_FOUND":
+        if wip_res.is_fail and wip_res.error_code not in ("NOT_FOUND", "FILE_NOT_FOUND"):
             return Result.fail(wip_res.error or "Chyba čítania WIP.", wip_res.error_code or "WIP_ERROR")
         resolved_files = tuple(dict.fromkeys(selected_files)) if selected_files is not None else _auto_select_from_wip(wip_state)
         src_res = self._load_source_files(resolved_files)

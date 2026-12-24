@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 49,
-    "py_count": 44,
-    "total_loc": 5841,
+    "files_count": 60,
+    "py_count": 55,
+    "total_loc": 7214,
     "max_cc": 29,
-    "avg_cc": 8.41
+    "avg_cc": 8.87
   },
   "files": {
     ".gitignore": {
@@ -85,6 +85,51 @@
       "imports": [],
       "imported_by": []
     },
+    "src/bootstrap.py": {
+      "fp": "",
+      "loc": 98,
+      "cc": 2,
+      "updated_at": "2026-12-24T15:56:00",
+      "imports": [
+        "src/background/task_runner.py",
+        "src/repositories/config_repo.py",
+        "src/repositories/map_repo.py",
+        "src/repositories/project_fs_repo.py",
+        "src/repositories/rules_repo.py",
+        "src/repositories/wip_repo.py",
+        "src/services/command_runner.py",
+        "src/workflows/apply_workflow.py",
+        "src/workflows/pack_workflow.py",
+        "src/workflows/project_workflow.py",
+        "src/workflows/verify_workflow.py",
+        "src/workflows/wip_workflow.py"
+      ],
+      "imported_by": [
+        "tests/test_workflows_integration.py"
+      ]
+    },
+    "src/background/__init__.py": {
+      "fp": "",
+      "loc": 2,
+      "cc": 1,
+      "updated_at": "2026-12-24T15:56:01",
+      "imports": [],
+      "imported_by": []
+    },
+    "src/background/task_runner.py": {
+      "fp": "",
+      "loc": 168,
+      "cc": 7,
+      "updated_at": "2026-12-24T15:56:01",
+      "imports": [
+        "src/domain/result.py"
+      ],
+      "imported_by": [
+        "src/bootstrap.py",
+        "src/workflows/protocols.py",
+        "tests/test_workflows_integration.py"
+      ]
+    },
     "src/domain/__init__.py": {
       "fp": "",
       "loc": 0,
@@ -131,13 +176,17 @@
         "src/services/prompt_renderer.py",
         "src/services/response_parser.py",
         "src/services/wip_state_engine.py",
+        "src/workflows/apply_workflow.py",
+        "src/workflows/pack_workflow.py",
+        "src/workflows/wip_workflow.py",
         "tests/conftest.py",
         "tests/test_domain.py",
         "tests/test_project_detector_and_mapper.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py",
         "tests/test_response_and_patch.py",
-        "tests/test_wip_state_and_questionnaire.py"
+        "tests/test_wip_state_and_questionnaire.py",
+        "tests/test_workflows_integration.py"
       ]
     },
     "src/domain/models_patch.py": {
@@ -156,6 +205,9 @@
         "src/services/prompt_renderer.py",
         "src/services/response_parser.py",
         "src/services/wip_state_engine.py",
+        "src/workflows/protocols.py",
+        "src/workflows/verify_workflow.py",
+        "src/workflows/wip_workflow.py",
         "tests/conftest.py",
         "tests/test_domain.py",
         "tests/test_prompt_splitter_and_renderer.py",
@@ -176,11 +228,15 @@
         "src/repositories/config_repo.py",
         "src/services/project_detector.py",
         "src/services/prompt_renderer.py",
+        "src/workflows/project_workflow.py",
+        "src/workflows/protocols.py",
+        "src/workflows/verify_workflow.py",
         "tests/conftest.py",
         "tests/test_domain.py",
         "tests/test_project_detector_and_mapper.py",
         "tests/test_prompt_splitter_and_renderer.py",
-        "tests/test_repositories.py"
+        "tests/test_repositories.py",
+        "tests/test_workflows_integration.py"
       ]
     },
     "src/domain/models_wip.py": {
@@ -197,11 +253,15 @@
         "src/services/prompt_renderer.py",
         "src/services/response_parser.py",
         "src/services/wip_state_engine.py",
+        "src/workflows/apply_workflow.py",
+        "src/workflows/verify_workflow.py",
+        "src/workflows/wip_workflow.py",
         "tests/conftest.py",
         "tests/test_domain.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py",
-        "tests/test_wip_state_and_questionnaire.py"
+        "tests/test_wip_state_and_questionnaire.py",
+        "tests/test_workflows_integration.py"
       ]
     },
     "src/domain/result.py": {
@@ -211,6 +271,7 @@
       "updated_at": "2026-12-24T15:29:31",
       "imports": [],
       "imported_by": [
+        "src/background/task_runner.py",
         "src/repositories/config_repo.py",
         "src/repositories/fs_atomic.py",
         "src/repositories/map_repo.py",
@@ -226,7 +287,14 @@
         "src/services/prompt_splitter.py",
         "src/services/response_parser.py",
         "src/services/wip_state_engine.py",
-        "tests/test_domain.py"
+        "src/workflows/apply_workflow.py",
+        "src/workflows/pack_workflow.py",
+        "src/workflows/project_workflow.py",
+        "src/workflows/protocols.py",
+        "src/workflows/verify_workflow.py",
+        "src/workflows/wip_workflow.py",
+        "tests/test_domain.py",
+        "tests/test_workflows_integration.py"
       ]
     },
     "src/repositories/__init__.py": {
@@ -250,6 +318,9 @@
         "src/repositories/fs_atomic.py"
       ],
       "imported_by": [
+        "src/bootstrap.py",
+        "src/workflows/project_workflow.py",
+        "src/workflows/protocols.py",
         "tests/test_repositories.py"
       ]
     },
@@ -282,6 +353,7 @@
         "src/repositories/fs_atomic.py"
       ],
       "imported_by": [
+        "src/bootstrap.py",
         "tests/test_repositories.py"
       ]
     },
@@ -297,6 +369,8 @@
         "src/utils/path_utils.py"
       ],
       "imported_by": [
+        "src/bootstrap.py",
+        "src/workflows/protocols.py",
         "tests/test_repositories.py"
       ]
     },
@@ -311,6 +385,7 @@
         "src/repositories/fs_atomic.py"
       ],
       "imported_by": [
+        "src/bootstrap.py",
         "tests/test_repositories.py"
       ]
     },
@@ -328,6 +403,12 @@
         "src/repositories/fs_atomic.py"
       ],
       "imported_by": [
+        "src/bootstrap.py",
+        "src/workflows/apply_workflow.py",
+        "src/workflows/pack_workflow.py",
+        "src/workflows/protocols.py",
+        "src/workflows/verify_workflow.py",
+        "src/workflows/wip_workflow.py",
         "tests/test_repositories.py"
       ]
     },
@@ -351,6 +432,7 @@
         "src/utils/text_utils.py"
       ],
       "imported_by": [
+        "src/bootstrap.py",
         "src/services/wip_state_engine.py",
         "tests/test_wip_state_and_questionnaire.py"
       ]
@@ -367,6 +449,9 @@
         "src/utils/text_utils.py"
       ],
       "imported_by": [
+        "src/workflows/apply_workflow.py",
+        "src/workflows/project_workflow.py",
+        "src/workflows/verify_workflow.py",
         "tests/test_project_detector_and_mapper.py"
       ]
     },
@@ -383,6 +468,7 @@
         "src/utils/text_utils.py"
       ],
       "imported_by": [
+        "src/workflows/apply_workflow.py",
         "tests/test_response_and_patch.py"
       ]
     },
@@ -398,6 +484,9 @@
       ],
       "imported_by": [
         "src/services/overview_generator.py",
+        "src/workflows/apply_workflow.py",
+        "src/workflows/project_workflow.py",
+        "src/workflows/verify_workflow.py",
         "tests/test_project_detector_and_mapper.py"
       ]
     },
@@ -412,6 +501,9 @@
       ],
       "imported_by": [
         "src/services/overview_generator.py",
+        "src/workflows/apply_workflow.py",
+        "src/workflows/project_workflow.py",
+        "src/workflows/verify_workflow.py",
         "tests/test_project_detector_and_mapper.py"
       ]
     },
@@ -431,6 +523,7 @@
         "src/utils/token_utils.py"
       ],
       "imported_by": [
+        "src/workflows/pack_workflow.py",
         "tests/test_prompt_splitter_and_renderer.py"
       ]
     },
@@ -447,6 +540,7 @@
         "src/utils/token_utils.py"
       ],
       "imported_by": [
+        "src/workflows/pack_workflow.py",
         "tests/test_prompt_splitter_and_renderer.py"
       ]
     },
@@ -465,6 +559,7 @@
         "src/utils/text_utils.py"
       ],
       "imported_by": [
+        "src/workflows/apply_workflow.py",
         "tests/test_response_and_patch.py"
       ]
     },
@@ -482,7 +577,11 @@
         "src/utils/text_utils.py"
       ],
       "imported_by": [
-        "tests/test_wip_state_and_questionnaire.py"
+        "src/workflows/apply_workflow.py",
+        "src/workflows/verify_workflow.py",
+        "src/workflows/wip_workflow.py",
+        "tests/test_wip_state_and_questionnaire.py",
+        "tests/test_workflows_integration.py"
       ]
     },
     "src/utils/json_utils.py": {
@@ -539,6 +638,138 @@
         "src/services/prompt_splitter.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_utils.py"
+      ]
+    },
+    "src/workflows/__init__.py": {
+      "fp": "",
+      "loc": 2,
+      "cc": 1,
+      "updated_at": "2026-12-24T15:56:01",
+      "imports": [],
+      "imported_by": []
+    },
+    "src/workflows/apply_workflow.py": {
+      "fp": "",
+      "loc": 154,
+      "cc": 20,
+      "updated_at": "2026-12-24T15:56:01",
+      "imports": [
+        "src/domain/enums.py",
+        "src/domain/models_wip.py",
+        "src/domain/result.py",
+        "src/repositories/wip_repo.py",
+        "src/services/overview_generator.py",
+        "src/services/patch_planner.py",
+        "src/services/project_detector.py",
+        "src/services/project_mapper.py",
+        "src/services/response_parser.py",
+        "src/services/wip_state_engine.py",
+        "src/workflows/protocols.py",
+        "src/workflows/wip_workflow.py"
+      ],
+      "imported_by": [
+        "src/bootstrap.py"
+      ]
+    },
+    "src/workflows/pack_workflow.py": {
+      "fp": "",
+      "loc": 140,
+      "cc": 28,
+      "updated_at": "2026-12-24T15:56:01",
+      "imports": [
+        "src/domain/enums.py",
+        "src/domain/result.py",
+        "src/repositories/wip_repo.py",
+        "src/services/prompt_renderer.py",
+        "src/services/prompt_splitter.py",
+        "src/workflows/protocols.py",
+        "src/workflows/wip_workflow.py"
+      ],
+      "imported_by": [
+        "src/bootstrap.py"
+      ]
+    },
+    "src/workflows/project_workflow.py": {
+      "fp": "",
+      "loc": 161,
+      "cc": 22,
+      "updated_at": "2026-12-24T15:56:01",
+      "imports": [
+        "src/domain/models_project.py",
+        "src/domain/result.py",
+        "src/repositories/config_repo.py",
+        "src/services/overview_generator.py",
+        "src/services/project_detector.py",
+        "src/services/project_mapper.py",
+        "src/workflows/protocols.py"
+      ],
+      "imported_by": [
+        "src/bootstrap.py"
+      ]
+    },
+    "src/workflows/protocols.py": {
+      "fp": "",
+      "loc": 87,
+      "cc": 2,
+      "updated_at": "2026-12-24T15:56:01",
+      "imports": [
+        "src/background/task_runner.py",
+        "src/domain/models_patch.py",
+        "src/domain/models_project.py",
+        "src/domain/result.py",
+        "src/repositories/config_repo.py",
+        "src/repositories/project_fs_repo.py",
+        "src/repositories/wip_repo.py"
+      ],
+      "imported_by": [
+        "src/workflows/apply_workflow.py",
+        "src/workflows/pack_workflow.py",
+        "src/workflows/project_workflow.py",
+        "src/workflows/verify_workflow.py",
+        "src/workflows/wip_workflow.py"
+      ]
+    },
+    "src/workflows/verify_workflow.py": {
+      "fp": "",
+      "loc": 140,
+      "cc": 9,
+      "updated_at": "2026-12-24T15:56:01",
+      "imports": [
+        "src/domain/models_patch.py",
+        "src/domain/models_project.py",
+        "src/domain/models_wip.py",
+        "src/domain/result.py",
+        "src/repositories/wip_repo.py",
+        "src/services/overview_generator.py",
+        "src/services/project_detector.py",
+        "src/services/project_mapper.py",
+        "src/services/wip_state_engine.py",
+        "src/workflows/protocols.py",
+        "src/workflows/wip_workflow.py"
+      ],
+      "imported_by": [
+        "src/bootstrap.py"
+      ]
+    },
+    "src/workflows/wip_workflow.py": {
+      "fp": "",
+      "loc": 176,
+      "cc": 10,
+      "updated_at": "2026-12-24T15:56:01",
+      "imports": [
+        "src/domain/enums.py",
+        "src/domain/models_patch.py",
+        "src/domain/models_wip.py",
+        "src/domain/result.py",
+        "src/repositories/wip_repo.py",
+        "src/services/wip_state_engine.py",
+        "src/workflows/protocols.py"
+      ],
+      "imported_by": [
+        "src/bootstrap.py",
+        "src/workflows/apply_workflow.py",
+        "src/workflows/pack_workflow.py",
+        "src/workflows/verify_workflow.py"
       ]
     },
     "tests/conftest.py": {
@@ -670,6 +901,22 @@
         "src/domain/enums.py",
         "src/domain/models_wip.py",
         "src/services/command_runner.py",
+        "src/services/wip_state_engine.py"
+      ],
+      "imported_by": []
+    },
+    "tests/test_workflows_integration.py": {
+      "fp": "",
+      "loc": 245,
+      "cc": 16,
+      "updated_at": "2026-12-24T15:56:01",
+      "imports": [
+        "src/background/task_runner.py",
+        "src/bootstrap.py",
+        "src/domain/enums.py",
+        "src/domain/models_project.py",
+        "src/domain/models_wip.py",
+        "src/domain/result.py",
         "src/services/wip_state_engine.py"
       ],
       "imported_by": []

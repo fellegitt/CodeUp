@@ -14,6 +14,9 @@ root/
  rules/
   default_coding_rules.md
  src/
+  bootstrap.py
+  background/
+   task_runner.py
   domain/
    constants.py
    enums.py
@@ -43,6 +46,13 @@ root/
    path_utils.py
    text_utils.py
    token_utils.py
+  workflows/
+   apply_workflow.py
+   pack_workflow.py
+   project_workflow.py
+   protocols.py
+   verify_workflow.py
+   wip_workflow.py
  tests/
   conftest.py
   test_architecture_guards.py
@@ -54,4 +64,5 @@ root/
   test_response_and_patch.py
   test_utils.py
   test_wip_state_and_questionnaire.py
+  test_workflows_integration.py
 src/gui/icons/ (71 icons)

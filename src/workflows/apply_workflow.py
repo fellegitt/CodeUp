@@ -98,7 +98,7 @@ class ApplyWorkflow:
             res = self.fs_repo.read_file(rel_path)
             if res.is_ok:
                 snapshot[rel_path] = res.unwrap()
-            elif res.error_code != "FILE_NOT_FOUND":
+            elif res.error_code not in ("NOT_FOUND", "FILE_NOT_FOUND"):
                 return Result.fail(res.error or f"Chyba čítania {rel_path}.", res.error_code or "IO_ERROR")
         return Result.ok(snapshot)
 
@@ -115,7 +115,7 @@ class ApplyWorkflow:
 
     def _apply_wip_and_metadata(self, parsed: ParsedAiResponse) -> Result[RepoWipState]:
         loaded = self.wip_repo.load()
-        if loaded.is_fail and loaded.error_code != "FILE_NOT_FOUND":
+        if loaded.is_fail and loaded.error_code not in ("NOT_FOUND", "FILE_NOT_FOUND"):
             return Result.fail(loaded.error or "Chyba čítania WIP.", loaded.error_code or "WIP_ERROR")
         base_repo = loaded.unwrap() if loaded.is_ok else RepoWipState()
         merged_tasks = _merge_wip_updates(base_repo.tasks, parsed.wip_updates)

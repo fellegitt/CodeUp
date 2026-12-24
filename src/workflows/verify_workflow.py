@@ -101,7 +101,7 @@ class VerifyWorkflow:
 
     def _update_wip_state(self, report: VerifyReport) -> Result[tuple[RepoWipState, EngineRoundStats]]:
         loaded = self.wip_repo.load()
-        if loaded.is_fail and loaded.error_code != "FILE_NOT_FOUND":
+        if loaded.is_fail and loaded.error_code not in ("NOT_FOUND", "FILE_NOT_FOUND"):
             return Result.fail(loaded.error or "Chyba čítania WIP.", loaded.error_code or "WIP_ERROR")
         prev_repo = loaded.unwrap() if loaded.is_ok else RepoWipState()
         prev_engine = repo_to_engine_state(prev_repo)

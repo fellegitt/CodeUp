@@ -95,7 +95,7 @@ class WipWorkflow:
         res = self.wip_repo.load()
         if res.is_ok:
             return res
-        if res.error_code == "FILE_NOT_FOUND":
+        if res.error_code in ("NOT_FOUND", "FILE_NOT_FOUND"):
             return Result.ok(RepoWipState())
         return res
 

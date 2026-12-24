@@ -148,7 +148,7 @@ class ProjectWorkflow:
         existing = self.config_repo.load_config()
         if existing.is_ok:
             return existing, False
-        if existing.error_code != "FILE_NOT_FOUND":
+        if existing.error_code not in ("NOT_FOUND", "FILE_NOT_FOUND"):
             return existing, False
         project_name = (name or self.project_root.name).strip()
         prof_res = build_project_profile(project_name, self.project_root, custom_commands=custom_commands)
