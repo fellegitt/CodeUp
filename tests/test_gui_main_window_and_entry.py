@@ -3,6 +3,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
+pytest.importorskip("PySide6")
+
 from PySide6.QtWidgets import QApplication
 
 from src.domain.enums import ImprovementCategory, QuestionType, WipStatus

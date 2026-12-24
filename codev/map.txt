@@ -15,6 +15,7 @@ root/
   default_coding_rules.md
  src/
   bootstrap.py
+  main.py
   background/
    task_runner.py
   domain/
@@ -24,6 +25,20 @@ root/
    models_project.py
    models_wip.py
    result.py
+  gui/
+   components/
+    clipboard_io.py
+    file_tree.py
+   dialogs/
+    overview_dialog.py
+    rules_editor.py
+   icons/ (71 icons)
+   main_window/
+    events.py
+    signals.py
+    view.py
+   theme/
+    stylesheet.py
   repositories/
    config_repo.py
    fs_atomic.py
@@ -57,6 +72,9 @@ root/
   conftest.py
   test_architecture_guards.py
   test_domain.py
+  test_gui_components_and_dialogs.py
+  test_gui_main_window_and_entry.py
+  test_gui_theme_and_clipboard.py
   test_imports.py
   test_project_detector_and_mapper.py
   test_prompt_splitter_and_renderer.py
@@ -65,4 +83,3 @@ root/
   test_utils.py
   test_wip_state_and_questionnaire.py
   test_workflows_integration.py
-src/gui/icons/ (71 icons)
