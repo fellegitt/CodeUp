@@ -4,21 +4,26 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from uuid import uuid4
 
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from src.bootstrap import AppContainer, build_app_container
 from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
+from src.domain.models_wip import WipTask
 from src.domain.result import Result
 from src.gui.components.clipboard_io import copy_prompt_files_to_clipboard, read_ai_response_from_clipboard
 from src.gui.dialogs.overview_dialog import OverviewDialog
 from src.gui.dialogs.rules_editor import RulesEditorDialog
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.main_window.view import MainWindowView
+from src.repositories.wip_repo import WipState as RepoWipState
+from src.services.wip_state_engine import WipState as EngineWipState, compute_round_stats
 from src.workflows.apply_workflow import ApplyResult
 from src.workflows.pack_workflow import PackResult
 from src.workflows.project_workflow import MapAndOverviewResult, OpenProjectResult
 from src.workflows.verify_workflow import VerifyResult
+from src.workflows.wip_workflow import repo_to_engine_state
 
 _LOG = logging.getLogger(__name__)
 
@@ -37,6 +42,8 @@ class MainWindowController:
         self.signals = signals
         self._last_test_targets: tuple[str, ...] = ()
         self._last_overview_md: str = ""
+        self._round_number = 0
+        self._prev_engine_state: EngineWipState | None = None
         self._wire_signals()
 
     def _wire_signals(self) -> None:
@@ -50,6 +57,7 @@ class MainWindowController:
         self.signals.run_tests_requested.connect(self.handle_run_tests)
         self.signals.open_rules_editor_requested.connect(self.handle_open_rules_editor)
         self.signals.open_overview_dialog_requested.connect(self.handle_open_overview_dialog)
+        self.signals.add_wip_task_requested.connect(self.handle_add_wip_task)
         self.signals.toggle_priority_requested.connect(self.handle_toggle_priority)
         self.signals.clear_completed_requested.connect(self.handle_clear_completed)
         self.signals.approve_proposal_requested.connect(self.handle_approve_proposal)
@@ -181,6 +189,14 @@ class MainWindowController:
         if dlg.audit_requested:
             self.handle_pack(audit_mode=True)
 
+    def handle_add_wip_task(self, title: str) -> None:
+        """Pridá novú používateľskú úlohu do WIP fronty."""
+        clean_title = title.strip()
+        if not clean_title:
+            return
+        task = WipTask(task_id=f"user-{uuid4().hex[:8]}", title=clean_title)
+        self._refresh_wip_from_result(self.container.wip_workflow.add_task(task))
+
     def handle_toggle_priority(self, task_id: str) -> None:
         if not task_id:
             return
@@ -264,9 +280,7 @@ class MainWindowController:
         self._last_test_targets = res.test_targets
         if res.need_files:
             self.view.file_tree.set_checked_files(res.need_files)
-        self.view.render_wip_tasks(res.wip_state.tasks)
-        self.view.render_proposals(res.wip_state.improvements)
-        self.view.render_questionnaire(res.wip_state.questionnaire)
+        self._update_wip_ui(res.wip_state, increment_round=True)
         self.view.set_status_text("AI odpoveď aplikovaná. Undo snapshot je uložený.")
         self.handle_refresh_map()
 
@@ -276,16 +290,24 @@ class MainWindowController:
         if res.report.error_output:
             lines.append(res.report.error_output)
         self.view.set_test_output("\n".join(lines) or "Žiadne testy neboli nakonfigurované.")
-        self.view.render_wip_tasks(res.wip_state.tasks)
+        self._update_wip_ui(res.wip_state, increment_round=False)
         self.view.set_status_text("Testy dokončené." if res.report.passed else "Testy zlyhali.")
 
     def _reload_wip_view(self) -> None:
         wip_res = self.container.wip_workflow.load_state()
         if wip_res.is_ok:
-            state = wip_res.unwrap()
-            self.view.render_wip_tasks(state.tasks)
-            self.view.render_proposals(state.improvements)
-            self.view.render_questionnaire(state.questionnaire)
+            self._update_wip_ui(wip_res.unwrap(), increment_round=False)
+
+    def _update_wip_ui(self, state: RepoWipState, increment_round: bool) -> None:
+        curr_engine = repo_to_engine_state(state)
+        if increment_round:
+            self._round_number += 1
+        stats = compute_round_stats(self._prev_engine_state, curr_engine, self._round_number)
+        self._prev_engine_state = curr_engine
+        self.view.render_round_stats(stats)
+        self.view.render_wip_tasks(state.tasks)
+        self.view.render_proposals(state.improvements)
+        self.view.render_questionnaire(state.questionnaire)
 
     def _refresh_wip_from_result(self, res: Result[object]) -> None:
         if res.is_fail:

@@ -3,8 +3,11 @@
 root/
  .gitignore
  config.json
+ prompt.txt
  pyproject.toml
  requirements.txt
+ docs/
+  OVERVIEW.md
  installer/
   run.pyw
   src/
@@ -29,6 +32,8 @@ root/
    components/
     clipboard_io.py
     file_tree.py
+    questionnaire_panel.py
+    wip_card_panel.py
    dialogs/
     overview_dialog.py
     rules_editor.py
@@ -74,6 +79,7 @@ root/
   test_domain.py
   test_gui_components_and_dialogs.py
   test_gui_main_window_and_entry.py
+  test_gui_smoke.py
   test_gui_theme_and_clipboard.py
   test_imports.py
   test_project_detector_and_mapper.py

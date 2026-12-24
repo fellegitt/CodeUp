@@ -61,6 +61,44 @@ Traceback (most recent call last):
     from PySide6.QtCore import Qt, Signal
 ModuleNotFoundError: No module named 'PySide6'
 ```
+- Modul `src.gui.components.questionnaire_panel` (src/gui/components/questionnaire_panel.py): No module named 'PySide6'
+```
+Traceback (most recent call last):
+  File "<string>", line 6, in <module>
+    importlib.import_module(m)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Users\tibor.PC\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py", line 88, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1398, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1371, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1342, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 938, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 759, in exec_module
+  File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
+  File "D:\Dev\CodeUp\src\gui\components\questionnaire_panel.py", line 5, in <module>
+    from PySide6.QtCore import Qt, Signal
+ModuleNotFoundError: No module named 'PySide6'
+```
+- Modul `src.gui.components.wip_card_panel` (src/gui/components/wip_card_panel.py): No module named 'PySide6'
+```
+Traceback (most recent call last):
+  File "<string>", line 6, in <module>
+    importlib.import_module(m)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Users\tibor.PC\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py", line 88, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1398, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1371, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1342, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 938, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 759, in exec_module
+  File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
+  File "D:\Dev\CodeUp\src\gui\components\wip_card_panel.py", line 5, in <module>
+    from PySide6.QtCore import Qt, Signal
+ModuleNotFoundError: No module named 'PySide6'
+```
 - Modul `src.gui.dialogs.overview_dialog` (src/gui/dialogs/overview_dialog.py): No module named 'PySide6'
 ```
 Traceback (most recent call last):
@@ -118,7 +156,7 @@ Traceback (most recent call last):
   File "<frozen importlib._bootstrap>", line 938, in _load_unlocked
   File "<frozen importlib._bootstrap_external>", line 759, in exec_module
   File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
-  File "D:\Dev\CodeUp\src\gui\main_window\events.py", line 8, in <module>
+  File "D:\Dev\CodeUp\src\gui\main_window\events.py", line 9, in <module>
     from PySide6.QtWidgets import QFileDialog, QMessageBox
 ModuleNotFoundError: No module named 'PySide6'
 ```
@@ -261,6 +299,101 @@ class FileTreePanel(QWidget):
 ```
 
 
+### src/gui/components/questionnaire_panel.py (skeleton)
+```python
+from __future__ import annotations
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QButtonGroup, QCheckBox, QFrame, QLabel, QLineEdit, QPushButton, QRadioButton, QScrollArea, QVBoxLayout, QWidget
+from src.domain.enums import QuestionType
+from src.domain.models_wip import QuestionItem, Questionnaire
+from src.gui.theme.stylesheet import apply_tooltip
+from src.services.wip_state_engine import QuestionAnswer
+
+class QuestionnairePanel(QWidget):
+    """Dynamický panel dotazníka s podporou 3 typov otázok a komentárov."""
+    save_requested = Signal()
+
+    def __init__(self, parent: QWidget | None=None) -> None:
+        pass
+
+    def _build_ui(self) -> None:
+        pass
+
+    def render_questionnaire(self, questionnaire: Questionnaire | None) -> None:
+        """Dynamicky vykreslí prijaté otázky alebo prázdny stav dotazníka."""
+        pass
+
+    def _add_question_widget(self, question: QuestionItem) -> None:
+        pass
+
+    def _build_choice_control(self, box: QFrame, vbox: QVBoxLayout, question: QuestionItem) -> object:
+        pass
+
+    def collect_answers(self) -> tuple[list[QuestionAnswer], str]:
+        """Zozbiera vybrané odpovede a komentáre zo všetkých otázok."""
+        pass
+
+    def set_tooltips_enabled(self, enabled: bool) -> None:
+        """Nastaví alebo skryje slovenské tooltipy panelu dotazníka."""
+        pass
+```
+
+
+### src/gui/components/wip_card_panel.py (skeleton)
+```python
+from __future__ import annotations
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget
+from src.domain.enums import ImprovementCategory
+from src.domain.models_wip import ImprovementProposal, WipTask
+from src.gui.theme.stylesheet import apply_tooltip
+from src.services.wip_state_engine import PRIORITY_PREFIX, RoundStats, is_high_priority
+_VISIBLE_PROPOSAL_CATEGORIES = frozenset({ImprovementCategory.UI_UX, ImprovementCategory.WORKFLOW, ImprovementCategory.SIMPLICITY})
+
+class WipCardPanel(QWidget):
+    """Kompaktná WIP karta s prehľadom kola, krokmi a návrhmi vylepšení."""
+    add_task_requested = Signal(str)
+    toggle_priority_requested = Signal(str)
+    clear_completed_requested = Signal()
+    approve_proposal_requested = Signal(str)
+    reject_proposal_requested = Signal(str)
+
+    def __init__(self, parent: QWidget | None=None) -> None:
+        pass
+
+    def _build_ui(self) -> None:
+        pass
+
+    def _connect_signals(self) -> None:
+        pass
+
+    def _emit_add_task(self) -> None:
+        pass
+
+    def _emit_toggle_priority(self) -> None:
+        pass
+
+    def render_round_stats(self, stats: RoundStats) -> None:
+        """Aktualizuje horný pruh štatistík aktuálneho kola."""
+        pass
+
+    def render_tasks(self, tasks: tuple[WipTask, ...]) -> None:
+        """Vykreslí WIP kroky s indikátorom priority [!] a textovým odznakom stavu."""
+        pass
+
+    def render_proposals(self, proposals: tuple[ImprovementProposal, ...]) -> None:
+        """Vykreslí návrhy vylepšení s 1-klik tlačidlami Pridať do WIP a Zamietnuť."""
+        pass
+
+    def _add_proposal_row(self, prop: ImprovementProposal) -> None:
+        pass
+
+    def set_tooltips_enabled(self, enabled: bool) -> None:
+        """Nastaví alebo skryje slovenské tooltipy všetkých prvkov WIP karty."""
+        pass
+```
+
+
 ### src/gui/dialogs/overview_dialog.py (skeleton)
 ```python
 from __future__ import annotations
@@ -338,19 +471,24 @@ class RulesEditorDialog(QDialog):
 from __future__ import annotations
 import logging
 from pathlib import Path
+from uuid import uuid4
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 from src.bootstrap import AppContainer, build_app_container
 from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
+from src.domain.models_wip import WipTask
 from src.domain.result import Result
 from src.gui.components.clipboard_io import copy_prompt_files_to_clipboard, read_ai_response_from_clipboard
 from src.gui.dialogs.overview_dialog import OverviewDialog
 from src.gui.dialogs.rules_editor import RulesEditorDialog
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.main_window.view import MainWindowView
+from src.repositories.wip_repo import WipState as RepoWipState
+from src.services.wip_state_engine import WipState as EngineWipState, compute_round_stats
 from src.workflows.apply_workflow import ApplyResult
 from src.workflows.pack_workflow import PackResult
 from src.workflows.project_workflow import MapAndOverviewResult, OpenProjectResult
 from src.workflows.verify_workflow import VerifyResult
+from src.workflows.wip_workflow import repo_to_engine_state
 _LOG = logging.getLogger(__name__)
 
 class MainWindowController:
@@ -402,6 +540,10 @@ class MainWindowController:
         """Otvorí dialóg s docs/OVERVIEW.md a možnosťou spustiť Overview Audit."""
         pass
 
+    def handle_add_wip_task(self, title: str) -> None:
+        """Pridá novú používateľskú úlohu do WIP fronty."""
+        pass
+
     def handle_toggle_priority(self, task_id: str) -> None:
         pass
 
@@ -445,6 +587,9 @@ class MainWindowController:
     def _reload_wip_view(self) -> None:
         pass
 
+    def _update_wip_ui(self, state: RepoWipState, increment_round: bool) -> None:
+        pass
+
     def _refresh_wip_from_result(self, res: Result[object]) -> None:
         pass
 
@@ -470,6 +615,7 @@ class MainWindowSignals(QObject):
     run_tests_requested = Signal()
     open_rules_editor_requested = Signal()
     open_overview_dialog_requested = Signal()
+    add_wip_task_requested = Signal(str)
     toggle_priority_requested = Signal(str)
     clear_completed_requested = Signal()
     approve_proposal_requested = Signal(str)
@@ -483,13 +629,14 @@ class MainWindowSignals(QObject):
 ```python
 from __future__ import annotations
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QButtonGroup, QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QPlainTextEdit, QPushButton, QRadioButton, QScrollArea, QSplitter, QTabWidget, QVBoxLayout, QWidget
-from src.domain.enums import QuestionType
-from src.domain.models_wip import ImprovementProposal, Questionnaire, QuestionItem, WipTask
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QListWidget, QMainWindow, QPlainTextEdit, QPushButton, QSplitter, QTabWidget, QVBoxLayout, QWidget
+from src.domain.models_wip import ImprovementProposal, Questionnaire, WipTask
 from src.gui.components.file_tree import FileTreePanel
+from src.gui.components.questionnaire_panel import QuestionnairePanel
+from src.gui.components.wip_card_panel import WipCardPanel
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.theme.stylesheet import apply_tooltip
-from src.services.wip_state_engine import QuestionAnswer
+from src.services.wip_state_engine import QuestionAnswer, RoundStats
 
 class MainWindowView(QMainWindow):
     """Tri-panelové hlavné okno CodeUp bez biznisovej logiky."""
@@ -506,25 +653,20 @@ class MainWindowView(QMainWindow):
     def _build_center_panel(self) -> QFrame:
         pass
 
-    def _build_wip_tab(self) -> QWidget:
+    @property
+    def wip_list(self) -> QListWidget:
+        """Kompatibilný prístup k zoznamu WIP úloh."""
         pass
 
-    def _build_questionnaire_tab(self) -> QWidget:
+    @property
+    def proposals_list(self) -> QListWidget:
+        """Kompatibilný prístup k zoznamu návrhov vylepšení."""
         pass
 
     def _build_right_panel(self) -> QFrame:
         pass
 
     def _connect_signals(self) -> None:
-        pass
-
-    def _emit_toggle_priority(self) -> None:
-        pass
-
-    def _emit_approve_proposal(self) -> None:
-        pass
-
-    def _emit_reject_proposal(self) -> None:
         pass
 
     def set_tooltips_enabled(self, enabled: bool) -> None:
@@ -547,23 +689,24 @@ class MainWindowView(QMainWindow):
         """Nastaví text kompaktného výstupu lokálnych testov."""
         pass
 
+    def render_round_stats(self, stats: RoundStats) -> None:
+        """Vykreslí horný pruh štatistík kola vo WIP karte."""
+        pass
+
     def render_wip_tasks(self, tasks: tuple[WipTask, ...]) -> None:
-        """Vykreslí WIP úlohy do zoznamu v strednom paneli."""
+        """Vykreslí WIP úlohy do WIP karty v strednom paneli."""
         pass
 
     def render_proposals(self, proposals: tuple[ImprovementProposal, ...]) -> None:
-        """Vykreslí čakajúce návrhy na vylepšenie."""
+        """Vykreslí čakajúce návrhy na vylepšenie vo WIP karte."""
         pass
 
     def render_questionnaire(self, questionnaire: Questionnaire | None) -> None:
-        """Dynamicky vyrenderuje otázky dotazníka do stredného panelu."""
-        pass
-
-    def _add_question_widget(self, question: QuestionItem) -> None:
+        """Dynamicky vyrenderuje otázky dotazníka a pri novom dotazníku prepne kartu."""
         pass
 
     def collect_questionnaire_answers(self) -> tuple[list[QuestionAnswer], str]:
-        """Zozbiera odpovede z aktívnych ovládacích prvkov dotazníka."""
+        """Zozbiera odpovede z aktívneho panelu dotazníka."""
         pass
 ```
 

@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 77,
-    "py_count": 72,
-    "total_loc": 8709,
+    "files_count": 82,
+    "py_count": 75,
+    "total_loc": 9119,
     "max_cc": 29,
-    "avg_cc": 7.68
+    "avg_cc": 7.64
   },
   "files": {
     ".gitignore": {
@@ -15,11 +15,17 @@
     "config.json": {
       "updated_at": "2026-12-24T15:27:18"
     },
+    "prompt.txt": {
+      "updated_at": "2026-12-24T16:05:33"
+    },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
     },
     "requirements.txt": {
       "updated_at": "2026-12-24T15:27:18"
+    },
+    "docs/OVERVIEW.md": {
+      "updated_at": "2026-12-24T16:05:33"
     },
     "installer/run.pyw": {
       "fp": "",
@@ -107,6 +113,7 @@
       "imported_by": [
         "src/gui/main_window/events.py",
         "src/main.py",
+        "tests/test_gui_smoke.py",
         "tests/test_workflows_integration.py"
       ]
     },
@@ -188,7 +195,8 @@
         "src/domain/models_patch.py",
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
-        "src/gui/main_window/view.py",
+        "src/gui/components/questionnaire_panel.py",
+        "src/gui/components/wip_card_panel.py",
         "src/repositories/config_repo.py",
         "src/repositories/wip_repo.py",
         "src/services/patch_planner.py",
@@ -202,6 +210,7 @@
         "tests/conftest.py",
         "tests/test_domain.py",
         "tests/test_gui_main_window_and_entry.py",
+        "tests/test_gui_smoke.py",
         "tests/test_project_detector_and_mapper.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py",
@@ -257,6 +266,7 @@
         "tests/conftest.py",
         "tests/test_domain.py",
         "tests/test_gui_components_and_dialogs.py",
+        "tests/test_gui_smoke.py",
         "tests/test_project_detector_and_mapper.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py",
@@ -273,6 +283,9 @@
       ],
       "imported_by": [
         "src/domain/models_patch.py",
+        "src/gui/components/questionnaire_panel.py",
+        "src/gui/components/wip_card_panel.py",
+        "src/gui/main_window/events.py",
         "src/gui/main_window/view.py",
         "src/repositories/wip_repo.py",
         "src/services/prompt_renderer.py",
@@ -284,6 +297,7 @@
         "tests/conftest.py",
         "tests/test_domain.py",
         "tests/test_gui_main_window_and_entry.py",
+        "tests/test_gui_smoke.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py",
         "tests/test_wip_state_and_questionnaire.py",
@@ -369,6 +383,38 @@
         "tests/test_gui_components_and_dialogs.py"
       ]
     },
+    "src/gui/components/questionnaire_panel.py": {
+      "fp": "",
+      "loc": 136,
+      "cc": 6,
+      "updated_at": "2026-12-24T16:05:31",
+      "imports": [
+        "src/domain/enums.py",
+        "src/domain/models_wip.py",
+        "src/gui/theme/stylesheet.py",
+        "src/services/wip_state_engine.py"
+      ],
+      "imported_by": [
+        "src/gui/main_window/view.py",
+        "tests/test_gui_smoke.py"
+      ]
+    },
+    "src/gui/components/wip_card_panel.py": {
+      "fp": "",
+      "loc": 165,
+      "cc": 4,
+      "updated_at": "2026-12-24T16:05:31",
+      "imports": [
+        "src/domain/enums.py",
+        "src/domain/models_wip.py",
+        "src/gui/theme/stylesheet.py",
+        "src/services/wip_state_engine.py"
+      ],
+      "imported_by": [
+        "src/gui/main_window/view.py",
+        "tests/test_gui_smoke.py"
+      ]
+    },
     "src/gui/dialogs/__init__.py": {
       "fp": "",
       "loc": 2,
@@ -403,7 +449,8 @@
       ],
       "imported_by": [
         "src/gui/main_window/events.py",
-        "tests/test_gui_components_and_dialogs.py"
+        "tests/test_gui_components_and_dialogs.py",
+        "tests/test_gui_smoke.py"
       ]
     },
     "src/gui/main_window/__init__.py": {
@@ -416,55 +463,63 @@
     },
     "src/gui/main_window/events.py": {
       "fp": "",
-      "loc": 298,
+      "loc": 320,
       "cc": 5,
-      "updated_at": "2026-12-24T16:02:30",
+      "updated_at": "2026-12-24T16:05:31",
       "imports": [
         "src/bootstrap.py",
         "src/domain/models_project.py",
+        "src/domain/models_wip.py",
         "src/domain/result.py",
         "src/gui/components/clipboard_io.py",
         "src/gui/dialogs/overview_dialog.py",
         "src/gui/dialogs/rules_editor.py",
         "src/gui/main_window/signals.py",
         "src/gui/main_window/view.py",
+        "src/repositories/wip_repo.py",
+        "src/services/wip_state_engine.py",
         "src/workflows/apply_workflow.py",
         "src/workflows/pack_workflow.py",
         "src/workflows/project_workflow.py",
-        "src/workflows/verify_workflow.py"
+        "src/workflows/verify_workflow.py",
+        "src/workflows/wip_workflow.py"
       ],
       "imported_by": [
-        "src/main.py"
+        "src/main.py",
+        "tests/test_gui_smoke.py"
       ]
     },
     "src/gui/main_window/signals.py": {
       "fp": "",
-      "loc": 26,
+      "loc": 27,
       "cc": 1,
-      "updated_at": "2026-12-24T16:02:30",
+      "updated_at": "2026-12-24T16:05:31",
       "imports": [],
       "imported_by": [
         "src/gui/main_window/events.py",
         "src/gui/main_window/view.py",
-        "src/main.py"
+        "src/main.py",
+        "tests/test_gui_smoke.py"
       ]
     },
     "src/gui/main_window/view.py": {
       "fp": "",
-      "loc": 351,
-      "cc": 6,
-      "updated_at": "2026-12-24T16:02:30",
+      "loc": 220,
+      "cc": 3,
+      "updated_at": "2026-12-24T16:05:31",
       "imports": [
-        "src/domain/enums.py",
         "src/domain/models_wip.py",
         "src/gui/components/file_tree.py",
+        "src/gui/components/questionnaire_panel.py",
+        "src/gui/components/wip_card_panel.py",
         "src/gui/main_window/signals.py",
         "src/gui/theme/stylesheet.py",
         "src/services/wip_state_engine.py"
       ],
       "imported_by": [
         "src/gui/main_window/events.py",
-        "src/main.py"
+        "src/main.py",
+        "tests/test_gui_smoke.py"
       ]
     },
     "src/gui/theme/__init__.py": {
@@ -483,6 +538,8 @@
       "imports": [],
       "imported_by": [
         "src/gui/components/file_tree.py",
+        "src/gui/components/questionnaire_panel.py",
+        "src/gui/components/wip_card_panel.py",
         "src/gui/dialogs/overview_dialog.py",
         "src/gui/dialogs/rules_editor.py",
         "src/gui/main_window/view.py",
@@ -597,6 +654,7 @@
       ],
       "imported_by": [
         "src/bootstrap.py",
+        "src/gui/main_window/events.py",
         "src/workflows/apply_workflow.py",
         "src/workflows/pack_workflow.py",
         "src/workflows/protocols.py",
@@ -770,10 +828,14 @@
         "src/utils/text_utils.py"
       ],
       "imported_by": [
+        "src/gui/components/questionnaire_panel.py",
+        "src/gui/components/wip_card_panel.py",
+        "src/gui/main_window/events.py",
         "src/gui/main_window/view.py",
         "src/workflows/apply_workflow.py",
         "src/workflows/verify_workflow.py",
         "src/workflows/wip_workflow.py",
+        "tests/test_gui_smoke.py",
         "tests/test_wip_state_and_questionnaire.py",
         "tests/test_workflows_integration.py"
       ]
@@ -965,6 +1027,7 @@
       ],
       "imported_by": [
         "src/bootstrap.py",
+        "src/gui/main_window/events.py",
         "src/workflows/apply_workflow.py",
         "src/workflows/pack_workflow.py",
         "src/workflows/verify_workflow.py"
@@ -1029,6 +1092,26 @@
         "src/domain/enums.py",
         "src/domain/models_wip.py",
         "src/main.py"
+      ],
+      "imported_by": []
+    },
+    "tests/test_gui_smoke.py": {
+      "fp": "",
+      "loc": 217,
+      "cc": 13,
+      "updated_at": "2026-12-24T16:05:33",
+      "imports": [
+        "src/bootstrap.py",
+        "src/domain/enums.py",
+        "src/domain/models_project.py",
+        "src/domain/models_wip.py",
+        "src/gui/components/questionnaire_panel.py",
+        "src/gui/components/wip_card_panel.py",
+        "src/gui/dialogs/rules_editor.py",
+        "src/gui/main_window/events.py",
+        "src/gui/main_window/signals.py",
+        "src/gui/main_window/view.py",
+        "src/services/wip_state_engine.py"
       ],
       "imported_by": []
     },

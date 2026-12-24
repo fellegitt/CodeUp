@@ -18,6 +18,7 @@ class MainWindowSignals(QObject):
     run_tests_requested = Signal()
     open_rules_editor_requested = Signal()
     open_overview_dialog_requested = Signal()
+    add_wip_task_requested = Signal(str)
     toggle_priority_requested = Signal(str)
     clear_completed_requested = Signal()
     approve_proposal_requested = Signal(str)
