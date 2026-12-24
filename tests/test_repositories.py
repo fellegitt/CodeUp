@@ -1,0 +1,149 @@
+from __future__ import annotations
+#FP: [V3|test:C] | Deterministické jednotkové testy perzistenčnej vrstvy src/repositories s tmp_path.
+
+from pathlib import Path
+
+from src.domain.enums import ImprovementCategory, PlatformType, QuestionType, WipStatus
+from src.domain.models_patch import TestResult
+from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
+from src.domain.models_wip import (
+    ImprovementProposal,
+    Questionnaire,
+    QuestionItem,
+    QuestionOption,
+    RoundStats,
+    WipTask,
+)
+from src.repositories.config_repo import ConfigRepository, StoredProjectConfig
+from src.repositories.fs_atomic import atomic_write_text, delete_file_safe, read_json_object, read_text_safe
+from src.repositories.map_repo import MapRepository
+from src.repositories.project_fs_repo import ProjectFsRepository
+from src.repositories.rules_repo import RulesRepository
+from src.repositories.wip_repo import QuestionAnswer, WipRepository, WipState
+
+
+def test_fs_atomic_creates_dirs_and_handles_corrupted_json(tmp_path: Path) -> None:
+    nested = tmp_path / "a" / "b" / "c" / "data.json"
+    write_res = atomic_write_text(nested, "{neplatny json")
+    assert write_res.is_ok
+    assert read_text_safe(nested).unwrap() == "{neplatny json"
+    json_res = read_json_object(nested)
+    assert json_res.is_fail
+    assert json_res.error_code == "JSON_ERROR"
+    assert read_text_safe(tmp_path / "missing.txt").is_fail
+    assert delete_file_safe(nested).unwrap() is True
+    assert delete_file_safe(nested).unwrap() is False
+
+
+def test_config_repo_roundtrip_and_corrupted_json(tmp_path: Path) -> None:
+    repo = ConfigRepository(project_root=tmp_path)
+    profile = ProjectProfile(
+        name="Demo",
+        root_path=str(tmp_path),
+        platform=PlatformType.PYTHON,
+        limits=ContextLimits(max_tokens_per_file=12000, max_files=8, command_timeout_sec=45),
+        commands=CommandConfig(test_command=("pytest", "-q"), lint_command=("ruff", "check"), timeout_sec=45),
+    )
+    cfg = StoredProjectConfig(profile=profile, show_tooltips=False)
+    assert repo.save_config(cfg).is_ok
+    loaded = repo.load_config()
+    assert loaded.is_ok
+    assert loaded.unwrap().profile == profile
+    assert loaded.unwrap().show_tooltips is False
+
+    atomic_write_text(repo.config_path, "{broken")
+    bad_res = repo.load_config()
+    assert bad_res.is_fail
+    assert bad_res.error_code == "JSON_ERROR"
+
+    atomic_write_text(repo.config_path, '{"name": "Demo", "root_path": "x", "show_tooltips": "nie"}')
+    invalid_type = repo.load_config()
+    assert invalid_type.is_fail
+    assert invalid_type.error_code == "CONFIG_ERROR"
+
+
+def test_rules_repo_default_fallback_and_save(tmp_path: Path) -> None:
+    app_root = tmp_path / "app"
+    project_root = tmp_path / "proj"
+    default_file = app_root / "rules" / "default_coding_rules.md"
+    atomic_write_text(default_file, "# Pravidla\n1. Cisty kod.\n")
+    repo = RulesRepository(project_root=project_root, app_root=app_root)
+
+    assert repo.load_rules().unwrap() == "# Pravidla\n1. Cisty kod.\n"
+    assert repo.save_rules("# Vlastne\n1. Testy.\n").is_ok
+    assert repo.load_rules().unwrap() == "# Vlastne\n1. Testy.\n"
+    assert repo.reset_to_default().unwrap() == "# Pravidla\n1. Cisty kod.\n"
+    assert repo.save_rules("   ").is_fail
+
+
+def test_wip_repo_full_roundtrip_and_corrupted_json(tmp_path: Path) -> None:
+    repo = WipRepository(project_root=tmp_path)
+    state = WipState(
+        tasks=(WipTask(task_id="t1", title="Uloha 1", status=WipStatus.IN_PROGRESS, files=("src/a.py",)),),
+        round_stats=(RoundStats(round_number=1, prompt_tokens=100, response_tokens=50, wasted_files=("src/w.py",)),),
+        improvements=(ImprovementProposal(proposal_id="p1", title="Opt", description="Zrýchliť", category=ImprovementCategory.TECHNICAL),),
+        questionnaire=Questionnaire(
+            questionnaire_id="q1",
+            title="Dotazník",
+            questions=(
+                QuestionItem(
+                    question_id="item1",
+                    prompt="Vybrať?",
+                    question_type=QuestionType.SINGLE_CHOICE,
+                    options=(QuestionOption(option_id="o1", label="Áno"),),
+                ),
+            ),
+        ),
+        answers=(QuestionAnswer(question_id="item1", values=("o1",)),),
+        last_verify=TestResult(command="pytest -q", passed=True, exit_code=0, duration_sec=1.2, stdout="ok"),
+    )
+    assert repo.save(state).is_ok
+    loaded = repo.load()
+    assert loaded.is_ok
+    assert loaded.unwrap() == state
+
+    atomic_write_text(repo.wip_path, "[1, 2, 3]")
+    assert repo.load().is_fail
+    atomic_write_text(repo.wip_path, '{"tasks": [{"task_id": "x", "title": "y", "status": "neznamy"}]}')
+    bad_enum = repo.load()
+    assert bad_enum.is_fail
+    assert bad_enum.error_code == "WIP_ERROR"
+
+
+def test_map_repo_operations(tmp_path: Path) -> None:
+    repo = MapRepository(project_root=tmp_path)
+    assert repo.save_map("root/\n src/\n").is_ok
+    assert repo.load_map().unwrap() == "root/\n src/\n"
+    assert repo.save_cache({"src/a.py": 123.5}).is_ok
+    assert repo.load_cache().unwrap() == {"src/a.py": 123.5}
+    assert repo.save_overview("# Prehlad\n").is_ok
+    assert repo.load_overview().unwrap() == "# Prehlad\n"
+
+    atomic_write_text(tmp_path / ".codeup" / "map_cache.json", '{"src/a.py": "zle"}')
+    assert repo.load_cache().is_fail
+
+
+def test_project_fs_repo_prompt_cleanup_and_undo_cycle(tmp_path: Path) -> None:
+    repo = ProjectFsRepository(project_root=tmp_path)
+    assert repo.write_file("src/existing.py", "povodny = 1\n").is_ok
+    assert repo.write_file("../escape.py", "nope").is_fail
+
+    out_dir = tmp_path / ".codeup" / "out"
+    atomic_write_text(out_dir / "prompt_01.txt", "stary 1")
+    atomic_write_text(out_dir / "prompt_99.txt", "stary 99")
+    pack_res = repo.write_prompt_pack(["cast 1", "cast 2", "cast 3"])
+    assert pack_res.is_ok
+    names = sorted(p.name for p in out_dir.glob("prompt_*.txt"))
+    assert names == ["prompt_01.txt", "prompt_02.txt", "prompt_03.txt"]
+    assert (out_dir / "prompt_02.txt").read_text(encoding="utf-8") == "cast 2"
+
+    snap_res = repo.create_undo_snapshot(["src/existing.py", "src/created.py"])
+    assert snap_res.is_ok
+    assert repo.write_file("src/existing.py", "novy = 2\n").is_ok
+    assert repo.write_file("src/created.py", "docasny = True\n").is_ok
+
+    restore_res = repo.restore_undo_snapshot()
+    assert restore_res.is_ok
+    assert set(restore_res.unwrap()) == {"src/existing.py", "src/created.py"}
+    assert (tmp_path / "src" / "existing.py").read_text(encoding="utf-8") == "povodny = 1\n"
+    assert not (tmp_path / "src" / "created.py").exists()

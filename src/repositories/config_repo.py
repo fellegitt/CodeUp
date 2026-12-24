@@ -1,0 +1,163 @@
+from __future__ import annotations
+#FP: [V3|repo:C] | Perzistencia a typová validácia konfigurácie projektu (.codeup/project.json).
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from src.domain.constants import (
+    COMMAND_TIMEOUT_SEC,
+    DEFAULT_PYTHON_VERSION,
+    MAX_FILES,
+    MAX_TOKENS_PER_FILE,
+    OVERVIEW_DOC_PATH,
+    PROJECT_PROFILE_PATH,
+    RULES_PATH,
+    SCHEMA_VERSION,
+)
+from src.domain.enums import PlatformType
+from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
+from src.domain.result import Result
+from src.repositories.fs_atomic import atomic_write_json, read_json_object
+
+
+@dataclass(frozen=True, slots=True)
+class StoredProjectConfig:
+    """Konfigurácia projektu uložená v .codeup/project.json vrátane nastavenia tooltipov."""
+
+    profile: ProjectProfile
+    show_tooltips: bool = True
+
+
+def _require_str(data: dict[str, Any], key: str, default: str | None = None) -> str:
+    if key not in data and default is not None:
+        return default
+    value = data.get(key)
+    if not isinstance(value, str):
+        raise ValueError(f"Pole '{key}' musí byť reťazec.")
+    return value
+
+
+def _require_int(data: dict[str, Any], key: str, default: int) -> int:
+    value = data.get(key, default)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"Pole '{key}' musí byť celé číslo.")
+    return value
+
+
+def _require_bool(data: dict[str, Any], key: str, default: bool) -> bool:
+    value = data.get(key, default)
+    if not isinstance(value, bool):
+        raise ValueError(f"Pole '{key}' musí byť bool.")
+    return value
+
+
+def _require_str_tuple(data: dict[str, Any], key: str) -> tuple[str, ...]:
+    value = data.get(key, [])
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise ValueError(f"Pole '{key}' musí byť zoznam reťazcov.")
+    return tuple(value)
+
+
+def _deserialize_limits(raw: Any) -> ContextLimits:
+    if raw is None:
+        return ContextLimits()
+    if not isinstance(raw, dict):
+        raise ValueError("Sekcia 'limits' musí byť objekt.")
+    return ContextLimits(
+        max_tokens_per_file=_require_int(raw, "max_tokens_per_file", MAX_TOKENS_PER_FILE),
+        max_files=_require_int(raw, "max_files", MAX_FILES),
+        command_timeout_sec=_require_int(raw, "command_timeout_sec", COMMAND_TIMEOUT_SEC),
+    )
+
+
+def _deserialize_commands(raw: Any) -> CommandConfig:
+    if raw is None:
+        return CommandConfig()
+    if not isinstance(raw, dict):
+        raise ValueError("Sekcia 'commands' musí byť objekt.")
+    return CommandConfig(
+        test_command=_require_str_tuple(raw, "test_command"),
+        lint_command=_require_str_tuple(raw, "lint_command"),
+        build_command=_require_str_tuple(raw, "build_command"),
+        timeout_sec=_require_int(raw, "timeout_sec", COMMAND_TIMEOUT_SEC),
+    )
+
+
+def _serialize_config(config: StoredProjectConfig) -> dict[str, Any]:
+    profile = config.profile
+    return {
+        "schema_version": profile.schema_version,
+        "name": profile.name,
+        "root_path": profile.root_path,
+        "platform": profile.platform.value,
+        "python_version": profile.python_version,
+        "rules_path": profile.rules_path,
+        "overview_path": profile.overview_path,
+        "ignore_patterns": list(profile.ignore_patterns),
+        "show_tooltips": config.show_tooltips,
+        "limits": {
+            "max_tokens_per_file": profile.limits.max_tokens_per_file,
+            "max_files": profile.limits.max_files,
+            "command_timeout_sec": profile.limits.command_timeout_sec,
+        },
+        "commands": {
+            "test_command": list(profile.commands.test_command),
+            "lint_command": list(profile.commands.lint_command),
+            "build_command": list(profile.commands.build_command),
+            "timeout_sec": profile.commands.timeout_sec,
+        },
+    }
+
+
+def _deserialize_config(raw: dict[str, Any]) -> StoredProjectConfig:
+    platform = PlatformType(_require_str(raw, "platform", PlatformType.PYTHON.value))
+    profile = ProjectProfile(
+        name=_require_str(raw, "name"),
+        root_path=_require_str(raw, "root_path"),
+        platform=platform,
+        python_version=_require_str(raw, "python_version", DEFAULT_PYTHON_VERSION),
+        rules_path=_require_str(raw, "rules_path", RULES_PATH),
+        overview_path=_require_str(raw, "overview_path", OVERVIEW_DOC_PATH),
+        ignore_patterns=_require_str_tuple(raw, "ignore_patterns"),
+        limits=_deserialize_limits(raw.get("limits")),
+        commands=_deserialize_commands(raw.get("commands")),
+        schema_version=_require_int(raw, "schema_version", SCHEMA_VERSION),
+    )
+    show_tooltips = _require_bool(raw, "show_tooltips", True)
+    return StoredProjectConfig(profile=profile, show_tooltips=show_tooltips)
+
+
+@dataclass(frozen=True, slots=True)
+class ConfigRepository:
+    """Repozitár pre načítanie a ukladanie .codeup/project.json."""
+
+    project_root: Path
+    config_rel_path: str = field(default=PROJECT_PROFILE_PATH)
+
+    @property
+    def config_path(self) -> Path:
+        """Úplná cesta ku konfiguračnému súboru projektu."""
+        return self.project_root / self.config_rel_path
+
+    def load_config(self) -> Result[StoredProjectConfig]:
+        """Načíta a validuje konfiguráciu projektu vrátane tooltip nastavenia."""
+        raw_res = read_json_object(self.config_path)
+        if raw_res.is_fail:
+            return Result.fail(raw_res.error or "Chyba čítania konfigurácie", error_code=raw_res.error_code or "IO_ERROR")
+        try:
+            return Result.ok(_deserialize_config(raw_res.unwrap()))
+        except ValueError as exc:
+            return Result.fail(f"Neplatná konfigurácia projektu: {exc}", error_code="CONFIG_ERROR")
+
+    def save_config(self, config: StoredProjectConfig) -> Result[Path]:
+        """Atomicky uloží konfiguráciu projektu vrátane tooltip nastavenia."""
+        return atomic_write_json(self.config_path, _serialize_config(config))
+
+    def load_profile(self) -> Result[ProjectProfile]:
+        """Načíta iba profil projektu ProjectProfile."""
+        return self.load_config().map(lambda cfg: cfg.profile)
+
+    def save_profile(self, profile: ProjectProfile, show_tooltips: bool = True) -> Result[Path]:
+        """Uloží profil projektu s voliteľným globálnym nastavením tooltipov."""
+        return self.save_config(StoredProjectConfig(profile=profile, show_tooltips=show_tooltips))
