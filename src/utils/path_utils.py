@@ -1,6 +1,6 @@
 from __future__ import annotations
-
 #FP: [V3|util:C] | Čistá normalizácia relatívnych ciest a ochrana proti path traversal bez I/O.
+
 import posixpath
 
 

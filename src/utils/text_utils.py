@@ -1,8 +1,7 @@
 from __future__ import annotations
+#FP: [V3|util:C] | Normalizácia CRLF/LF, sanitizácia textu bez emoji a formátovanie markdown sekcií.
 
 import re
-
-#FP: [V3|util:C] | Normalizácia CRLF/LF, sanitizácia textu bez emoji a formátovanie markdown sekcií.
 from collections.abc import Sequence
 
 _EMOJI_RE = re.compile(

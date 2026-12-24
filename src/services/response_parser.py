@@ -3,7 +3,7 @@ from __future__ import annotations
 #FD: id=svc.response_parser | triggers=parse_ai_response | inputs=raw_text:str | outputs=Result[ParsedAiResponse]
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Final
 
 from src.domain.enums import ImprovementCategory, PatchAction, QuestionType, WipStatus
 from src.domain.models_patch import PatchOperation
@@ -27,6 +27,11 @@ KEY_IMPROVEMENTS = "improvements"
 KEY_QUESTIONNAIRE = "questionnaire"
 KEY_OVERVIEW_TLDR = "overview_tldr"
 
+_KEY_ALIASES: Final[dict[str, str]] = {
+    "operations": KEY_EDITS,
+    "verify_commands": KEY_TEST_TARGETS,
+    "required_files": KEY_NEED_FILES,
+}
 _CHOICE_TYPES = frozenset({QuestionType.SINGLE_CHOICE, QuestionType.MULTIPLE_CHOICE})
 
 
@@ -304,12 +309,20 @@ def _parse_list_section[T](data: dict[str, Any], key: str, parser: Any, required
     return Result.ok(tuple(items))
 
 
+def _normalize_aliases(raw: dict[str, Any]) -> dict[str, Any]:
+    normalized = dict(raw)
+    for alias, canonical in _KEY_ALIASES.items():
+        if canonical not in normalized and alias in normalized:
+            normalized[canonical] = normalized.pop(alias)
+    return normalized
+
+
 def parse_ai_response(raw_text: str) -> Result[ParsedAiResponse]:
     """Extrahuje a striktne sparsuje JSON odpoveď AI na typované DTO objekty."""
     if not isinstance(raw_text, str) or not raw_text.strip():
         return Result.fail("Vstupná odpoveď AI je prázdna.", "EMPTY_RESPONSE")
     try:
-        data = parse_json_object(raw_text)
+        data = _normalize_aliases(parse_json_object(raw_text))
     except ValueError as exc:
         return Result.fail(str(exc), "INVALID_JSON")
     edits_res: Result[tuple[PatchOperation, ...]] = _parse_list_section(data, KEY_EDITS, _parse_edit, required=True)

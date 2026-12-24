@@ -1,6 +1,6 @@
 from __future__ import annotations
-
 #FP: [V3|util:C] | Bezpečná extrakcia a parsovanie JSON objektov z textu a 3+/4+ backtick blokov.
+
 import json
 import re
 from typing import Any

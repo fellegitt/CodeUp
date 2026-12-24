@@ -113,9 +113,19 @@ class BackgroundTaskRunner:
                 handle.set_result(Result.fail("Runner je ukončený.", error_code="RUNNER_STOPPED"))
                 return handle
             self.start()
+            self._prune_done_handles()
             self._handles.append(handle)
             self._queue.put(_QueuedTask(task_id=tid, fn=fn, handle=handle, on_done=on_done))
         return handle
+
+    @property
+    def active_count(self) -> int:
+        """Vráti počet aktívnych alebo čakajúcich úloh."""
+        with self._lock:
+            return sum(1 for handle in self._handles if not handle.is_done)
+
+    def _prune_done_handles(self) -> None:
+        self._handles = [handle for handle in self._handles if not handle.is_done]
 
     def cancel_all(self) -> None:
         """Zruší všetky aktívne a čakajúce úlohy."""
@@ -149,6 +159,8 @@ class BackgroundTaskRunner:
     def _execute_item(self, item: _QueuedTask) -> None:
         result = self._invoke_task(item)
         item.handle.set_result(result)
+        with self._lock:
+            self._prune_done_handles()
         if item.on_done is not None:
             try:
                 item.on_done(result)

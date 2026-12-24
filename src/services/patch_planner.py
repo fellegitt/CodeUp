@@ -2,9 +2,11 @@ from __future__ import annotations
 #FP: [V3|svc:C] | Atomický in-memory plánovač operácií write, replace a delete s normalizáciou CRLF/LF.
 #FD: id=svc.patch_planner | triggers=plan_patch | inputs=operations,snapshot | outputs=Result[PlannedPatch]
 
+import ast
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import Final
 
 from src.domain.enums import PatchAction
 from src.domain.models_patch import PatchOperation
@@ -69,6 +71,25 @@ def _apply_operation(working: dict[str, str], op: PatchOperation) -> Result[None
     return Result.fail(f"Nepodporovaná patch akcia: {op.action}", "INVALID_ACTION")
 
 
+_PYTHON_SUFFIXES: Final[tuple[str, ...]] = (".py", ".pyw")
+
+
+def _validate_python_syntax(working: Mapping[str, str], changed_paths: Sequence[str]) -> Result[None]:
+    for rel_path in changed_paths:
+        if not rel_path.lower().endswith(_PYTHON_SUFFIXES):
+            continue
+        try:
+            ast.parse(working[rel_path], filename=rel_path)
+        except SyntaxError as exc:
+            line = exc.lineno or 0
+            msg = exc.msg or "Neplatná syntax Pythonu"
+            return Result.fail(
+                f"Syntaktická chyba v súbore '{rel_path}' (riadok {line}): {msg}",
+                "SYNTAX_ERROR",
+            )
+    return Result.ok(None)
+
+
 def plan_patch(
     operations: Sequence[PatchOperation],
     snapshot: Mapping[str, str],
@@ -86,6 +107,9 @@ def plan_patch(
     created = tuple(sorted(path for path in working if path not in original))
     deleted = tuple(sorted(path for path in original if path not in working))
     modified = tuple(sorted(path for path in working if path in original and working[path] != original[path]))
+    syntax_res = _validate_python_syntax(working, (*created, *modified))
+    if syntax_res.is_fail:
+        return Result.fail(syntax_res.error or "Syntaktická chyba.", syntax_res.error_code or "SYNTAX_ERROR")
     return Result.ok(
         PlannedPatch(
             files=MappingProxyType(working),
