@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "name": "CodeUp",
+  "root_path": "D:\\Dev\\CodeUp",
+  "platform": "python",
+  "python_version": "3.14.3",
+  "rules_path": ".codeup/coding_rules.md",
+  "overview_path": "docs/OVERVIEW.md",
+  "ignore_patterns": [],
+  "show_tooltips": true,
+  "limits": {
+    "max_tokens_per_file": 40000,
+    "max_files": 10,
+    "command_timeout_sec": 120
+  },
+  "commands": {
+    "test_command": [
+      "pytest",
+      "-q"
+    ],
+    "lint_command": [
+      "ruff",
+      "check",
+      "."
+    ],
+    "build_command": [],
+    "timeout_sec": 120
+  }
+}

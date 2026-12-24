@@ -6,8 +6,9 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from src.domain.models_project import CommandConfig, ProjectProfile
+from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
 from src.domain.result import Result
 from src.repositories.config_repo import StoredProjectConfig
 from src.services.overview_generator import generate_overview_markdown
@@ -19,7 +20,15 @@ from src.services.project_mapper import (
     scan_project_map,
     serialize_cache,
 )
-from src.workflows.protocols import ConfigRepoProtocol, MapRepoProtocol, RulesRepoProtocol
+from src.workflows.protocols import (
+    AppStateRepoProtocol,
+    ConfigRepoProtocol,
+    MapRepoProtocol,
+    RulesRepoProtocol,
+)
+
+if TYPE_CHECKING:
+    from src.repositories.app_state_repo import AppState
 
 _LOG = logging.getLogger(__name__)
 
@@ -43,15 +52,12 @@ class OpenProjectResult:
     created_new: bool
 
 
-def regenerate_map_and_overview(
+def _resolve_profile_and_detected(
     project_root: Path,
     config_repo: ConfigRepoProtocol,
-    map_repo: MapRepoProtocol,
-    profile: ProjectProfile | None = None,
-    detected: DetectedProject | None = None,
-    overview_tldr: str | None = None,
-) -> Result[MapAndOverviewResult]:
-    """Jednotná inkrementálna regenerácia mapy projektu, plnej cache a docs/OVERVIEW.md."""
+    profile: ProjectProfile | None,
+    detected: DetectedProject | None,
+) -> Result[tuple[ProjectProfile, DetectedProject]]:
     active_profile = profile
     if active_profile is None:
         prof_res = config_repo.load_profile()
@@ -64,20 +70,26 @@ def regenerate_map_and_overview(
         if det_res.is_fail:
             return Result.fail(det_res.error or "Detekcia zlyhala.", det_res.error_code or "DETECT_ERROR")
         active_detected = det_res.unwrap()
-    raw_cache = map_repo.load_cache().unwrap_or({})
-    parsed_cache = deserialize_cache(raw_cache)
-    snap_res = scan_project_map(project_root, cache=parsed_cache, ignore_patterns=active_profile.ignore_patterns)
-    if snap_res.is_fail:
-        return Result.fail(snap_res.error or "Sken mapy zlyhal.", snap_res.error_code or "MAP_ERROR")
-    snapshot = snap_res.unwrap()
+    return Result.ok((active_profile, active_detected))
+
+
+def _save_map_and_overview(
+    map_repo: MapRepoProtocol,
+    profile: ProjectProfile,
+    detected: DetectedProject,
+    snapshot: ProjectMapSnapshot,
+    overview_tldr: str | None,
+) -> Result[str]:
     save_map = map_repo.save_map(snapshot.map_text)
     if save_map.is_fail:
         return Result.fail(save_map.error or "Zápis map.txt zlyhal.", save_map.error_code or "IO_ERROR")
-    map_repo.save_cache(serialize_cache(snapshot.cache))
+    cache_res = map_repo.save_cache(serialize_cache(snapshot.cache))
+    if cache_res.is_fail:
+        _LOG.warning("Uloženie map cache zlyhalo: %s", cache_res.error)
     existing_overview = map_repo.load_overview().unwrap_or("")
     ov_res = generate_overview_markdown(
-        project_name=active_profile.name,
-        detected=active_detected,
+        project_name=profile.name,
+        detected=detected,
         entries=snapshot.entries,
         overview_tldr=overview_tldr,
         existing_markdown=existing_overview or None,
@@ -88,7 +100,31 @@ def regenerate_map_and_overview(
     save_ov = map_repo.save_overview(overview_md)
     if save_ov.is_fail:
         return Result.fail(save_ov.error or "Zápis OVERVIEW zlyhal.", save_ov.error_code or "IO_ERROR")
-    return Result.ok(MapAndOverviewResult(map_snapshot=snapshot, overview_markdown=overview_md))
+    return Result.ok(overview_md)
+
+
+def regenerate_map_and_overview(
+    project_root: Path,
+    config_repo: ConfigRepoProtocol,
+    map_repo: MapRepoProtocol,
+    profile: ProjectProfile | None = None,
+    detected: DetectedProject | None = None,
+    overview_tldr: str | None = None,
+) -> Result[MapAndOverviewResult]:
+    """Jednotná inkrementálna regenerácia mapy projektu, plnej cache a docs/OVERVIEW.md."""
+    resolved = _resolve_profile_and_detected(project_root, config_repo, profile, detected)
+    if resolved.is_fail:
+        return Result.fail(resolved.error or "Príprava projektu zlyhala.", resolved.error_code or "CONFIG_ERROR")
+    active_profile, active_detected = resolved.unwrap()
+    parsed_cache = deserialize_cache(map_repo.load_cache().unwrap_or({}))
+    snap_res = scan_project_map(project_root, cache=parsed_cache, ignore_patterns=active_profile.ignore_patterns)
+    if snap_res.is_fail:
+        return Result.fail(snap_res.error or "Sken mapy zlyhal.", snap_res.error_code or "MAP_ERROR")
+    snapshot = snap_res.unwrap()
+    ov_res = _save_map_and_overview(map_repo, active_profile, active_detected, snapshot, overview_tldr)
+    if ov_res.is_fail:
+        return Result.fail(ov_res.error or "Zápis prehľadu zlyhal.", ov_res.error_code or "IO_ERROR")
+    return Result.ok(MapAndOverviewResult(map_snapshot=snapshot, overview_markdown=ov_res.unwrap()))
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +135,7 @@ class ProjectWorkflow:
     config_repo: ConfigRepoProtocol
     map_repo: MapRepoProtocol
     rules_repo: RulesRepoProtocol
+    app_state_repo: AppStateRepoProtocol | None = None
 
     def open_project(
         self,
@@ -177,6 +214,48 @@ class ProjectWorkflow:
     def get_git_modified_files(self) -> Result[tuple[str, ...]]:
         """Vráti zoznam lokálne upravených súborov projektu cez git status."""
         return list_git_modified_files(self.project_root)
+
+    def app_state_path(self) -> Path | None:
+        """Vráti cestu k súboru globálneho stavu aplikácie, ak je zapojený."""
+        return self.app_state_repo.state_path if self.app_state_repo is not None else None
+
+    def record_recent_project(self) -> Result[AppState | None]:
+        """Zaznamená aktuálny projekt do histórie nedávno otvorených projektov."""
+        if self.app_state_repo is None:
+            return Result.ok(None)
+        res = self.app_state_repo.record_project(self.project_root)
+        if res.is_fail:
+            _LOG.warning("Zaznamenanie nedávneho projektu zlyhalo: %s", res.error)
+            return Result.fail(res.error or "Uloženie nedávnych projektov zlyhalo.", res.error_code or "IO_ERROR")
+        return Result.ok(res.unwrap())
+
+    def save_rules_and_settings(
+        self,
+        profile: ProjectProfile,
+        rules_text: str,
+        max_tokens_per_file: int,
+        max_files: int,
+        test_command: tuple[str, ...],
+        lint_command: tuple[str, ...],
+        show_tooltips: bool,
+    ) -> Result[StoredProjectConfig]:
+        """Uloží Coding Rules a upravený profil projektu v jednom workflow kroku."""
+        rules_res = self.update_rules(rules_text)
+        if rules_res.is_fail:
+            return Result.fail(rules_res.error or "Uloženie pravidiel zlyhalo.", rules_res.error_code or "IO_ERROR")
+        updated = ProjectProfile(
+            name=profile.name,
+            root_path=profile.root_path,
+            platform=profile.platform,
+            python_version=profile.python_version,
+            rules_path=profile.rules_path,
+            overview_path=profile.overview_path,
+            ignore_patterns=profile.ignore_patterns,
+            limits=ContextLimits(max_tokens_per_file, max_files, profile.limits.command_timeout_sec),
+            commands=CommandConfig(test_command, lint_command, profile.commands.build_command, profile.commands.timeout_sec),
+            schema_version=profile.schema_version,
+        )
+        return self.update_config(updated, show_tooltips=show_tooltips)
 
     def _load_or_create_config(
         self,

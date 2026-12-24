@@ -11,9 +11,19 @@ from src.domain.result import Result
 
 if TYPE_CHECKING:
     from src.background.task_runner import CancelToken, TaskHandle
+    from src.repositories.app_state_repo import AppState
     from src.repositories.config_repo import StoredProjectConfig
     from src.repositories.project_fs_repo import UndoSnapshot
     from src.repositories.wip_repo import WipState
+
+
+class AppStateRepoProtocol(Protocol):
+    """Kontrakt repozitára globálneho stavu aplikácie (nedávne projekty)."""
+
+    @property
+    def state_path(self) -> Path: ...
+    def load(self) -> Result[AppState]: ...
+    def record_project(self, project_root: Path | str) -> Result[AppState]: ...
 
 
 class ConfigRepoProtocol(Protocol):

@@ -14,6 +14,7 @@ from src.domain.models_wip import (
     RoundStats,
     WipTask,
 )
+from src.repositories.app_state_repo import AppStateRepository
 from src.repositories.config_repo import ConfigRepository, StoredProjectConfig
 from src.repositories.fs_atomic import atomic_write_text, delete_file_safe, read_json_object, read_text_safe
 from src.repositories.map_repo import MapRepository
@@ -196,3 +197,23 @@ def test_map_repo_full_entry_cache_and_wip_rejected_proposals(tmp_path: Path) ->
     state = WipState(rejected_proposals=(rejected,))
     assert wip_repo.save(state).is_ok
     assert wip_repo.load().unwrap().rejected_proposals == (rejected,)
+
+
+def test_app_state_repo_roundtrip_and_recent_projects(tmp_path: Path) -> None:
+    state_file = tmp_path / "state" / "app_state.json"
+    repo = AppStateRepository(state_path=state_file)
+    initial = repo.load()
+    assert initial.is_ok
+    assert initial.unwrap().last_project_path == ""
+    assert initial.unwrap().recent_projects == ()
+
+    proj_a = tmp_path / "proj_a"
+    proj_b = tmp_path / "proj_b"
+    proj_a.mkdir()
+    proj_b.mkdir()
+    assert repo.record_project(proj_a).is_ok
+    res_b = repo.record_project(proj_b)
+    assert res_b.is_ok
+    loaded = repo.load().unwrap()
+    assert loaded.last_project_path == str(proj_b.resolve())
+    assert loaded.recent_projects == (str(proj_b.resolve()), str(proj_a.resolve()))

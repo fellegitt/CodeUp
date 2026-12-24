@@ -66,6 +66,7 @@ FORBIDDEN_LAYER_IMPORTS: dict[str, frozenset[str]] = {
     "services": frozenset({"repositories"}),
     "background": frozenset({"workflows", "gui", "ui"}),
     "repositories": frozenset({"workflows", "gui", "ui", "background"}),
+    "gui": frozenset({"services", "repositories"}),
 }
 
 

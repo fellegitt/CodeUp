@@ -39,7 +39,7 @@ def test_constants_and_default_paths() -> None:
     assert MAX_TOKENS_PER_FILE == 40000
     assert MAX_FILES == 10
     assert COMMAND_TIMEOUT_SEC == 120
-    assert CODING_RULES_COUNT == 16
+    assert CODING_RULES_COUNT == 18
     assert CODEUP_DIR == ".codeup"
     assert OVERVIEW_DOC_PATH == "docs/OVERVIEW.md"
     assert DEFAULT_RULES_PATH == "rules/default_coding_rules.md"

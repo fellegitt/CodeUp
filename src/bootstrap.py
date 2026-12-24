@@ -61,6 +61,7 @@ def build_app_container(
         config_repo=config_repo,
         map_repo=map_repo,
         rules_repo=rules_repo,
+        app_state_repo=app_state_repo,
     )
     wip_workflow = WipWorkflow(wip_repo=wip_repo)
     pack_workflow = PackWorkflow(

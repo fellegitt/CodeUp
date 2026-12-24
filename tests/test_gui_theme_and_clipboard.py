@@ -10,6 +10,7 @@ from src.gui.components.clipboard_io import (
     copy_prompt_text_to_clipboard,
     read_ai_response_from_clipboard,
 )
+from src.gui.theme.app_icon import load_app_icon, set_windows_app_id
 from src.gui.theme.stylesheet import PALETTE, apply_tooltip, build_stylesheet
 
 
@@ -71,3 +72,10 @@ def test_clipboard_copy_urls_and_read_text(tmp_path: Path) -> None:
     assert text_res.is_ok
     assert text_res.unwrap() == len("Text promptu")
     assert clipboard.text() == "Text promptu"
+
+
+def test_app_icon_loader_and_windows_app_id(tmp_path: Path) -> None:
+    _ensure_qapp()
+    missing_icon = load_app_icon(app_root=tmp_path)
+    assert missing_icon.isNull() is True
+    set_windows_app_id("CodeUp.Test.App")

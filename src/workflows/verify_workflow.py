@@ -6,11 +6,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from src.domain.enums import WipStatus
 from src.domain.models_patch import TestResult
 from src.domain.models_project import ProjectProfile
-from src.domain.models_wip import RoundStats as RepoRoundStats
+from src.domain.models_wip import RoundStats as RepoRoundStats, WipTask
 from src.domain.result import Result
 from src.repositories.wip_repo import WipState as RepoWipState
+from src.services.prompt_renderer import build_fix_prompt_suggestion
 from src.services.wip_state_engine import (
     RoundStats as EngineRoundStats,
     VerifyReport,
@@ -116,6 +118,45 @@ class VerifyWorkflow:
         if save_res.is_fail:
             return Result.fail(save_res.error or "Uloženie WIP zlyhalo.", save_res.error_code or "IO_ERROR")
         return Result.ok((next_repo, stats))
+
+    def collect_failed_files(
+        self,
+        test_targets: Sequence[str],
+        wip_tasks: Sequence[WipTask],
+        failed_tests: Sequence[str],
+    ) -> tuple[str, ...]:
+        """Zozbiera unikátne relatívne cesty zlyhaných testov a test_failed WIP úloh."""
+        files: list[str] = list(test_targets)
+        for task in wip_tasks:
+            if task.status == WipStatus.TEST_FAILED:
+                files.extend(task.files)
+        for item in failed_tests:
+            candidate = item.split("::", 1)[0].strip().replace("\\", "/")
+            if candidate:
+                files.append(candidate)
+        return tuple(dict.fromkeys(files))
+
+    def build_fix_prompt(
+        self,
+        wip_tasks: Sequence[WipTask],
+        verify_result: VerifyResult | None,
+        fallback_output: str = "",
+    ) -> str:
+        """Zostaví návrh Fix promptu delegovaním na jediný zdroj v prompt_renderer."""
+        last_test: TestResult | None = None
+        if verify_result is not None and not verify_result.report.passed:
+            rep = verify_result.report
+            cmd = rep.command or (verify_result.test_results[0].command if verify_result.test_results else "verify")
+            last_test = TestResult(
+                command=cmd,
+                passed=False,
+                exit_code=rep.exit_code,
+                stderr=rep.error_output or fallback_output.strip(),
+                failed_tests=rep.failed_tests,
+            )
+        elif fallback_output.strip():
+            last_test = TestResult(command="verify", passed=False, exit_code=1, stderr=fallback_output.strip())
+        return build_fix_prompt_suggestion(wip_tasks=wip_tasks, last_test_result=last_test)
 
     def _regenerate_map_and_overview(self, profile: ProjectProfile) -> None:
         regenerate_map_and_overview(

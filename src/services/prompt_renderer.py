@@ -219,6 +219,9 @@ def build_fix_prompt_suggestion(
             lines.append(f"  Súbory: {', '.join(task.files)}")
     if last_test_result is not None and not last_test_result.passed:
         lines.append(f"- Zlyhaný príkaz: {sanitize_text(last_test_result.command)} (exit={last_test_result.exit_code})")
+        err_text = sanitize_text(last_test_result.stderr or last_test_result.stdout)
+        if err_text:
+            lines.append(f"- Výpis chyby:\n{err_text[:1500]}")
     for test_name in failed_tests:
         lines.append(f"- Zlyhaný test: {sanitize_text(test_name)}")
     lines.append("Zachovaj všetky prechádzajúce testy a vráť cielenú opravu.")

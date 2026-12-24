@@ -16,11 +16,12 @@ from src.domain.models_wip import (
     QuestionItem,
     QuestionOption,
     Questionnaire,
+    VerifyReport,
+    WipRoundStats as RoundStats,
     WipTask,
 )
 from src.main import create_main_window
 from src.repositories.wip_repo import WipState as RepoWipState
-from src.services.wip_state_engine import RoundStats, VerifyReport
 from src.workflows.verify_workflow import VerifyResult
 
 
@@ -52,7 +53,7 @@ def test_create_main_window_and_render_wip_questionnaire(tmp_path: Path) -> None
             proposal_id="p1",
             title="Zrýchliť štart",
             description="Optimalizovať načítanie.",
-            category=ImprovementCategory.TECHNICAL,
+            category=ImprovementCategory.UI_UX,
         )
         q = Questionnaire(
             questionnaire_id="q1",
