@@ -10,29 +10,18 @@ from src.domain.enums import ImprovementCategory, QuestionType, WipStatus
 from src.domain.models_patch import TestResult
 from src.domain.models_wip import (
     ImprovementProposal,
+    QuestionAnswerInput,
     QuestionItem,
     Questionnaire,
+    QuestionnaireSubmission,
     QuestionOption,
     RoundStats,
-    StoredQuestionAnswer as QuestionAnswer,
+    StoredQuestionAnswer,
+    WipState,
     WipTask,
 )
 from src.domain.result import Result
 from src.repositories.fs_atomic import atomic_write_json, read_json_object
-
-
-@dataclass(frozen=True, slots=True)
-class WipState:
-    """Kompletný perzistovaný stav súboru .codeup/wip.json."""
-
-    tasks: tuple[WipTask, ...] = ()
-    round_stats: tuple[RoundStats, ...] = ()
-    improvements: tuple[ImprovementProposal, ...] = ()
-    rejected_proposals: tuple[ImprovementProposal, ...] = ()
-    questionnaire: Questionnaire | None = None
-    answers: tuple[QuestionAnswer, ...] = ()
-    last_verify: TestResult | None = None
-    schema_version: int = SCHEMA_VERSION
 
 
 def _as_dict(raw: Any, label: str) -> dict[str, Any]:
@@ -204,25 +193,73 @@ def _deser_verify(raw: Any) -> TestResult | None:
     )
 
 
-def _serialize_state(state: WipState) -> dict[str, Any]:
+def _ser_submission(s: QuestionnaireSubmission) -> dict[str, Any]:
     return {
-        "schema_version": state.schema_version, "tasks": [_ser_task(t) for t in state.tasks],
+        "questionnaire_id": s.questionnaire_id,
+        "global_comment": s.global_comment,
+        "answers": [
+            {
+                "question_id": a.question_id,
+                "selected_option_ids": list(a.selected_option_ids),
+                "yes_no_value": a.yes_no_value,
+                "comment": a.comment,
+            }
+            for a in s.answers
+        ],
+    }
+
+
+def _deser_submission(raw: Any) -> QuestionnaireSubmission:
+    d = _as_dict(raw, "questionnaire_submission")
+    ans_list: list[QuestionAnswerInput] = []
+    for item in _as_list(d.get("answers"), "answers"):
+        ad = _as_dict(item, "answer_input")
+        yn = ad.get("yes_no_value")
+        if yn is not None and not isinstance(yn, bool):
+            raise ValueError("Položka 'yes_no_value' musí byť bool alebo None.")
+        ans_list.append(
+            QuestionAnswerInput(
+                question_id=_as_str(ad.get("question_id"), "question_id"),
+                selected_option_ids=_as_str_tuple(ad.get("selected_option_ids"), "selected_option_ids"),
+                yes_no_value=yn,
+                comment=_as_str(ad.get("comment"), "comment"),
+            )
+        )
+    return QuestionnaireSubmission(
+        questionnaire_id=_as_str(d.get("questionnaire_id"), "questionnaire_id"),
+        answers=tuple(ans_list),
+        global_comment=_as_str(d.get("global_comment"), "global_comment"),
+    )
+
+
+def serialize_wip_state(state: WipState) -> dict[str, Any]:
+    """Serializuje zjednotený WipState do JSON-kompatibilného slovníka."""
+    return {
+        "schema_version": state.schema_version,
+        "round_number": state.round_number,
+        "tasks": [_ser_task(t) for t in state.tasks],
         "round_stats": [_ser_stats(s) for s in state.round_stats],
         "improvements": [_ser_improvement(p) for p in state.improvements],
         "rejected_proposals": [_ser_improvement(p) for p in state.rejected_proposals],
         "questionnaire": _ser_questionnaire(state.questionnaire),
         "answers": [{"question_id": a.question_id, "values": list(a.values)} for a in state.answers],
+        "questionnaire_submissions": [_ser_submission(s) for s in state.questionnaire_submissions],
         "last_verify": _ser_verify(state.last_verify),
     }
 
 
-def _deserialize_state(raw: dict[str, Any]) -> WipState:
+def deserialize_wip_state(raw: dict[str, Any]) -> WipState:
+    """Deserializuje JSON objekt do zjednoteného WipState."""
     answers = tuple(
-        QuestionAnswer(
+        StoredQuestionAnswer(
             question_id=_as_str(_as_dict(a, "answer").get("question_id"), "question_id"),
             values=_as_str_tuple(_as_dict(a, "answer").get("values"), "values"),
         )
         for a in _as_list(raw.get("answers"), "answers")
+    )
+    subs = tuple(
+        _deser_submission(s)
+        for s in _as_list(raw.get("questionnaire_submissions"), "questionnaire_submissions")
     )
     return WipState(
         tasks=tuple(_deser_task(t) for t in _as_list(raw.get("tasks"), "tasks")),
@@ -230,7 +267,10 @@ def _deserialize_state(raw: dict[str, Any]) -> WipState:
         improvements=tuple(_deser_improvement(p) for p in _as_list(raw.get("improvements"), "improvements")),
         rejected_proposals=tuple(_deser_improvement(p) for p in _as_list(raw.get("rejected_proposals"), "rejected_proposals")),
         questionnaire=_deser_questionnaire(raw.get("questionnaire")),
-        answers=answers, last_verify=_deser_verify(raw.get("last_verify")),
+        answers=answers,
+        last_verify=_deser_verify(raw.get("last_verify")),
+        round_number=_as_int(raw.get("round_number"), "round_number", 1),
+        questionnaire_submissions=subs,
         schema_version=_as_int(raw.get("schema_version"), "schema_version", SCHEMA_VERSION),
     )
 
@@ -253,10 +293,10 @@ class WipRepository:
         if raw_res.is_fail:
             return Result.fail(raw_res.error or "Chyba čítania wip.json", raw_res.error_code or "IO_ERROR")
         try:
-            return Result.ok(_deserialize_state(raw_res.unwrap()))
+            return Result.ok(deserialize_wip_state(raw_res.unwrap()))
         except ValueError as exc:
             return Result.fail(f"Neplatný obsah wip.json: {exc}", error_code="WIP_ERROR")
 
     def save(self, state: WipState) -> Result[Path]:
         """Atomicky uloží typovaný WipState do .codeup/wip.json."""
-        return atomic_write_json(self.wip_path, _serialize_state(state))
+        return atomic_write_json(self.wip_path, serialize_wip_state(state))

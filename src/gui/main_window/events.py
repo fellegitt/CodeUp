@@ -477,7 +477,22 @@ class MainWindowController:
         self._update_wip_ui(res.wip_state, increment_round=True)
         p = res.planned
         self.view.set_status_text(f"Patch aplikovaný (+{len(p.created_files)} / ~{len(p.modified_files)} / -{len(p.deleted_files)} súborov).")
+        self._prompt_clear_screenshots()
         self.handle_refresh_map()
+
+    def _prompt_clear_screenshots(self) -> None:
+        shots_res = self.container.pack_workflow.list_screenshots()
+        if shots_res.is_fail or not shots_res.unwrap():
+            return
+        from PySide6.QtWidgets import QMessageBox
+
+        reply = QMessageBox.question(
+            self.view,
+            "Vyčistiť screenshoty",
+            "Patch bol úspešne aplikovaný. Chcete odstrániť dočasné screenshoty z .codeup/screenshots?",
+        )
+        if reply == QMessageBox.StandardButton.Yes:
+            self.container.pack_workflow.clear_screenshots()
 
     def _apply_verify_result(self, res: VerifyResult) -> None:
         self._last_verify_result = res

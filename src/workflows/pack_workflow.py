@@ -9,9 +9,8 @@ from pathlib import Path
 from src.domain.constants import MAX_FILES, MAX_TOKENS_PER_FILE
 from src.domain.enums import WipStatus
 from src.domain.models_project import ProjectProfile
-from src.domain.models_wip import COMMENT_PREFIX
+from src.domain.models_wip import COMMENT_PREFIX, WipState
 from src.domain.result import Result
-from src.repositories.wip_repo import WipState as RepoWipState
 from src.services.prompt_renderer import PromptRenderInput, QuestionnaireAnswer, render_prompt
 from src.services.prompt_splitter import (
     PackBudgetEstimate,
@@ -42,7 +41,7 @@ class PackResult:
     prompt_txt_path: Path | None = None
 
 
-def _build_renderer_answers(wip_state: RepoWipState) -> tuple[QuestionnaireAnswer, ...]:
+def _build_renderer_answers(wip_state: WipState) -> tuple[QuestionnaireAnswer, ...]:
     if not wip_state.answers:
         return ()
     q_prompts = {}
@@ -77,7 +76,7 @@ class PackWorkflow:
     wip_repo: WipRepoProtocol
     fs_repo: ProjectFsRepoProtocol
 
-    def _load_pack_context(self) -> Result[tuple[ProjectProfile, str, RepoWipState]]:
+    def _load_pack_context(self) -> Result[tuple[ProjectProfile, str, WipState]]:
         prof_res = self.config_repo.load_profile()
         if prof_res.is_fail:
             return Result.fail(prof_res.error or "Chýba profil projektu.", prof_res.error_code or "CONFIG_ERROR")
@@ -87,7 +86,7 @@ class PackWorkflow:
         wip_res = self.wip_repo.load()
         if wip_res.is_fail and wip_res.error_code not in ("NOT_FOUND", "FILE_NOT_FOUND"):
             return Result.fail(wip_res.error or "Chyba čítania WIP.", wip_res.error_code or "WIP_ERROR")
-        return Result.ok((prof_res.unwrap(), rules_res.unwrap(), wip_res.unwrap() if wip_res.is_ok else RepoWipState()))
+        return Result.ok((prof_res.unwrap(), rules_res.unwrap(), wip_res.unwrap() if wip_res.is_ok else WipState()))
 
     def save_screenshot(self, filename: str, data: bytes) -> Result[Path]:
         """Uloží dočasný screenshot cez repozitár projektu."""
@@ -100,6 +99,20 @@ class PackWorkflow:
     def delete_screenshot(self, filename: str) -> Result[bool]:
         """Odstráni dočasný screenshot podľa názvu súboru."""
         return self.fs_repo.delete_screenshot(filename)
+
+    def clear_screenshots(self) -> Result[int]:
+        """Odstráni všetky dočasné screenshoty projektu z .codeup/screenshots."""
+        listed = self.list_screenshots()
+        if listed.is_fail:
+            return Result.fail(listed.error or "Chyba čítania screenshotov.", listed.error_code or "IO_ERROR")
+        removed = 0
+        for path in listed.unwrap():
+            del_res = self.delete_screenshot(path.name)
+            if del_res.is_fail:
+                return Result.fail(del_res.error or f"Mazanie {path.name} zlyhalo.", del_res.error_code or "IO_ERROR")
+            if del_res.unwrap():
+                removed += 1
+        return Result.ok(removed)
 
     def _resolve_screenshots(self, screenshot_paths: Sequence[Path | str] | None) -> tuple[Path, ...]:
         raw = self.fs_repo.list_screenshots().unwrap_or(()) if screenshot_paths is None else screenshot_paths
@@ -115,7 +128,7 @@ class PackWorkflow:
         user_prompt: str,
         profile: ProjectProfile,
         rules: str,
-        wip_state: RepoWipState,
+        wip_state: WipState,
         sources: tuple[PromptSourceFile, ...],
         audit_mode: bool,
         include_overview: bool,

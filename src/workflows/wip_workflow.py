@@ -7,21 +7,18 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
 from src.domain.enums import WipStatus
-from src.domain.models_patch import TestResult
 from src.domain.models_wip import (
     COMMENT_PREFIX,
     NO_VALUE,
     YES_VALUE,
-    QuestionAnswerInput as EngineQuestionAnswer,
-    StoredQuestionAnswer as RepoQuestionAnswer,
-    VerifyReport,
+    QuestionAnswerInput,
+    StoredQuestionAnswer,
     WipRoundStats,
+    WipState,
     WipTask,
 )
 from src.domain.result import Result
-from src.repositories.wip_repo import WipState as RepoWipState
 from src.services.wip_state_engine import (
-    WipState as EngineWipState,
     add_task as engine_add_task,
     approve_proposal as engine_approve_proposal,
     clear_completed_tasks,
@@ -34,7 +31,7 @@ from src.services.wip_state_engine import (
 from src.workflows.protocols import WipRepoProtocol
 
 
-def select_active_wip_files(wip_state: RepoWipState) -> tuple[str, ...]:
+def select_active_wip_files(wip_state: WipState) -> tuple[str, ...]:
     """Vráti unikátne cesty súborov z aktívnych (nedokončených) WIP úloh."""
     selected: list[str] = []
     seen: set[str] = set()
@@ -48,59 +45,13 @@ def select_active_wip_files(wip_state: RepoWipState) -> tuple[str, ...]:
     return tuple(selected)
 
 
-def repo_to_engine_state(repo_state: RepoWipState) -> EngineWipState:
-    """Prevedie perzistovaný RepoWipState na doménový stavový automat EngineWipState."""
-    pending = tuple(p for p in repo_state.improvements if not p.accepted)
-    verify = None
-    if repo_state.last_verify is not None:
-        lv = repo_state.last_verify
-        verify = VerifyReport(
-            exit_code=lv.exit_code,
-            command=lv.command,
-            error_output=lv.stderr or lv.stdout,
-            duration_sec=lv.duration_sec,
-            failed_tests=lv.failed_tests,
-        )
-    round_num = max((s.round_number for s in repo_state.round_stats), default=0) + 1
-    return EngineWipState(
-        tasks=repo_state.tasks,
-        pending_proposals=pending,
-        rejected_proposals=repo_state.rejected_proposals,
-        last_verify=verify,
-        round_number=round_num,
-    )
-
-
-def engine_to_repo_state(engine_state: EngineWipState, base_repo: RepoWipState) -> RepoWipState:
-    """Prevedie EngineWipState späť do perzistovateľného RepoWipState."""
-    last_verify = base_repo.last_verify
-    if engine_state.last_verify is not None:
-        vr = engine_state.last_verify
-        last_verify = TestResult(
-            command=vr.command or "verify",
-            passed=vr.passed,
-            exit_code=vr.exit_code,
-            duration_sec=vr.duration_sec,
-            stdout="",
-            stderr=vr.error_output,
-            failed_tests=vr.failed_tests,
-        )
-    return replace(
-        base_repo,
-        tasks=engine_state.tasks,
-        improvements=engine_state.pending_proposals,
-        rejected_proposals=engine_state.rejected_proposals,
-        last_verify=last_verify,
-    )
-
-
-def _encode_answer(ans: EngineQuestionAnswer) -> RepoQuestionAnswer:
+def _encode_answer(ans: QuestionAnswerInput) -> StoredQuestionAnswer:
     values = list(ans.selected_option_ids)
     if ans.yes_no_value is not None and not values:
         values.append(YES_VALUE if ans.yes_no_value else NO_VALUE)
     if ans.comment.strip():
         values.append(f"{COMMENT_PREFIX}{ans.comment.strip()}")
-    return RepoQuestionAnswer(question_id=ans.question_id, values=tuple(values))
+    return StoredQuestionAnswer(question_id=ans.question_id, values=tuple(values))
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,59 +60,60 @@ class WipWorkflow:
 
     wip_repo: WipRepoProtocol
 
-    def load_state(self) -> Result[RepoWipState]:
+    def load_state(self) -> Result[WipState]:
         """Načíta stav WIP alebo vráti prázdny stav, ak wip.json ešte neexistuje."""
         res = self.wip_repo.load()
         if res.is_ok:
             return res
         if res.error_code in ("NOT_FOUND", "FILE_NOT_FOUND"):
-            return Result.ok(RepoWipState())
+            return Result.ok(WipState())
         return res
 
-    def add_task(self, task: WipTask) -> Result[RepoWipState]:
+    def add_task(self, task: WipTask) -> Result[WipState]:
         """Pridá novú WIP úlohu a uloží stav."""
         return self._mutate_engine(lambda state: engine_add_task(state, task))
 
-    def toggle_priority(self, task_id: str) -> Result[RepoWipState]:
+    def toggle_priority(self, task_id: str) -> Result[WipState]:
         """Prepne prioritu úlohy [!] a uloží stav."""
         return self._mutate_engine(lambda state: toggle_task_priority(state, task_id))
 
-    def delete_task(self, task_id: str) -> Result[RepoWipState]:
+    def delete_task(self, task_id: str) -> Result[WipState]:
         """Zmaže úlohu podľa task_id a uloží stav."""
         return self._mutate_engine(lambda state: engine_delete_task(state, task_id))
 
-    def clear_completed(self) -> Result[RepoWipState]:
+    def clear_completed(self) -> Result[WipState]:
         """Odstráni dokončené úlohy (status == done) a uloží stav."""
         return self._mutate_engine(lambda state: Result.ok(clear_completed_tasks(state)))
 
-    def approve_proposal(self, proposal_id: str) -> Result[RepoWipState]:
+    def approve_proposal(self, proposal_id: str) -> Result[WipState]:
         """Schváli návrh vylepšenia a pridá ho ako WIP úlohu."""
         return self._mutate_engine(lambda state: engine_approve_proposal(state, proposal_id))
 
-    def reject_proposal(self, proposal_id: str) -> Result[RepoWipState]:
+    def reject_proposal(self, proposal_id: str) -> Result[WipState]:
         """Zamietne návrh vylepšenia a odstráni ho z čakajúcich návrhov."""
         return self._mutate_engine(lambda state: engine_reject_proposal(state, proposal_id))
 
     def save_questionnaire_answers(
         self,
-        answers: Sequence[EngineQuestionAnswer],
+        answers: Sequence[QuestionAnswerInput],
         global_comment: str = "",
-    ) -> Result[RepoWipState]:
+    ) -> Result[WipState]:
         """Zvaliduje a uloží odpovede aktívneho dotazníka do wip.json."""
         loaded = self.load_state()
         if loaded.is_fail:
             return loaded
-        repo_state = loaded.unwrap()
-        if repo_state.questionnaire is None:
+        wip_state = loaded.unwrap()
+        if wip_state.questionnaire is None:
             return Result.fail("V stave WIP nie je aktívny žiadny dotazník.", error_code="NO_QUESTIONNAIRE")
-        sub_res = validate_questionnaire_answers(repo_state.questionnaire, answers, global_comment=global_comment)
+        sub_res = validate_questionnaire_answers(wip_state.questionnaire, answers, global_comment=global_comment)
         if sub_res.is_fail:
             return Result.fail(sub_res.error or "Neplatné odpovede.", sub_res.error_code or "INVALID_QUESTIONNAIRE")
         submission = sub_res.unwrap()
         encoded = [_encode_answer(item) for item in submission.answers]
         if submission.global_comment:
-            encoded.append(RepoQuestionAnswer(question_id="__global__", values=(submission.global_comment,)))
-        updated = replace(repo_state, answers=tuple(encoded))
+            encoded.append(StoredQuestionAnswer(question_id="__global__", values=(submission.global_comment,)))
+        filtered = tuple(s for s in wip_state.questionnaire_submissions if s.questionnaire_id != submission.questionnaire_id)
+        updated = replace(wip_state, answers=tuple(encoded), questionnaire_submissions=(*filtered, submission))
         save_res = self.wip_repo.save(updated)
         if save_res.is_fail:
             return Result.fail(save_res.error or "Uloženie odpovedí zlyhalo.", save_res.error_code or "IO_ERROR")
@@ -175,27 +127,24 @@ class WipWorkflow:
         return Result.ok(select_active_wip_files(loaded.unwrap()))
 
     def compute_round_stats(
-        self, previous: RepoWipState, current: RepoWipState, round_number: int
+        self, previous: WipState, current: WipState, round_number: int
     ) -> tuple[WipRoundStats, int]:
         """Vypočíta štatistiky kola bez toho, aby GUI vrstva importovala služby."""
-        prev_engine = repo_to_engine_state(previous)
-        curr_engine = repo_to_engine_state(current)
-        next_round = max(1, round_number, curr_engine.round_number)
-        return engine_compute_round_stats(prev_engine, curr_engine, next_round), next_round
+        next_round = max(1, round_number, current.round_number)
+        return engine_compute_round_stats(previous, current, next_round), next_round
 
     def _mutate_engine(
-        self, mutator: Callable[[EngineWipState], Result[EngineWipState]]
-    ) -> Result[RepoWipState]:
+        self, mutator: Callable[[WipState], Result[WipState]]
+    ) -> Result[WipState]:
         loaded = self.load_state()
         if loaded.is_fail:
             return loaded
-        repo_state = loaded.unwrap()
-        engine_state = repo_to_engine_state(repo_state)
-        next_res = mutator(engine_state)
+        wip_state = loaded.unwrap()
+        next_res = mutator(wip_state)
         if next_res.is_fail:
             return Result.fail(next_res.error or "Mutácia WIP zlyhala.", next_res.error_code or "WIP_ERROR")
-        updated_repo = engine_to_repo_state(next_res.unwrap(), repo_state)
-        save_res = self.wip_repo.save(updated_repo)
+        updated = next_res.unwrap()
+        save_res = self.wip_repo.save(updated)
         if save_res.is_fail:
             return Result.fail(save_res.error or "Uloženie WIP zlyhalo.", save_res.error_code or "IO_ERROR")
-        return Result.ok(updated_repo)
+        return Result.ok(updated)

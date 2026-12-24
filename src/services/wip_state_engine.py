@@ -4,7 +4,7 @@ from __future__ import annotations
 #FD: id=svc.wip_state_engine.ui | triggers=approve_proposal,reject_proposal,toggle_task_priority,clear_completed_tasks,save_questionnaire_answers | inputs=WipState,Questionnaire,QuestionAnswerInput | outputs=Result[WipState]
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import Final
 
 from src.domain.enums import ImprovementCategory, QuestionType, WipStatus
@@ -15,12 +15,13 @@ from src.domain.models_wip import (
     PRIORITY_PREFIX,
     TECH_TASK_PREFIX,
     ImprovementProposal,
-    QuestionAnswerInput as QuestionAnswer,
+    QuestionAnswerInput,
     QuestionItem,
     Questionnaire,
     QuestionnaireSubmission,
     VerifyReport,
-    WipRoundStats as RoundStats,
+    WipRoundStats,
+    WipState,
     WipTask,
     is_high_priority,
 )
@@ -115,7 +116,16 @@ def apply_verify_report(state: WipState, report: VerifyReport) -> WipState:
         if task.status == WipStatus.AWAITING_TEST else task
         for task in state.tasks
     )
-    return replace(state, tasks=new_tasks, last_verify=replace(report, error_output=compact_err))
+    last_verify = TestResult(
+        command=report.command or "verify",
+        passed=report.passed,
+        exit_code=report.exit_code,
+        duration_sec=report.duration_sec,
+        stdout="",
+        stderr=compact_err,
+        failed_tests=report.failed_tests,
+    )
+    return replace(state, tasks=new_tasks, last_verify=last_verify)
 
 
 def _unique_task_id(existing_ids: set[str], base_id: str) -> str:
@@ -147,7 +157,7 @@ def apply_improvement_proposals(state: WipState, proposals: Sequence[Improvement
         elif proposal.proposal_id not in known_ids:
             pending.append(replace(proposal, accepted=False))
             known_ids.add(proposal.proposal_id)
-    return replace(state, tasks=tuple(tasks), pending_proposals=tuple(pending))
+    return replace(state, tasks=tuple(tasks), improvements=tuple(pending))
 
 
 def approve_proposal(state: WipState, proposal_id: str) -> Result[WipState]:
@@ -155,10 +165,10 @@ def approve_proposal(state: WipState, proposal_id: str) -> Result[WipState]:
     target = next((p for p in state.pending_proposals if p.proposal_id == proposal_id), None)
     if target is None:
         return Result.fail(f"Návrh '{proposal_id}' nebol nájdený.", error_code="PROPOSAL_NOT_FOUND")
-    remaining = tuple(p for p in state.pending_proposals if p.proposal_id != proposal_id)
+    remaining = tuple(p for p in state.improvements if p.proposal_id != proposal_id)
     task_id = _unique_task_id({t.task_id for t in state.tasks}, f"imp-{target.proposal_id}")
     new_task = WipTask(task_id, target.title, target.description, WipStatus.TODO, target.files, NORMAL_PRIORITY)
-    return Result.ok(replace(state, tasks=(*state.tasks, new_task), pending_proposals=remaining))
+    return Result.ok(replace(state, tasks=(*state.tasks, new_task), improvements=remaining))
 
 
 def reject_proposal(state: WipState, proposal_id: str) -> Result[WipState]:
@@ -166,9 +176,9 @@ def reject_proposal(state: WipState, proposal_id: str) -> Result[WipState]:
     target = next((p for p in state.pending_proposals if p.proposal_id == proposal_id), None)
     if target is None:
         return Result.fail(f"Návrh '{proposal_id}' nebol nájdený.", error_code="PROPOSAL_NOT_FOUND")
-    remaining = tuple(p for p in state.pending_proposals if p.proposal_id != proposal_id)
+    remaining = tuple(p for p in state.improvements if p.proposal_id != proposal_id)
     rejected = (*state.rejected_proposals, replace(target, accepted=False))
-    return Result.ok(replace(state, pending_proposals=remaining, rejected_proposals=rejected))
+    return Result.ok(replace(state, improvements=remaining, rejected_proposals=rejected))
 
 
 def toggle_task_priority(state: WipState, task_id: str) -> Result[WipState]:
@@ -210,18 +220,18 @@ def advance_round(state: WipState) -> WipState:
 
 def compute_round_stats(
     previous_state: WipState, current_state: WipState, round_number: int | None = None
-) -> RoundStats:
-    """Čisto vypočíta RoundStats porovnaním predchádzajúceho a aktuálneho WIP stavu."""
+) -> WipRoundStats:
+    """Čisto vypočíta WipRoundStats porovnaním predchádzajúceho a aktuálneho WIP stavu."""
     prev_map = {task.task_id: task for task in previous_state.tasks}
     done = sum(1 for t in current_state.tasks if t.status == WipStatus.DONE and (t.task_id not in prev_map or prev_map[t.task_id].status != WipStatus.DONE))
     failed = sum(1 for t in current_state.tasks if t.status == WipStatus.TEST_FAILED and (t.task_id not in prev_map or prev_map[t.task_id].status != WipStatus.TEST_FAILED))
     added = [t for t in current_state.tasks if t.task_id not in prev_map]
     auto_tech = sum(1 for t in added if t.title.startswith(TECH_TASK_PREFIX))
     active = sum(1 for t in current_state.tasks if t.status != WipStatus.DONE)
-    return RoundStats(round_number if round_number is not None else current_state.round_number, done, failed, len(added), auto_tech, active)
+    return WipRoundStats(round_number if round_number is not None else current_state.round_number, done, failed, len(added), auto_tech, active)
 
 
-def _validate_choice_answer(question: QuestionItem, answer: QuestionAnswer) -> Result[QuestionAnswer]:
+def _validate_choice_answer(question: QuestionItem, answer: QuestionAnswerInput) -> Result[QuestionAnswerInput]:
     selected = tuple(dict.fromkeys(answer.selected_option_ids))
     if question.question_type == QuestionType.SINGLE_CHOICE and len(selected) > 1:
         return Result.fail(f"Otázka '{question.question_id}' povoľuje najviac jednu možnosť.", "SINGLE_CHOICE_MULTIPLE_SELECTED")
@@ -233,7 +243,7 @@ def _validate_choice_answer(question: QuestionItem, answer: QuestionAnswer) -> R
     return Result.ok(replace(answer, selected_option_ids=selected, comment=sanitize_text(answer.comment)))
 
 
-def _validate_yes_no_answer(question: QuestionItem, answer: QuestionAnswer) -> Result[QuestionAnswer]:
+def _validate_yes_no_answer(question: QuestionItem, answer: QuestionAnswerInput) -> Result[QuestionAnswerInput]:
     if answer.selected_option_ids:
         return Result.fail(f"Otázka '{question.question_id}' typu áno/nie neprijíma ID možností.", "INVALID_OPTION")
     if question.required and answer.yes_no_value is None:
@@ -242,10 +252,10 @@ def _validate_yes_no_answer(question: QuestionItem, answer: QuestionAnswer) -> R
 
 
 def validate_questionnaire_answers(
-    questionnaire: Questionnaire, answers: Sequence[QuestionAnswer], global_comment: str = ""
+    questionnaire: Questionnaire, answers: Sequence[QuestionAnswerInput], global_comment: str = ""
 ) -> Result[QuestionnaireSubmission]:
     """Zvaliduje odpovede dotazníka vrátane povinnosti, možností a komentárov."""
-    answer_map: dict[str, QuestionAnswer] = {}
+    answer_map: dict[str, QuestionAnswerInput] = {}
     for ans in answers:
         if ans.question_id in answer_map:
             return Result.fail(f"Duplicitná odpoveď na otázku '{ans.question_id}'.", "DUPLICATE_ANSWER")
@@ -254,7 +264,7 @@ def validate_questionnaire_answers(
     for q_id in answer_map:
         if q_id not in known_ids:
             return Result.fail(f"Neznáma otázka dotazníka: '{q_id}'.", "UNKNOWN_QUESTION")
-    normalized: list[QuestionAnswer] = []
+    normalized: list[QuestionAnswerInput] = []
     for question in questionnaire.questions:
         ans = answer_map.get(question.question_id)
         if ans is None:
@@ -269,7 +279,7 @@ def validate_questionnaire_answers(
 
 
 def save_questionnaire_answers(
-    state: WipState, questionnaire: Questionnaire, answers: Sequence[QuestionAnswer], global_comment: str = ""
+    state: WipState, questionnaire: Questionnaire, answers: Sequence[QuestionAnswerInput], global_comment: str = ""
 ) -> Result[WipState]:
     """Zvaliduje a uloží odpovede dotazníka s komentármi do nového WipState."""
     sub_res = validate_questionnaire_answers(questionnaire, answers, global_comment)
