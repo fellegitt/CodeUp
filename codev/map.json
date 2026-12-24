@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 40,
-    "py_count": 35,
-    "total_loc": 3696,
+    "files_count": 43,
+    "py_count": 38,
+    "total_loc": 4284,
     "max_cc": 20,
-    "avg_cc": 6.63
+    "avg_cc": 6.92
   },
   "files": {
     ".gitignore": {
@@ -107,7 +107,10 @@
         "src/repositories/project_fs_repo.py",
         "src/repositories/rules_repo.py",
         "src/repositories/wip_repo.py",
-        "tests/test_domain.py"
+        "src/services/prompt_renderer.py",
+        "src/services/prompt_splitter.py",
+        "tests/test_domain.py",
+        "tests/test_prompt_splitter_and_renderer.py"
       ]
     },
     "src/domain/enums.py": {
@@ -123,9 +126,11 @@
         "src/repositories/config_repo.py",
         "src/repositories/wip_repo.py",
         "src/services/project_detector.py",
+        "src/services/prompt_renderer.py",
         "tests/conftest.py",
         "tests/test_domain.py",
         "tests/test_project_detector_and_mapper.py",
+        "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py"
       ]
     },
@@ -140,8 +145,10 @@
       ],
       "imported_by": [
         "src/repositories/wip_repo.py",
+        "src/services/prompt_renderer.py",
         "tests/conftest.py",
         "tests/test_domain.py",
+        "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py"
       ]
     },
@@ -157,9 +164,11 @@
       "imported_by": [
         "src/repositories/config_repo.py",
         "src/services/project_detector.py",
+        "src/services/prompt_renderer.py",
         "tests/conftest.py",
         "tests/test_domain.py",
         "tests/test_project_detector_and_mapper.py",
+        "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py"
       ]
     },
@@ -174,8 +183,10 @@
       "imported_by": [
         "src/domain/models_patch.py",
         "src/repositories/wip_repo.py",
+        "src/services/prompt_renderer.py",
         "tests/conftest.py",
         "tests/test_domain.py",
+        "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py"
       ]
     },
@@ -195,6 +206,8 @@
         "src/services/overview_generator.py",
         "src/services/project_detector.py",
         "src/services/project_mapper.py",
+        "src/services/prompt_renderer.py",
+        "src/services/prompt_splitter.py",
         "tests/test_domain.py"
       ]
     },
@@ -352,6 +365,41 @@
         "tests/test_project_detector_and_mapper.py"
       ]
     },
+    "src/services/prompt_renderer.py": {
+      "fp": "",
+      "loc": 181,
+      "cc": 7,
+      "updated_at": "2026-12-24T15:44:16",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/enums.py",
+        "src/domain/models_patch.py",
+        "src/domain/models_project.py",
+        "src/domain/models_wip.py",
+        "src/domain/result.py",
+        "src/utils/text_utils.py",
+        "src/utils/token_utils.py"
+      ],
+      "imported_by": [
+        "tests/test_prompt_splitter_and_renderer.py"
+      ]
+    },
+    "src/services/prompt_splitter.py": {
+      "fp": "",
+      "loc": 177,
+      "cc": 10,
+      "updated_at": "2026-12-24T15:44:16",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/result.py",
+        "src/utils/path_utils.py",
+        "src/utils/text_utils.py",
+        "src/utils/token_utils.py"
+      ],
+      "imported_by": [
+        "tests/test_prompt_splitter_and_renderer.py"
+      ]
+    },
     "src/utils/json_utils.py": {
       "fp": "",
       "loc": 93,
@@ -371,6 +419,7 @@
       "imported_by": [
         "src/repositories/project_fs_repo.py",
         "src/services/project_mapper.py",
+        "src/services/prompt_splitter.py",
         "tests/test_utils.py"
       ]
     },
@@ -382,6 +431,8 @@
       "imports": [],
       "imported_by": [
         "src/services/overview_generator.py",
+        "src/services/prompt_renderer.py",
+        "src/services/prompt_splitter.py",
         "tests/test_utils.py"
       ]
     },
@@ -392,6 +443,9 @@
       "updated_at": "2026-12-24T15:32:15",
       "imports": [],
       "imported_by": [
+        "src/services/prompt_renderer.py",
+        "src/services/prompt_splitter.py",
+        "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_utils.py"
       ]
     },
@@ -450,6 +504,23 @@
         "src/services/overview_generator.py",
         "src/services/project_detector.py",
         "src/services/project_mapper.py"
+      ],
+      "imported_by": []
+    },
+    "tests/test_prompt_splitter_and_renderer.py": {
+      "fp": "",
+      "loc": 230,
+      "cc": 14,
+      "updated_at": "2026-12-24T15:44:16",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/enums.py",
+        "src/domain/models_patch.py",
+        "src/domain/models_project.py",
+        "src/domain/models_wip.py",
+        "src/services/prompt_renderer.py",
+        "src/services/prompt_splitter.py",
+        "src/utils/token_utils.py"
       ],
       "imported_by": []
     },

@@ -167,9 +167,11 @@ def test_splitter_single_file_and_prompt_01_contents() -> None:
 
 def test_splitter_exactly_ten_files_succeeds() -> None:
     header = render_prompt(_make_sample_render_input()).unwrap()
-    # 9 veľkých súborov + hlavička = presne 10 výstupných prompt_XX.txt súborov.
+    header_tokens = estimate_tokens(header)
+    file_tokens = MAX_TOKENS_PER_FILE - max(10, header_tokens // 2)
+    # Každý súbor sa zmestí sám, ale s hlavičkou prekročí limit -> 1 hlavička + 9 súborov = 10 častí.
     large_files = tuple(
-        PromptSourceFile(rel_path=f"src/mod_{idx:02d}.py", content=_make_text_for_tokens(39000))
+        PromptSourceFile(rel_path=f"src/mod_{idx:02d}.py", content=_make_text_for_tokens(file_tokens))
         for idx in range(1, MAX_FILES)
     )
     split_res = split_prompt_context(header, large_files)
@@ -183,9 +185,11 @@ def test_splitter_exactly_ten_files_succeeds() -> None:
 
 def test_splitter_eleven_parts_returns_fail() -> None:
     header = render_prompt(_make_sample_render_input()).unwrap()
-    # 10 veľkých súborov + hlavička = 11 výstupných častí > MAX_FILES (10).
+    header_tokens = estimate_tokens(header)
+    file_tokens = MAX_TOKENS_PER_FILE - max(10, header_tokens // 2)
+    # 1 hlavička + 10 veľkých súborov = 11 výstupných častí > MAX_FILES (10).
     large_files = tuple(
-        PromptSourceFile(rel_path=f"src/mod_{idx:02d}.py", content=_make_text_for_tokens(39000))
+        PromptSourceFile(rel_path=f"src/mod_{idx:02d}.py", content=_make_text_for_tokens(file_tokens))
         for idx in range(1, MAX_FILES + 1)
     )
     split_res = split_prompt_context(header, large_files)
