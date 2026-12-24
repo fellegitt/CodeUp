@@ -1,6 +1,6 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | Natívne kopírovanie súborov prompt_01..N.txt cez QMimeData.setUrls a bezpečné čítanie AI odpovede.
-#FD: id=ui.clipboard | triggers=copy_prompt_files_to_clipboard,read_ai_response_from_clipboard | inputs=paths,QClipboard | outputs=Result[int],Result[str]
+#FP: [V3|ui:C] | Natívne kopírovanie súborov aj čistého textu promptu do schránky a bezpečné čítanie AI odpovede.
+#FD: id=ui.clipboard | triggers=copy_prompt_files_to_clipboard,copy_prompt_text_to_clipboard,read_ai_response_from_clipboard | inputs=paths,text,QClipboard | outputs=Result[int],Result[str]
 
 import logging
 from collections.abc import Sequence
@@ -42,6 +42,21 @@ def copy_prompt_files_to_clipboard(
     target_clipboard.setMimeData(mime)
     _LOG.info("Skopírovaných %d súborov promptu do schránky.", len(urls))
     return Result.ok(len(urls))
+
+
+def copy_prompt_text_to_clipboard(
+    text: str,
+    clipboard: QClipboard | None = None,
+) -> Result[int]:
+    """Vloží čistý text promptu do systémovej schránky ako fallback pre webové chaty."""
+    if not text.strip():
+        return Result.fail("Text promptu je prázdny.", "EMPTY_PROMPT")
+    target_clipboard = _resolve_clipboard(clipboard)
+    if target_clipboard is None:
+        return Result.fail("Systémová schránka nie je dostupná.", "CLIPBOARD_UNAVAILABLE")
+    target_clipboard.setText(text)
+    _LOG.info("Skopírovaný text promptu do schránky (%d znakov).", len(text))
+    return Result.ok(len(text))
 
 
 def read_ai_response_from_clipboard(clipboard: QClipboard | None = None) -> Result[str]:

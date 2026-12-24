@@ -19,6 +19,9 @@ PALETTE: Final[dict[str, str]] = {
     "accent_text": "#FFFFFF",
     "danger": "#DC2626",
     "danger_hover": "#B91C1C",
+    "warning_text": "#FBBF24",
+    "danger_text": "#F87171",
+    "success_text": "#34D399",
 }
 
 
@@ -47,6 +50,22 @@ def build_stylesheet() -> str:
     }}
     QLabel#mutedLabel {{
         color: {p['text_muted']};
+    }}
+    QLabel#warningLabel {{
+        color: {p['warning_text']};
+        font-weight: 600;
+    }}
+    QLabel#dangerLabel {{
+        color: {p['danger_text']};
+        font-weight: 600;
+    }}
+    QLabel#successLabel {{
+        color: {p['success_text']};
+    }}
+    QCheckBox {{
+        background-color: transparent;
+        color: {p['text_primary']};
+        spacing: 6px;
     }}
     QLineEdit, QPlainTextEdit, QTextBrowser, QSpinBox, QTreeWidget, QListWidget {{
         background-color: {p['bg_input']};

@@ -137,7 +137,7 @@ Traceback (most recent call last):
   File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
   File "D:\Dev\CodeUp\src\gui\dialogs\rules_editor.py", line 9, in <module>
     from PySide6.QtWidgets import (
-    ...<11 lines>...
+    ...<12 lines>...
     )
 ModuleNotFoundError: No module named 'PySide6'
 ```
@@ -237,6 +237,10 @@ def _resolve_clipboard(clipboard: QClipboard | None) -> QClipboard | None:
 
 def copy_prompt_files_to_clipboard(paths: Sequence[Path], clipboard: QClipboard | None=None) -> Result[int]:
     """Vloží zoznam existujúcich prompt súborov do schránky ako natívne URL odkazy."""
+    pass
+
+def copy_prompt_text_to_clipboard(text: str, clipboard: QClipboard | None=None) -> Result[int]:
+    """Vloží čistý text promptu do systémovej schránky ako fallback pre webové chaty."""
     pass
 
 def read_ai_response_from_clipboard(clipboard: QClipboard | None=None) -> Result[str]:
@@ -423,7 +427,7 @@ from __future__ import annotations
 import shlex
 from collections.abc import Callable
 from dataclasses import dataclass
-from PySide6.QtWidgets import QCheckBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget
 from src.domain.constants import MAX_FILES, MAX_TOKENS_PER_FILE
 from src.domain.models_project import ProjectProfile
 from src.domain.result import Result
@@ -438,6 +442,9 @@ class RulesEditorResult:
     show_tooltips: bool
     test_command: tuple[str, ...]
     lint_command: tuple[str, ...]
+
+def _strip_outer_quotes(token: str) -> str:
+    pass
 
 def _parse_command_text(raw: str) -> tuple[str, ...]:
     pass
@@ -716,7 +723,7 @@ class MainWindowView(QMainWindow):
 from __future__ import annotations
 from typing import Final
 from PySide6.QtWidgets import QApplication, QWidget
-PALETTE: Final[dict[str, str]] = {'bg_main': '#1E222A', 'bg_panel': '#252A34', 'bg_input': '#171A21', 'bg_hover': '#2E3543', 'border': '#363E4E', 'text_primary': '#E6EAF2', 'text_muted': '#9AA4B2', 'accent': '#3B82F6', 'accent_hover': '#2563EB', 'accent_text': '#FFFFFF', 'danger': '#DC2626', 'danger_hover': '#B91C1C'}
+PALETTE: Final[dict[str, str]] = {'bg_main': '#1E222A', 'bg_panel': '#252A34', 'bg_input': '#171A21', 'bg_hover': '#2E3543', 'border': '#363E4E', 'text_primary': '#E6EAF2', 'text_muted': '#9AA4B2', 'accent': '#3B82F6', 'accent_hover': '#2563EB', 'accent_text': '#FFFFFF', 'danger': '#DC2626', 'danger_hover': '#B91C1C', 'warning_text': '#FBBF24', 'danger_text': '#F87171', 'success_text': '#34D399'}
 
 def build_stylesheet() -> str:
     """Vráti QSS štýl s garantovaným kontrastom bez čierneho textu na tmavom pozadí."""

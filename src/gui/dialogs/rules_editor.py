@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QSpinBox,
@@ -38,11 +39,17 @@ class RulesEditorResult:
     lint_command: tuple[str, ...]
 
 
+def _strip_outer_quotes(token: str) -> str:
+    if len(token) >= 2 and token[0] == token[-1] and token[0] in {'"', "'"}:
+        return token[1:-1]
+    return token
+
+
 def _parse_command_text(raw: str) -> tuple[str, ...]:
     clean = raw.strip()
     if not clean:
         return ()
-    return tuple(shlex.split(clean, posix=False))
+    return tuple(_strip_outer_quotes(part) for part in shlex.split(clean, posix=False))
 
 
 class RulesEditorDialog(QDialog):
@@ -130,13 +137,31 @@ class RulesEditorDialog(QDialog):
             self.rules_edit.setPlainText(res.unwrap())
 
     def _handle_save(self) -> None:
+        rules_text = self.rules_edit.toPlainText()
+        if not rules_text.strip():
+            QMessageBox.warning(
+                self,
+                "Neplatné pravidlá",
+                "Coding Rules nesmú byť prázdne.",
+            )
+            return
+        try:
+            test_cmd = _parse_command_text(self.test_cmd_edit.text())
+            lint_cmd = _parse_command_text(self.lint_cmd_edit.text())
+        except ValueError as exc:
+            QMessageBox.warning(
+                self,
+                "Neplatný príkaz",
+                f"Príkaz obsahuje neuzavreté úvodzovky: {exc}",
+            )
+            return
         self._result = RulesEditorResult(
-            rules_text=self.rules_edit.toPlainText(),
+            rules_text=rules_text,
             max_tokens_per_file=int(self.max_tokens_spin.value()),
             max_files=int(self.max_files_spin.value()),
             show_tooltips=bool(self.tooltips_check.isChecked()),
-            test_command=_parse_command_text(self.test_cmd_edit.text()),
-            lint_command=_parse_command_text(self.lint_cmd_edit.text()),
+            test_command=test_cmd,
+            lint_command=lint_cmd,
         )
         self.accept()
 
