@@ -26,8 +26,32 @@ SCREENSHOTS_DIR: Final[str] = ".codeup/screenshots"
 ALLOWED_SCREENSHOT_EXTS: Final[tuple[str, ...]] = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
 STATS_PATH: Final[str] = ".codeup/stats.json"
 IMPROVEMENTS_PATH: Final[str] = ".codeup/improvements.json"
+PROMPT_OUT_DIR: Final[str] = ".codeup/out"
+PROMPT_FILE_PATH: Final[str] = ".codeup/prompt.txt"
+PROJECT_INSTRUCTIONS_PATH: Final[str] = ".codeup/project_instructions.md"
+PROJECT_DESIGN_INSTRUCTIONS_PATH: Final[str] = ".codeup/design_instructions.md"
+GLOBAL_CODING_RULES_FILENAME: Final[str] = "global_coding_rules.md"
+GLOBAL_DESIGN_RULES_FILENAME: Final[str] = "global_design_rules.md"
 
 DEFAULT_RULES_PATH: Final[str] = "rules/default_coding_rules.md"
-OVERVIEW_DOC_PATH: Final[str] = "docs/OVERVIEW.md"
+OVERVIEW_DOC_PATH: Final[str] = ".codeup/docs/OVERVIEW.md"
 DEFAULT_GEMINI_URL: Final[str] = "https://gemini.google.com/app"
 DEFAULT_AI_STUDIO_URL: Final[str] = "https://aistudio.google.com/"
+
+SYSTEM_LOCKED_INSTRUCTIONS: Final[tuple[tuple[str, str, str], ...]] = (
+    (
+        "sys_json_contract",
+        "Kontrakt štruktúrovanej AI odpovede",
+        "AI odpoveď musí dodržať JSON kontrakt s poľami edits, wip_updates, test_targets, need_files, improvements, questionnaire a overview_tldr.",
+    ),
+    (
+        "sys_codeup_workspace",
+        "Izolácia CodeUp súborov do .codeup",
+        "Všetky súbory spravované aplikáciou CodeUp (mapa, pravidlá, dokumentácia, prompt, výstupné dávky, WIP a konfigurácia) sa ukladajú výhradne do priečinka .codeup.",
+    ),
+    (
+        "sys_ui_vscode_icons",
+        "Povinné farebné VS Code ikonky, sivý switch a centralizácia nastavení",
+        "Povinne používať rôznofarebné VS Code ikonky namiesto textových tlačidiel; switch ikonka vo vypnutom stave je vždy sivá a všetky nastavenia musia byť centralizované v Nastaveniach.",
+    ),
+)

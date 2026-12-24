@@ -18,7 +18,7 @@ from src.domain.constants import (
     SCHEMA_VERSION,
 )
 from src.domain.enums import PlatformType
-from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
+from src.domain.models_project import BlacklistConfig, CommandConfig, ContextLimits, ProjectProfile
 from src.domain.result import Result
 from src.repositories.fs_atomic import atomic_write_json, read_json_object
 
@@ -88,6 +88,18 @@ def _deserialize_commands(raw: Any) -> CommandConfig:
     )
 
 
+def _deserialize_blacklist(raw: Any) -> BlacklistConfig:
+    if raw is None:
+        return BlacklistConfig()
+    if not isinstance(raw, dict):
+        raise ValueError("Sekcia 'blacklist' musí byť objekt.")
+    return BlacklistConfig(
+        files=_require_str_tuple(raw, "files"),
+        dirs=_require_str_tuple(raw, "dirs"),
+        extensions=_require_str_tuple(raw, "extensions"),
+    )
+
+
 def _serialize_config(config: StoredProjectConfig) -> dict[str, Any]:
     profile = config.profile
     return {
@@ -99,6 +111,11 @@ def _serialize_config(config: StoredProjectConfig) -> dict[str, Any]:
         "rules_path": profile.rules_path,
         "overview_path": profile.overview_path,
         "ignore_patterns": list(profile.ignore_patterns),
+        "blacklist": {
+            "files": list(profile.blacklist.files),
+            "dirs": list(profile.blacklist.dirs),
+            "extensions": list(profile.blacklist.extensions),
+        },
         "show_tooltips": config.show_tooltips,
         "gemini_url": config.gemini_url,
         "ai_studio_url": config.ai_studio_url,
@@ -126,6 +143,7 @@ def _deserialize_config(raw: dict[str, Any]) -> StoredProjectConfig:
         rules_path=_require_str(raw, "rules_path", RULES_PATH),
         overview_path=_require_str(raw, "overview_path", OVERVIEW_DOC_PATH),
         ignore_patterns=_require_str_tuple(raw, "ignore_patterns"),
+        blacklist=_deserialize_blacklist(raw.get("blacklist")),
         limits=_deserialize_limits(raw.get("limits")),
         commands=_deserialize_commands(raw.get("commands")),
         schema_version=_require_int(raw, "schema_version", SCHEMA_VERSION),

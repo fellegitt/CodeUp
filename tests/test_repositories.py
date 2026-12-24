@@ -5,7 +5,8 @@ from pathlib import Path
 
 from src.domain.enums import ImprovementCategory, PlatformType, QuestionType, WipStatus
 from src.domain.models_patch import TestResult
-from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
+from src.domain.enums import InstructionScope
+from src.domain.models_project import BlacklistConfig, CommandConfig, ContextLimits, ProjectProfile
 from src.domain.models_wip import (
     ImprovementProposal,
     Questionnaire,
@@ -217,3 +218,39 @@ def test_app_state_repo_roundtrip_and_recent_projects(tmp_path: Path) -> None:
     loaded = repo.load().unwrap()
     assert loaded.last_project_path == str(proj_b.resolve())
     assert loaded.recent_projects == (str(proj_b.resolve()), str(proj_a.resolve()))
+    assert repo.list_recent_projects().unwrap() == (str(proj_b.resolve()), str(proj_a.resolve()))
+    removed = repo.remove_recent_project(proj_b).unwrap()
+    assert removed.recent_projects == (str(proj_a.resolve()),)
+    assert removed.last_project_path == str(proj_a.resolve())
+
+
+def test_config_blacklist_and_rules_instruction_scopes(tmp_path: Path) -> None:
+    cfg_repo = ConfigRepository(project_root=tmp_path)
+    profile = ProjectProfile(
+        name="BlacklistDemo",
+        root_path=str(tmp_path),
+        blacklist=BlacklistConfig(files=("secret.py",), dirs=("vendor",), extensions=(".log", "ts")),
+    )
+    assert cfg_repo.save_profile(profile).is_ok
+    loaded_profile = cfg_repo.load_profile().unwrap()
+    assert loaded_profile.blacklist == profile.blacklist
+    assert loaded_profile.blacklist.normalized_extensions() == (".log", ".ts")
+
+    app_root = tmp_path / "app"
+    global_dir = tmp_path / "global_rules"
+    proj_root = tmp_path / "proj"
+    atomic_write_text(app_root / "rules" / "default_coding_rules.md", "# Predvolené\n")
+    rules_repo = RulesRepository(project_root=proj_root, app_root=app_root, global_dir=global_dir)
+
+    assert rules_repo.save_global_coding_rules("# Globálne coding\n").is_ok
+    assert rules_repo.save_global_design_rules("# Globálny dizajn\n").is_ok
+    assert rules_repo.save_project_rules("# Projektové pravidlá\n").is_ok
+    assert rules_repo.save_project_design_rules("# Projektový dizajn\n").is_ok
+
+    bundle = rules_repo.load_instructions_bundle().unwrap()
+    assert bundle.global_coding_rules == "# Globálne coding\n"
+    assert bundle.global_design_rules == "# Globálny dizajn\n"
+    assert bundle.project_rules == "# Projektové pravidlá\n"
+    assert bundle.project_design_rules == "# Projektový dizajn\n"
+    assert all(item.scope == InstructionScope.SYSTEM and item.read_only for item in bundle.system_instructions)
+    assert any("VS Code ikonky" in item.content and "sivá" in item.content for item in bundle.system_instructions)

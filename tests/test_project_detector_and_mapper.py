@@ -5,9 +5,9 @@ import os
 from pathlib import Path
 
 from src.domain.enums import PlatformType
-from src.domain.models_project import CommandConfig
+from src.domain.models_project import BlacklistConfig, CommandConfig
 from src.services.overview_generator import extract_existing_tldr, generate_overview_markdown
-from src.services.project_detector import detect_project
+from src.services.project_detector import detect_project, has_codeup_workspace
 import subprocess
 from types import SimpleNamespace
 import pytest
@@ -241,3 +241,23 @@ def test_mapper_pyw_gitignore_ignore_patterns_and_git_modified(tmp_path: Path, m
 
     monkeypatch.setattr(subprocess, "run", _fake_timeout)
     assert list_git_modified_files(tmp_path).error_code == "GIT_TIMEOUT"
+
+
+def test_detect_codeup_workspace_and_mapper_blacklist(tmp_path: Path) -> None:
+    _create_python_project(tmp_path)
+    assert has_codeup_workspace(tmp_path) is False
+    assert detect_project(tmp_path).unwrap().is_codeup_project is False
+
+    (tmp_path / ".codeup").mkdir()
+    assert has_codeup_workspace(tmp_path) is True
+    assert detect_project(tmp_path).unwrap().is_codeup_project is True
+
+    (tmp_path / "blocked_dir").mkdir()
+    (tmp_path / "blocked_dir" / "inside.py").write_text("def b(): pass\n", encoding="utf-8")
+    (tmp_path / "src" / "skip_me.py").write_text("def s(): pass\n", encoding="utf-8")
+    (tmp_path / "widget.ts").write_text("export function w() {}\n", encoding="utf-8")
+
+    bl = BlacklistConfig(files=("skip_me.py",), dirs=("blocked_dir",), extensions=("ts",))
+    snap = scan_project_map(tmp_path, blacklist=bl).unwrap()
+    paths = [e.rel_path for e in snap.entries]
+    assert paths == ["src/alpha.py", "src/zeta.py"]

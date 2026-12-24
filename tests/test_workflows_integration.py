@@ -89,7 +89,7 @@ def test_e2e_pack_apply_verify_pass_branch(tmp_path: Path) -> None:
     assert verified.round_stats.failed_count == 0
     assert verified.round_stats.active_count == 0
     assert "multiply" in (project_dir / ".codeup" / "map.txt").read_text(encoding="utf-8")
-    assert "základné aritmetické operácie" in (project_dir / "docs" / "OVERVIEW.md").read_text(encoding="utf-8")
+    assert "základné aritmetické operácie" in (project_dir / ".codeup" / "docs" / "OVERVIEW.md").read_text(encoding="utf-8")
 
 
 def test_e2e_verify_fail_propagates_error_to_next_prompt(tmp_path: Path) -> None:
@@ -318,3 +318,18 @@ def test_pack_workflow_includes_saved_screenshots(tmp_path: Path) -> None:
     del_res = container.pack_workflow.delete_screenshot("ui_bug.png")
     assert del_res.is_ok and del_res.unwrap() is True
     assert container.pack_workflow.list_screenshots().unwrap() == ()
+
+
+def test_apply_workflow_process_clipboard_payload(tmp_path: Path) -> None:
+    project_dir = _init_sample_project(tmp_path)
+    container = _setup_container(project_dir)
+    assert container.apply_workflow.process_clipboard_payload("   ").error_code == "EMPTY_CLIPBOARD"
+
+    payload = {
+        "edits": [{"action": "write", "rel_path": "src/note.py", "content": "x = 1\n"}],
+        "wip_updates": [{"task_id": "t-clip", "title": "Zo schránky", "status": "in_progress", "files": ["src/note.py"]}],
+    }
+    res = container.apply_workflow.process_clipboard_payload(json.dumps(payload))
+    assert res.is_ok, res.error
+    assert (project_dir / "src" / "note.py").is_file()
+    assert any(t.task_id == "t-clip" for t in res.unwrap().wip_state.tasks)

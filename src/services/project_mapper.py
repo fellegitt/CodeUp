@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from src.domain.constants import UTF8_ENCODING
+from src.domain.models_project import BlacklistConfig
 from src.domain.result import Result
 from src.utils.path_utils import normalize_slashes, validate_relative_path
 
@@ -138,8 +139,21 @@ def _matches_ignore(rel_path: str, name: str, patterns: tuple[str, ...]) -> bool
     return False
 
 
+def _is_dir_blocked(rel_dir_path: str, name: str, bl: BlacklistConfig | None) -> bool:
+    return bl is not None and (name in bl.dirs or rel_dir_path in bl.dirs)
+
+
+def _is_file_blocked(rel_path: str, name: str, suffix: str, bl: BlacklistConfig | None) -> bool:
+    if bl is None:
+        return False
+    return suffix.lower() in bl.normalized_extensions() or name in bl.files or rel_path in bl.files
+
+
 def _iter_supported_files(
-    root_path: Path, ignore_dirs: frozenset[str], ignore_patterns: tuple[str, ...] = ()
+    root_path: Path,
+    ignore_dirs: frozenset[str],
+    ignore_patterns: tuple[str, ...] = (),
+    blacklist: BlacklistConfig | None = None,
 ) -> list[tuple[str, Path]]:
     collected: list[tuple[str, Path]] = []
     for current_root, dir_names, file_names in os.walk(root_path, onerror=lambda _err: None):
@@ -147,7 +161,9 @@ def _iter_supported_files(
         rel_dir = normalize_slashes(str(base.relative_to(root_path))) if base != root_path else ""
         dir_names[:] = [
             n for n in sorted(dir_names)
-            if n not in ignore_dirs and not _matches_ignore(f"{rel_dir}/{n}" if rel_dir else n, n, ignore_patterns)
+            if n not in ignore_dirs
+            and not _is_dir_blocked(f"{rel_dir}/{n}" if rel_dir else n, n, blacklist)
+            and not _matches_ignore(f"{rel_dir}/{n}" if rel_dir else n, n, ignore_patterns)
         ]
         for fname in sorted(file_names):
             full = base / fname
@@ -157,7 +173,7 @@ def _iter_supported_files(
                 rel = validate_relative_path(normalize_slashes(str(full.relative_to(root_path))))
             except ValueError:
                 continue
-            if not _matches_ignore(rel, fname, ignore_patterns):
+            if not _is_file_blocked(rel, fname, full.suffix, blacklist) and not _matches_ignore(rel, fname, ignore_patterns):
                 collected.append((rel, full))
     return sorted(collected, key=lambda item: item[0])
 
@@ -202,15 +218,16 @@ def scan_project_map(
     ignore_dirs: frozenset[str] | None = None,
     cache: Mapping[str, FileMapEntry] | None = None,
     ignore_patterns: Sequence[str] = (),
+    blacklist: BlacklistConfig | None = None,
 ) -> Result[ProjectMapSnapshot]:
-    """Vykoná inkrementálny sken súborov projektu s cache, .gitignore a ignore_patterns."""
+    """Vykoná inkrementálny sken súborov projektu s cache, .gitignore, ignore_patterns a blacklistom."""
     if not root_path.exists() or not root_path.is_dir():
         return Result.fail(f"Koreňový priečinok projektu neexistuje: {root_path}", "INVALID_PROJECT_ROOT")
     ignores = DEFAULT_IGNORE_DIRS if ignore_dirs is None else ignore_dirs
     patterns = tuple(dict.fromkeys((*_load_gitignore_patterns(root_path), *ignore_patterns)))
     prev_cache = cache or {}
     entries, updated_cache, reused, scanned = [], {}, 0, 0
-    for rel_path, full_path in _iter_supported_files(root_path, ignores, patterns):
+    for rel_path, full_path in _iter_supported_files(root_path, ignores, patterns, blacklist):
         entry, is_reused = _resolve_entry(rel_path, full_path, prev_cache)
         if entry is None:
             continue

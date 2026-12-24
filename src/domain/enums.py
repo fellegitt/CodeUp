@@ -53,3 +53,11 @@ class PromptTarget(StrEnum):
 
     GEMINI = "gemini"
     AI_STUDIO = "ai_studio"
+
+
+class InstructionScope(StrEnum):
+    """Rozsah a pôvod inštrukcií (globálne, projektové, systémové)."""
+
+    GLOBAL = "global"
+    PROJECT = "project"
+    SYSTEM = "system"

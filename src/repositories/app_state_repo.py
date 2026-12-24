@@ -81,3 +81,21 @@ class AppStateRepository:
         if save_res.is_fail:
             return Result.fail(save_res.error or "Chyba uloženia stavu aplikácie", save_res.error_code or "IO_ERROR")
         return Result.ok(updated)
+
+    def list_recent_projects(self) -> Result[tuple[str, ...]]:
+        """Vráti zoznam naposledy otvorených projektov."""
+        return self.load().map(lambda state: state.recent_projects)
+
+    def remove_recent_project(self, project_root: Path) -> Result[AppState]:
+        """Odstráni projekt zo zoznamu nedávno otvorených projektov."""
+        resolved = str(project_root.resolve())
+        current = self.load().unwrap_or(AppState())
+        filtered = tuple(item for item in current.recent_projects if item != resolved)
+        last = "" if current.last_project_path == resolved else current.last_project_path
+        if not last and filtered:
+            last = filtered[0]
+        updated = AppState(last_project_path=last, recent_projects=filtered)
+        save_res = self.save(updated)
+        if save_res.is_fail:
+            return Result.fail(save_res.error or "Chyba uloženia stavu aplikácie", save_res.error_code or "IO_ERROR")
+        return Result.ok(updated)

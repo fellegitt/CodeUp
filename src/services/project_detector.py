@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
+from src.domain.constants import CODEUP_DIR
 from src.domain.enums import PlatformType
 from src.domain.models_project import CommandConfig, ProjectProfile
 from src.domain.result import Result
@@ -93,6 +94,12 @@ class DetectedProject:
     tech_stack: tuple[str, ...]
     dependencies: tuple[str, ...]
     manifest_files: tuple[str, ...]
+    is_codeup_project: bool = False
+
+
+def has_codeup_workspace(root_path: Path) -> bool:
+    """Overí, či koreňový priečinok obsahuje spravovaný podpriečinok .codeup."""
+    return root_path.is_dir() and (root_path / CODEUP_DIR).is_dir()
 
 
 def _extract_package_name(spec: str) -> str:
@@ -265,6 +272,7 @@ def detect_project(
             tech_stack=tech_stack,
             dependencies=dependencies,
             manifest_files=manifests,
+            is_codeup_project=has_codeup_workspace(root_path),
         )
     )
 

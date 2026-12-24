@@ -12,7 +12,7 @@ from src.domain.constants import (
     RULES_PATH,
     SCHEMA_VERSION,
 )
-from src.domain.enums import PlatformType
+from src.domain.enums import InstructionScope, PlatformType
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +47,54 @@ class CommandConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class BlacklistConfig:
+    """Konfigurácia blacklistu súborov, priečinkov a prípon pri skenovaní projektu."""
+
+    files: tuple[str, ...] = ()
+    dirs: tuple[str, ...] = ()
+    extensions: tuple[str, ...] = ()
+
+    def normalized_extensions(self) -> tuple[str, ...]:
+        """Vráti normalizované prípony malými písmenami s úvodnou bodkou."""
+        cleaned: list[str] = []
+        for ext in self.extensions:
+            item = ext.strip().lower()
+            if not item:
+                continue
+            cleaned.append(item if item.startswith(".") else f".{item}")
+        return tuple(dict.fromkeys(cleaned))
+
+
+@dataclass(frozen=True, slots=True)
+class InstructionItem:
+    """Jedna inštrukcia rozdelená podľa rozsahu (globálna, projektová, systémová)."""
+
+    instruction_id: str
+    title: str
+    content: str
+    scope: InstructionScope
+    is_design: bool = False
+    read_only: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.instruction_id.strip():
+            raise ValueError("instruction_id nesmie byť prázdny.")
+        if not self.title.strip():
+            raise ValueError("title inštrukcie nesmie byť prázdny.")
+
+
+@dataclass(frozen=True, slots=True)
+class InstructionsBundle:
+    """Zoskupené globálne, projektové, dizajnové a systémové inštrukcie."""
+
+    global_coding_rules: str = ""
+    global_design_rules: str = ""
+    project_rules: str = ""
+    project_design_rules: str = ""
+    system_instructions: tuple[InstructionItem, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class ProjectProfile:
     """Nemenný profil spravovaného projektu."""
 
@@ -57,6 +105,7 @@ class ProjectProfile:
     rules_path: str = RULES_PATH
     overview_path: str = OVERVIEW_DOC_PATH
     ignore_patterns: tuple[str, ...] = ()
+    blacklist: BlacklistConfig = field(default_factory=BlacklistConfig)
     limits: ContextLimits = field(default_factory=ContextLimits)
     commands: CommandConfig = field(default_factory=CommandConfig)
     schema_version: int = SCHEMA_VERSION

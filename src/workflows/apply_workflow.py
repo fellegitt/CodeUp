@@ -97,6 +97,12 @@ class ApplyWorkflow:
             self._update_overview_tldr(parsed.overview_tldr)
         return Result.ok(ApplyResult(parsed, planned, wip_res.unwrap(), parsed.test_targets, parsed.need_files))
 
+    def process_clipboard_payload(self, clipboard_text: str) -> Result[ApplyResult]:
+        """Automaticky spracuje prijatý JSON/kód zo schránky podľa kontraktu a uloží zmeny do WIP."""
+        if not isinstance(clipboard_text, str) or not clipboard_text.strip():
+            return Result.fail("Obsah schránky je prázdny.", error_code="EMPTY_CLIPBOARD")
+        return self.apply_response(clipboard_text)
+
     def undo(self) -> Result[tuple[str, ...]]:
         """Obnoví pôvodný stav súborov z posledného undo snapshotu."""
         return self.fs_repo.restore_undo_snapshot()

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
+from src.domain.models_project import BlacklistConfig, CommandConfig, ContextLimits, ProjectProfile
 from src.domain.result import Result
 from src.repositories.config_repo import StoredProjectConfig
 from src.services.overview_generator import generate_overview_markdown
@@ -117,7 +117,12 @@ def regenerate_map_and_overview(
         return Result.fail(resolved.error or "Príprava projektu zlyhala.", resolved.error_code or "CONFIG_ERROR")
     active_profile, active_detected = resolved.unwrap()
     parsed_cache = deserialize_cache(map_repo.load_cache().unwrap_or({}))
-    snap_res = scan_project_map(project_root, cache=parsed_cache, ignore_patterns=active_profile.ignore_patterns)
+    snap_res = scan_project_map(
+        project_root,
+        cache=parsed_cache,
+        ignore_patterns=active_profile.ignore_patterns,
+        blacklist=active_profile.blacklist,
+    )
     if snap_res.is_fail:
         return Result.fail(snap_res.error or "Sken mapy zlyhal.", snap_res.error_code or "MAP_ERROR")
     snapshot = snap_res.unwrap()
@@ -238,8 +243,9 @@ class ProjectWorkflow:
         test_command: tuple[str, ...],
         lint_command: tuple[str, ...],
         show_tooltips: bool,
+        blacklist: BlacklistConfig | None = None,
     ) -> Result[StoredProjectConfig]:
-        """Uloží Coding Rules a upravený profil projektu v jednom workflow kroku."""
+        """Uloží Coding Rules a upravený profil projektu vrátane blacklistu v jednom workflow kroku."""
         rules_res = self.update_rules(rules_text)
         if rules_res.is_fail:
             return Result.fail(rules_res.error or "Uloženie pravidiel zlyhalo.", rules_res.error_code or "IO_ERROR")
@@ -251,6 +257,7 @@ class ProjectWorkflow:
             rules_path=profile.rules_path,
             overview_path=profile.overview_path,
             ignore_patterns=profile.ignore_patterns,
+            blacklist=blacklist if blacklist is not None else profile.blacklist,
             limits=ContextLimits(max_tokens_per_file, max_files, profile.limits.command_timeout_sec),
             commands=CommandConfig(test_command, lint_command, profile.commands.build_command, profile.commands.timeout_sec),
             schema_version=profile.schema_version,
