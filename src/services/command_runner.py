@@ -9,7 +9,12 @@ import subprocess
 import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Final
+from typing import Final, Protocol
+
+
+class _CancelTokenProtocol(Protocol):
+    @property
+    def is_cancelled(self) -> bool: ...
 
 from src.domain.constants import COMMAND_TIMEOUT_SEC, UTF8_ENCODING
 from src.domain.models_patch import TestResult
@@ -132,6 +137,54 @@ def _build_timeout_result(
     )
 
 
+def _terminate_process(proc: subprocess.Popen[str]) -> None:
+    if proc.poll() is not None:
+        return
+    try:
+        proc.terminate()
+        proc.wait(timeout=1.0)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=1.0)
+    except OSError:
+        return
+
+
+def _execute_with_cancel(
+    resolved_args: list[str],
+    display_cmd: str,
+    work_dir: Path | None,
+    timeout_sec: int | float,
+    run_env: dict[str, str] | None,
+    creationflags: int,
+    cancel_token: _CancelTokenProtocol,
+    max_error_lines: int,
+    max_error_chars: int,
+) -> Result[tuple[subprocess.CompletedProcess[str], float]]:
+    started = time.monotonic()
+    deadline = started + timeout_sec
+    proc = subprocess.Popen(
+        resolved_args, cwd=work_dir, env=run_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, encoding=UTF8_ENCODING, errors="replace", creationflags=creationflags,
+    )
+    while True:
+        if cancel_token.is_cancelled:
+            _terminate_process(proc)
+            return Result.fail(f"Príkaz '{display_cmd}' bol zrušený.", error_code="COMMAND_CANCELLED")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            _terminate_process(proc)
+            out, err = proc.communicate()
+            exc = subprocess.TimeoutExpired(resolved_args, timeout_sec, output=out, stderr=err)
+            return _build_timeout_result(display_cmd, timeout_sec, exc, max_error_lines, max_error_chars)
+        try:
+            out, err = proc.communicate(timeout=min(0.1, remaining))
+        except subprocess.TimeoutExpired:
+            continue
+        completed = subprocess.CompletedProcess(resolved_args, proc.returncode or 0, out, err)
+        return Result.ok((completed, max(0.0, time.monotonic() - started)))
+
+
 def _execute_subprocess(
     args: list[str],
     display_cmd: str,
@@ -140,12 +193,20 @@ def _execute_subprocess(
     env: Mapping[str, str] | None,
     max_error_lines: int,
     max_error_chars: int,
+    cancel_token: _CancelTokenProtocol | None = None,
 ) -> Result[tuple[subprocess.CompletedProcess[str], float]]:
+    if cancel_token is not None and cancel_token.is_cancelled:
+        return Result.fail(f"Príkaz '{display_cmd}' bol zrušený pred spustením.", error_code="COMMAND_CANCELLED")
     resolved_args = _resolve_venv_executable(args, work_dir)
     run_env = {**os.environ, **env} if env is not None else None
     creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     started = time.monotonic()
     try:
+        if cancel_token is not None:
+            return _execute_with_cancel(
+                resolved_args, display_cmd, work_dir, timeout_sec, run_env, creationflags,
+                cancel_token, max_error_lines, max_error_chars,
+            )
         completed = subprocess.run(
             resolved_args, cwd=work_dir, env=run_env, capture_output=True, text=True,
             encoding=UTF8_ENCODING, errors="replace", timeout=timeout_sec, check=False, creationflags=creationflags,
@@ -186,6 +247,7 @@ def run_command(
     env: Mapping[str, str] | None = None,
     max_error_lines: int = DEFAULT_ERROR_MAX_LINES,
     max_error_chars: int = DEFAULT_ERROR_MAX_CHARS,
+    cancel_token: _CancelTokenProtocol | None = None,
 ) -> Result[TestResult]:
     """Spustí lokálny príkaz s explicitným timeoutom a vráti Result[TestResult]."""
     if timeout_sec <= 0:
@@ -197,7 +259,9 @@ def run_command(
     work_dir = Path(cwd) if cwd is not None else None
     if work_dir is not None and not work_dir.is_dir():
         return Result.fail(f"Pracovný priečinok neexistuje: {work_dir}", error_code="INVALID_CWD")
-    exec_res = _execute_subprocess(args, display_cmd, work_dir, timeout_sec, env, max_error_lines, max_error_chars)
+    exec_res = _execute_subprocess(
+        args, display_cmd, work_dir, timeout_sec, env, max_error_lines, max_error_chars, cancel_token=cancel_token,
+    )
     if exec_res.is_fail:
         return Result.fail(exec_res.error or "Chyba príkazu.", exec_res.error_code or "COMMAND_ERROR")
     completed, elapsed = exec_res.unwrap()
@@ -205,15 +269,18 @@ def run_command(
 
 
 def run_commands(
-    commands: Sequence[str],
+    commands: Sequence[str | Sequence[str]],
     cwd: Path | str | None = None,
     timeout_sec: int | float = COMMAND_TIMEOUT_SEC,
     env: Mapping[str, str] | None = None,
+    cancel_token: _CancelTokenProtocol | None = None,
 ) -> Result[tuple[TestResult, ...]]:
     """Spustí sekvenciu príkazov a vráti zoznam TestResult alebo prvé systémové zlyhanie."""
     results: list[TestResult] = []
     for cmd in commands:
-        res = run_command(cmd, cwd=cwd, timeout_sec=timeout_sec, env=env)
+        if cancel_token is not None and cancel_token.is_cancelled:
+            return Result.fail("Spúšťanie príkazov bolo zrušené.", error_code="COMMAND_CANCELLED")
+        res = run_command(cmd, cwd=cwd, timeout_sec=timeout_sec, env=env, cancel_token=cancel_token)
         if res.is_fail:
             return Result.fail(res.error or "Chyba spustenia príkazu.", res.error_code or "COMMAND_ERROR")
         results.append(res.unwrap())

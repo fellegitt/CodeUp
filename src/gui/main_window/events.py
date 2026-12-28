@@ -60,6 +60,11 @@ class MainWindowController:
         self._round_number = 1
         self._prev_wip_state: RepoWipState | None = None
         self._last_scanned_clipboard: str = ""
+        self._budget_generation = 0
+        self._budget_debounce_timer = QTimer(self.view)
+        self._budget_debounce_timer.setSingleShot(True)
+        self._budget_debounce_timer.setInterval(300)
+        self._budget_debounce_timer.timeout.connect(self._update_budget_meter)
         self._clipboard_timer = QTimer(self.view)
         self._clipboard_timer.setInterval(1000)
         self._clipboard_timer.timeout.connect(self._on_clipboard_timer_tick)
@@ -102,8 +107,8 @@ class MainWindowController:
         s.screenshot_pasted.connect(self.handle_screenshot_pasted)
         s.screenshot_removed.connect(self.handle_screenshot_removed)
         s.background_result_ready.connect(self._on_background_result)
-        self.view.file_tree.selection_changed.connect(lambda _f: self._update_budget_meter())
-        self.view.prompt_edit.textChanged.connect(self._update_budget_meter)
+        self.view.file_tree.selection_changed.connect(lambda _f: self._schedule_budget_update())
+        self.view.prompt_edit.textChanged.connect(self._schedule_budget_update)
 
     def initialize_project(self) -> None:
         """Spustí úvodné načítanie projektu na pozadí."""
@@ -349,9 +354,17 @@ class MainWindowController:
         if raw == self._last_scanned_clipboard or not is_contract_payload(raw):
             return
         self._last_scanned_clipboard = raw
+        summary = extract_contract_summary(raw)
+        reply = QMessageBox.question(
+            self.view,
+            "Zachytená AI odpoveď v schránke",
+            f"V schránke bola rozpoznaná odpoveď podľa kontraktu:\n\n{summary}\n\nChcete ju teraz aplikovať?",
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
         self._submit_bg(
             "clipboard_apply",
-            lambda _t: self.container.apply_workflow.process_clipboard_payload(raw),
+            lambda t: self.container.apply_workflow.apply_response(raw, cancel_token=t),
             "Spracúvam kontrakt zo schránky...",
         )
 
@@ -419,14 +432,32 @@ class MainWindowController:
             case VerifyResult():
                 self._apply_verify_result(payload)
 
+    def _schedule_budget_update(self) -> None:
+        self._budget_debounce_timer.start()
+
     def _update_budget_meter(self) -> None:
-        selected = self.view.file_tree.checked_files()
-        budget = self.container.pack_workflow.estimate_budget(self.view.prompt_edit.toPlainText(), selected)
-        near_limit = budget.estimated_parts >= max(1, budget.max_files - 1) and budget.estimated_parts > 1
-        level = "danger" if budget.exceeds_limits else ("warning" if near_limit else "normal")
-        summary = f"Vybrané: {len(selected)} súborov | ~{budget.total_tokens} tokenov | {budget.estimated_parts} častí"
+        self._budget_generation += 1
+        gen = self._budget_generation
+        prompt_text = self.view.prompt_edit.toPlainText()
+        selected = tuple(self.view.file_tree.checked_files())
+        def _calc(token: CancelToken) -> Result[tuple[int, int, str, str]]:
+            if token.is_cancelled:
+                return Result.fail("Výpočet tokenov zrušený.", "CANCELLED")
+            budget = self.container.pack_workflow.estimate_budget(prompt_text, selected)
+            near_limit = budget.estimated_parts >= max(1, budget.max_files - 1) and budget.estimated_parts > 1
+            level = "danger" if budget.exceeds_limits else ("warning" if near_limit else "normal")
+            summary = f"Vybrané: {len(selected)} súborov | ~{budget.total_tokens} tokenov | {budget.estimated_parts} častí"
+            return Result.ok((gen, budget.total_tokens, summary, level))
+        self.container.task_runner.submit(_calc, on_done=self._on_budget_result)
+
+    def _on_budget_result(self, res: Result[tuple[int, int, str, str]]) -> None:
+        if res.is_fail:
+            return
+        gen, total_tokens, summary, level = res.unwrap()
+        if gen != self._budget_generation:
+            return
         self.view.file_tree.set_budget_status(summary, level=level)
-        self.view.set_token_badge(budget.total_tokens, summary)
+        self.view.set_token_badge(total_tokens, summary)
 
     def _apply_map_snapshot(self, rel_paths: list[str], overview_md: str, preserve_checked: bool) -> None:
         self._last_overview_md = overview_md

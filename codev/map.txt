@@ -4,16 +4,28 @@ root/
  .gitignore
  config.json
  install.pyw
+ plan.md
  prompt.txt
  pyproject.toml
  requirements.txt
  start.pyw
  .codeup/
+  .gitignore
   map.txt
   map_cache.json
   project.json
+  docs/
+   OVERVIEW.md
   out/
    prompt_01.txt
+  patch_backup/
+   krok01/
+    manifest.json
+    files/
+     90f2e2c11328ef98a2b197cfa1d4fd5600506c4a871839e475bbee1e528a5bc0.bak
+     ba52e3fe42f2644fdf3227566391ca6daad704e7bd9da632a3c864625ebe7f3b.bak
+     bc37d034bad564583790a46f19d807abfe519c5671395fd494d8cce506c42947.bak
+     e8b7fc6664086efaaee012a6e557a1937e5772b0da19ca1d25252ce99feae388.bak
  docs/
   OVERVIEW.md
  installer/
@@ -90,6 +102,7 @@ root/
    verify_workflow.py
    wip_workflow.py
  tests/
+  arch_baseline.json
   conftest.py
   test_app_state_and_installer.py
   test_architecture_guards.py
@@ -104,6 +117,7 @@ root/
   test_prompt_splitter_and_renderer.py
   test_repositories.py
   test_response_and_patch.py
+  test_step2_security_and_manifest.py
   test_utils.py
   test_wip_state_and_questionnaire.py
   test_workflows_integration.py

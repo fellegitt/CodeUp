@@ -19,10 +19,36 @@ class CancelToken:
 
     def __init__(self) -> None:
         self._event = threading.Event()
+        self._lock = threading.Lock()
+        self._callbacks: list[Callable[[], None]] = []
+
+    def register_callback(self, callback: Callable[[], None]) -> None:
+        """Zaregistruje callback spustený pri zrušení; ak už je zrušené, spustí sa hneď."""
+        with self._lock:
+            if self._event.is_set():
+                immediate = True
+            else:
+                self._callbacks.append(callback)
+                immediate = False
+        if immediate:
+            callback()
+
+    def unregister_callback(self, callback: Callable[[], None]) -> None:
+        """Odstráni predtým zaregistrovaný callback."""
+        with self._lock:
+            self._callbacks = [cb for cb in self._callbacks if cb is not callback]
 
     def cancel(self) -> None:
-        """Nastaví príznak zrušenia."""
-        self._event.set()
+        """Nastaví príznak zrušenia a spustí zaregistrované callbacky mimo zámku."""
+        with self._lock:
+            self._event.set()
+            callbacks = list(self._callbacks)
+            self._callbacks.clear()
+        for callback in callbacks:
+            try:
+                callback()
+            except Exception as exc:  # noqa: BLE001
+                _LOG.warning("Chyba v callbacku CancelToken: %s", exc)
 
     @property
     def is_cancelled(self) -> bool:

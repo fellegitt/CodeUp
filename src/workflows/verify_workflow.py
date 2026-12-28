@@ -2,6 +2,7 @@ from __future__ import annotations
 #FP: [V3|wf:C] | Orchestrátor spustenia testov a lintu, aktualizácie WIP/RoundStats a regenerácie map.txt/OVERVIEW.
 #FD: id=wf.verify | triggers=verify | inputs=test_targets | outputs=Result[VerifyResult]
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -17,6 +18,7 @@ from src.services.wip_state_engine import (
     build_verify_report,
     compute_round_stats,
 )
+from src.utils.path_utils import validate_test_target
 from src.workflows.project_workflow import regenerate_map_and_overview
 from src.workflows.protocols import (
     CommandRunnerProtocol,
@@ -24,6 +26,8 @@ from src.workflows.protocols import (
     MapRepoProtocol,
     WipRepoProtocol,
 )
+
+_LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,23 +40,32 @@ class VerifyResult:
     wip_state: WipState
 
 
-def _build_verify_commands(profile: ProjectProfile, test_targets: Sequence[str]) -> tuple[str, ...]:
-    commands: list[str] = []
-    test_prefix = " ".join(profile.commands.test_command).strip()
+def build_verify_commands(profile: ProjectProfile, test_targets: Sequence[str]) -> tuple[tuple[str, ...], ...]:
+    """Zostaví bezpečné argumentové príkazy podľa kap. 5.7 bez dopĺňania používateľských príkazov AI príkazmi."""
+    commands: list[tuple[str, ...]] = []
+    base_test_cmd = tuple(part for part in profile.commands.test_command if part.strip())
+    platform_name = profile.platform.value
+    validated_targets: list[str] = []
     for target in test_targets:
-        clean = target.strip()
-        if not clean:
+        if not target.strip():
             continue
-        if " " in clean or not test_prefix:
-            commands.append(clean)
-        else:
-            commands.append(f"{test_prefix} {clean}")
-    if test_prefix:
-        commands.append(test_prefix)
-    lint_cmd = " ".join(profile.commands.lint_command).strip()
-    if lint_cmd:
-        commands.append(lint_cmd)
+        try:
+            validated_targets.append(validate_test_target(target, platform=platform_name))
+        except ValueError as exc:
+            _LOG.warning("Ignorujem neplatný testovací cieľ z AI delty '%s': %s", target, exc)
+    if base_test_cmd:
+        for safe_target in dict.fromkeys(validated_targets):
+            if platform_name in ("python", "flutter"):
+                commands.append((*base_test_cmd, safe_target))
+        commands.append(base_test_cmd)
+    base_lint_cmd = tuple(part for part in profile.commands.lint_command if part.strip())
+    if base_lint_cmd:
+        commands.append(base_lint_cmd)
     return tuple(dict.fromkeys(commands))
+
+
+def _build_verify_commands(profile: ProjectProfile, test_targets: Sequence[str]) -> tuple[tuple[str, ...], ...]:
+    return build_verify_commands(profile, test_targets)
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,17 +95,22 @@ class VerifyWorkflow:
 
     def _execute_verify_commands(
         self,
-        commands: tuple[str, ...],
+        commands: tuple[tuple[str, ...], ...],
         timeout_sec: int,
     ) -> tuple[tuple[TestResult, ...], VerifyReport]:
         if not commands:
-            return (), VerifyReport(exit_code=0)
+            msg = "Žiadne testy neboli nakonfigurované ani spustené."
+            return (), VerifyReport(exit_code=1, command="", error_output=msg)
         cmd_res = self.run_commands(commands, cwd=self.project_root, timeout_sec=timeout_sec)
         if cmd_res.is_ok:
             results = cmd_res.unwrap()
+            if not results:
+                msg = "Zoznam spustených testov je prázdny."
+                return (), VerifyReport(exit_code=1, command="", error_output=msg)
             return results, build_verify_report(results)
         err_msg = cmd_res.error or "Spustenie overovacieho príkazu zlyhalo."
-        failed = TestResult(command=" && ".join(commands), passed=False, exit_code=1, stderr=err_msg)
+        display = " && ".join(" ".join(cmd) for cmd in commands)
+        failed = TestResult(command=display, passed=False, exit_code=1, stderr=err_msg)
         return (failed,), VerifyReport(exit_code=1, command=failed.command, error_output=err_msg)
 
     def _update_wip_state(self, report: VerifyReport) -> Result[tuple[WipState, WipRoundStats]]:

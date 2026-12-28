@@ -6,6 +6,12 @@ import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Protocol
+
+
+class _CancelTokenProtocol(Protocol):
+    @property
+    def is_cancelled(self) -> bool: ...
 
 from src.domain.enums import WipStatus
 from src.domain.models_wip import PRIORITY_PREFIX, WipState, WipTask, is_high_priority
@@ -68,20 +74,24 @@ class ApplyWorkflow:
         snap_res = self._read_snapshot(affected)
         if snap_res.is_fail:
             return Result.fail(snap_res.error or "Chyba čítania súborov.", snap_res.error_code or "IO_ERROR")
-        plan_res = plan_patch(parsed.edits, snap_res.unwrap())
+        plan_res = plan_patch(parsed.edits, snap_res.unwrap(), project_root=self.project_root)
         if plan_res.is_fail:
             return Result.fail(plan_res.error or "Validácia patchu zlyhala.", plan_res.error_code or "PATCH_ERROR")
         return Result.ok((parsed, plan_res.unwrap(), affected))
 
-    def apply_response(self, raw_response: str) -> Result[ApplyResult]:
+    def apply_response(self, raw_response: str, cancel_token: _CancelTokenProtocol | None = None) -> Result[ApplyResult]:
         """Sparsuje AI odpoveď, zvaliduje patch v pamäti, uloží undo a zapíše zmeny."""
         prep_res = self._prepare_patch(raw_response)
         if prep_res.is_fail:
             return Result.fail(prep_res.error or "Príprava patchu zlyhala.", prep_res.error_code or "PATCH_ERROR")
         parsed, planned, affected = prep_res.unwrap()
+        if cancel_token is not None and cancel_token.is_cancelled:
+            return Result.fail("Aplikácia patchu bola zrušená pred zápisom na disk.", error_code="CANCELLED")
         undo_res = self.fs_repo.create_undo_snapshot(affected)
         if undo_res.is_fail:
             return Result.fail(undo_res.error or "Záloha undo zlyhala.", undo_res.error_code or "UNDO_ERROR")
+        if cancel_token is not None and cancel_token.is_cancelled:
+            return Result.fail("Aplikácia patchu bola zrušená pred zápisom na disk.", error_code="CANCELLED")
         write_res = self._write_planned_changes(planned)
         if write_res.is_fail:
             rb = self.fs_repo.restore_undo_snapshot(undo_res.unwrap())
