@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 152,
     "py_count": 115,
-    "total_loc": 25583,
+    "total_loc": 25582,
     "max_cc": 71,
     "avg_cc": 10.12
   },
@@ -1750,9 +1750,9 @@
     },
     "tests/test_ai_interaction_repo.py": {
       "fp": "",
-      "loc": 444,
+      "loc": 443,
       "cc": 13,
-      "updated_at": "2026-12-28T15:40:42",
+      "updated_at": "2026-12-28T15:42:50",
       "imports": [
         "src/bootstrap.py",
         "src/domain/models_patch.py",
