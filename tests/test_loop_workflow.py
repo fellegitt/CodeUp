@@ -205,7 +205,7 @@ def test_warning_on_test_file_modification(tmp_path: Path) -> None:
         lambda cmds, cwd=None, timeout_sec=120, env=None: Result.ok((TestResult(command="pytest", passed=True, exit_code=0),)),
         test_command_builder=lambda t, l: (("pytest",),),
     )
-    resp = _make_response("s1", 1, "#@@ REPLACE tests/test_demo.py\n#@@ SEARCH\nassert True\n#@@ WITH\nassert 1 == 1\n#@@ END")
+    resp = _make_response("s1", 1, "#@@ REPLACE tests/test_demo.py\n#@@ SEARCH\n    assert True\n#@@ WITH\n    assert 1 == 1\n#@@ END")
     res = wf.execute_round(resp)
     assert res.is_ok
     assert any("tests/test_demo.py" in w for w in res.unwrap().test_file_warnings)
