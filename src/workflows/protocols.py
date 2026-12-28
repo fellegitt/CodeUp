@@ -11,9 +11,10 @@ from src.domain.result import Result
 
 if TYPE_CHECKING:
     from src.background.task_runner import CancelToken, TaskHandle
-    from src.domain.models_wip import WipState
+    from src.domain.models_wip import WipEngineState, WipState
     from src.repositories.app_state_repo import AppState
     from src.repositories.config_repo import StoredProjectConfig
+    from src.repositories.history_repo import HistoryRecord
     from src.repositories.project_fs_repo import UndoSnapshot
 
 
@@ -59,6 +60,26 @@ class WipRepoProtocol(Protocol):
 
     def load(self) -> Result[WipState]: ...
     def save(self, state: WipState) -> Result[Path]: ...
+
+
+class WipStateRepoProtocol(Protocol):
+    """Kontrakt repozitára .codeup/wip_state.json a .codeup/wip.txt."""
+
+    @property
+    def state_path(self) -> Path: ...
+    def load_state(self) -> Result[WipEngineState]: ...
+    def save_state(self, state: WipEngineState) -> Result[Path]: ...
+    def save_wip_txt(self, content: str) -> Result[Path]: ...
+
+
+class HistoryRepoProtocol(Protocol):
+    """Kontrakt append-only repozitára .codeup/history.jsonl."""
+
+    @property
+    def history_path(self) -> Path: ...
+    def append_record(self, record: HistoryRecord) -> Result[HistoryRecord]: ...
+    def read_records(self) -> Result[tuple[HistoryRecord, ...]]: ...
+    def detect_repeated_error(self) -> Result[tuple[bool, str | None, tuple[HistoryRecord, ...]]]: ...
 
 
 class ProjectFsRepoProtocol(Protocol):

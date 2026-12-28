@@ -27,7 +27,7 @@ from src.gui.dialogs.rules_editor import RulesEditorDialog
 from src.gui.dialogs.settings_dialog import SettingsDialog
 from src.gui.main_window.signals import BackgroundTaskResult, MainWindowSignals
 from src.gui.main_window.view import MainWindowView
-from src.workflows.apply_workflow import ApplyResult
+from src.workflows.loop_workflow import LoopResult
 from src.workflows.pack_workflow import PackResult
 from src.workflows.project_workflow import MapAndOverviewResult, OpenProjectResult
 from src.workflows.verify_workflow import VerifyResult
@@ -38,7 +38,7 @@ if TYPE_CHECKING:
     from src.workflows.wip_workflow import RepoWipState
 
 _LOG = logging.getLogger(__name__)
-type _BgPayload = OpenProjectResult | MapAndOverviewResult | tuple[str, ...] | PackResult | ApplyResult | VerifyResult
+type _BgPayload = OpenProjectResult | MapAndOverviewResult | tuple[str, ...] | PackResult | LoopResult | VerifyResult
 
 
 class MainWindowController:
@@ -197,22 +197,22 @@ class MainWindowController:
         )
 
     def handle_apply_from_clipboard(self) -> None:
-        """Načíta AI odpoveď zo schránky a aplikuje patch na pozadí."""
+        """Načíta AI odpoveď zo schránky a spustí transakciu LoopWorkflow na pozadí."""
         clip_res = read_ai_response_from_clipboard()
         if clip_res.is_fail:
             self._show_error("Schránka", clip_res.error or "Schránka neobsahuje text.")
             return
         raw = clip_res.unwrap()
-        self._submit_bg("apply", lambda _t: self.container.apply_workflow.apply_response(raw), "Aplikujem AI odpoveď...")
+        self._submit_bg("apply", lambda _t: self.container.loop_workflow.execute_round(raw), "Aplikujem pracovnú transakciu...")
 
     def handle_undo(self) -> None:
-        """Obnoví pôvodné súbory z posledného undo snapshotu."""
-        res = self.container.apply_workflow.undo()
+        """Obnoví zdrojové súbory aj wip_state.json cez manuálny Rollback s kontrolou ROLLBACK_CONFLICT."""
+        res = self.container.loop_workflow.rollback()
         if res.is_fail:
-            self._show_error("Undo zlyhalo", res.error or "Nie je dostupný žiadny undo snapshot.")
+            self._show_error("Rollback zlyhal", res.error or "Nie je dostupná žiadna záloha.")
             return
-        self.view.set_undo_count(self.container.apply_workflow.undo_count())
-        self.view.set_status_text(f"Undo obnovilo {len(res.unwrap())} súborov.")
+        self.view.set_undo_count(self.container.loop_workflow.backup_count())
+        self.view.set_status_text(f"Rollback obnovil {len(res.unwrap())} súborov (history.jsonl zachované).")
         self.handle_refresh_map()
 
     def handle_prepare_fix_prompt(self) -> None:
@@ -383,8 +383,8 @@ class MainWindowController:
             return
         self._submit_bg(
             "clipboard_apply",
-            lambda t: self.container.apply_workflow.apply_response(raw, cancel_token=t),
-            "Spracúvam kontrakt zo schránky...",
+            lambda _t: self.container.loop_workflow.execute_round(raw),
+            "Spracúvam pracovnú transakciu zo schránky...",
         )
 
     def _apply_blacklist_to_tree(self, blacklist: BlacklistConfig) -> None:
@@ -462,9 +462,9 @@ class MainWindowController:
                 self.view.set_status_text(f"Git výber: {len(self.view.file_tree.checked_files())} zmenených súborov.")
             case PackResult():
                 self._apply_pack_result(payload)
-            case ApplyResult():
-                self._apply_patch_result(payload)
-                if op_name == "clipboard_apply":
+            case LoopResult():
+                self._apply_loop_result(payload)
+                if op_name == "clipboard_apply" and payload.tests_passed and not payload.repeated_error_detected:
                     self._confirm_and_open_next_prompt(self._last_scanned_clipboard)
             case VerifyResult():
                 self._apply_verify_result(payload)
@@ -508,7 +508,11 @@ class MainWindowController:
         self._apply_blacklist_to_tree(res.config.profile.blacklist)
         self.view.file_tree.watch_directory(Path(res.config.profile.root_path))
         self._apply_map_snapshot([e.rel_path for e in res.map_snapshot.entries], res.overview_markdown, preserve_checked=False)
-        self.view.set_undo_count(self.container.apply_workflow.undo_count())
+        self.view.set_undo_count(self.container.loop_workflow.backup_count())
+        startup_res = self.container.loop_workflow.check_startup_transaction()
+        if startup_res.is_ok and startup_res.unwrap().has_issue:
+            self._clipboard_timer.stop()
+            self._show_error("Neukončená transakcia", startup_res.unwrap().message)
         rec = self.container.project_workflow.record_recent_project()
         if rec.is_ok and rec.unwrap() is not None:
             state = rec.unwrap()
@@ -537,15 +541,28 @@ class MainWindowController:
             self.view.set_retry_paste_enabled(True)
             self._show_error("Otvorenie prehliadača", paste_res.error or "Vloženie balíka zlyhalo.")
 
-    def _apply_patch_result(self, res: ApplyResult) -> None:
-        self._last_test_targets = res.test_targets
-        self.view.set_undo_count(self.container.apply_workflow.undo_count())
-        if res.need_files:
-            self.view.file_tree.set_checked_files(res.need_files)
-        self._update_wip_ui(res.wip_state, increment_round=True)
+    def _apply_loop_result(self, res: LoopResult) -> None:
+        self._last_test_targets = res.parsed.delta.tests
+        self._round_number = res.next_round
+        self.view.set_undo_count(self.container.loop_workflow.backup_count())
+        if res.parsed.delta.need_files:
+            self.view.file_tree.set_checked_files(res.parsed.delta.need_files)
+        if res.test_file_warnings:
+            self._show_error("Upozornenie na zmenu testov", "\n".join(res.test_file_warnings))
+        if res.repeated_error_detected:
+            self._clipboard_timer.stop()
+            self._show_error(
+                "Opakovaná chyba",
+                f"Detekované 2 zhodné chyby po sebe (error_hash={res.repeated_error_hash}). Automatika zastavená.",
+            )
         p = res.planned
-        self.view.set_status_text(f"Patch aplikovaný (+{len(p.created_files)} / ~{len(p.modified_files)} / -{len(p.deleted_files)} súborov).")
-        self._prompt_clear_screenshots()
+        status = "prešli" if res.tests_passed else "ZLYHALI (kód ostáva na disku, Rollback dostupný)"
+        self.view.set_status_text(
+            f"Kolo {res.parsed.delta.round}: +{len(p.created_files)}/~{len(p.modified_files)}/-{len(p.deleted_files)} | testy {status}."
+        )
+        self.view.set_test_output(res.error_output or "Testy prešli.", failed=not res.tests_passed)
+        if res.tests_passed:
+            self._prompt_clear_screenshots()
         self.handle_refresh_map()
 
     def _prompt_clear_screenshots(self) -> None:

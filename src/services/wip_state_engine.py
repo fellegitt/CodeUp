@@ -132,27 +132,15 @@ def _unique_task_id(existing_ids: set[str], base_id: str) -> str:
     return candidate
 
 
-def _make_tech_task(proposal: ImprovementProposal, task_id: str) -> WipTask:
-    title = proposal.title if proposal.title.startswith(TECH_TASK_PREFIX) else f"{TECH_TASK_PREFIX} {proposal.title}"
-    return WipTask(task_id, title, proposal.description, WipStatus.TODO, proposal.files, NORMAL_PRIORITY)
-
-
 def apply_improvement_proposals(state: WipState, proposals: Sequence[ImprovementProposal]) -> WipState:
-    """Automaticky schváli technical návrhy ako [tech] úlohy a ostatné uloží do čakajúcich návrhov."""
-    tasks = list(state.tasks)
-    task_ids = {task.task_id for task in tasks}
+    """Uloží všetky návrhy ako čakajúce bez automatického schvaľovania [tech] položiek."""
     pending = list(state.pending_proposals)
     known_ids = {p.proposal_id for p in pending} | {p.proposal_id for p in state.rejected_proposals}
     for proposal in proposals:
-        if proposal.category == ImprovementCategory.TECHNICAL:
-            task_id = f"tech-{proposal.proposal_id}"
-            if task_id not in task_ids:
-                tasks.append(_make_tech_task(proposal, task_id))
-                task_ids.add(task_id)
-        elif proposal.proposal_id not in known_ids:
+        if proposal.proposal_id not in known_ids:
             pending.append(replace(proposal, accepted=False))
             known_ids.add(proposal.proposal_id)
-    return replace(state, tasks=tuple(tasks), improvements=tuple(pending))
+    return replace(state, improvements=tuple(pending))
 
 
 def approve_proposal(state: WipState, proposal_id: str) -> Result[WipState]:

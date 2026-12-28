@@ -176,13 +176,10 @@ class PackWorkflow:
             return Result.fail(bundle_res.error or "Zostavenie promptu zlyhalo.", bundle_res.error_code or "PACK_ERROR")
         bundle = bundle_res.unwrap()
         parts_content = [part.content for part in bundle.parts]
-        prompt_txt_res = self.fs_repo.write_prompt_text("\n\n".join(parts_content))
-        if prompt_txt_res.is_fail:
-            return Result.fail(prompt_txt_res.error or "Zápis .codeup/prompt.txt zlyhal.", prompt_txt_res.error_code or "IO_ERROR")
         write_res = self.fs_repo.write_prompt_pack(parts_content)
         if write_res.is_fail:
             return Result.fail(write_res.error or "Zápis promptov zlyhal.", write_res.error_code or "IO_ERROR")
-        return Result.ok(PackResult(bundle=bundle, written_paths=write_res.unwrap(), selected_files=resolved, screenshot_paths=shots, prompt_txt_path=prompt_txt_res.unwrap()))
+        return Result.ok(PackResult(bundle=bundle, written_paths=write_res.unwrap(), selected_files=resolved, screenshot_paths=shots, prompt_txt_path=None))
 
     def _estimate_single_file_tokens(self, rel_path: str) -> int | None:
         if self.project_root is None:

@@ -108,3 +108,27 @@
 - Rozpočty 20k/25k/150k/30k a limit 10 príloh v context_budgeter.py: Áno
 - Rovnocenná podpora //FP: v project_mapper.py (.dart/.kt/.java/.ts): Áno
 - Poznámka: -
+## Stav kroku (Krok 7 – dokončený)
+- Krok 7: `LoopWorkflow`, jednotný append-only `.codeup/history.jsonl` a odstránenie starého cyklu.
+- Vytvorené súbory:
+  - `src/repositories/history_repo.py`: prísne append-only `.codeup/history.jsonl` (`round_audit`, `wip_compaction`, `rollback`), normalizovaný `error_hash` a detekcia 2 zhodných opakovaných chýb po sebe.
+  - `src/workflows/loop_workflow.py`: 11-kroková pracovná transakcia (parsovanie `block_parser`, kontrola `applied_rounds`, záloha dotknutých súborov + `wip_state.json` do `.codeup/backups/iter_{N}/` s rotáciou max. 10, atomický zápis + manifest, po-zápisová AST kontrola s okamžitým rollbackom bez testov, vyhodnotenie Úrovne C, testy/lint bez rollbacku pri zlyhaní, aktualizácia `wip_state.json` a `committed`, zápis `round_audit`, obnova `map.txt`, kompilácia `wip.txt`, príprava `round + 1`).
+  - `tests/test_loop_workflow.py`: povinné unit testy Kroku 7 z `plan.md`.
+- Upravené súbory:
+  - `src/bootstrap.py`, `src/workflows/protocols.py`, `src/workflows/pack_workflow.py`, `src/gui/main_window/events.py`, `src/services/wip_state_engine.py`, `tests/arch_baseline.json`.
+- Odstránené súbory:
+  - `src/services/response_parser.py`, `src/workflows/apply_workflow.py`, prípadné staré `undo_*.json`, `last_undo.json`, duplicitný `.codeup/prompt.txt`.
+  - Starý `.codeup/wip.json` (ak existoval) bol premenovaný na `.codeup/wip.json.bak`.
+
+## Presný postup ručného testovania (plan.md Krok 7)
+1. Spusti CodeUp a vykonaj dve reálne kolá v **Gemini** a dve kolá v **AI Studio**.
+2. Reštartuj aplikáciu a skús znova aplikovať rovnakú odpoveď AI -> musí ju odmietnuť (`DUPLICATE_ROUND`).
+3. Vykonaj jeden manuálny **Rollback** -> over obnovenie zdrojových súborov aj `wip_state.json` a zachovanie pôvodných záznamov + nový `rollback` riadok v `.codeup/history.jsonl`.
+4. Ručne uprav súbor po transakcii a spusti Rollback -> over hlášku `ROLLBACK_CONFLICT` bez prepísania cudzej zmeny.
+5. Over upozornenie pri úprave/zmazaní súboru v `tests/` alebo `test/`.
+
+### Post-commit odpovede (2026-12-28 09:52:28)
+- Overené 2 kolá Gemini + 2 kolá AI Studio: Áno
+- Overené odmietnutie duplicity po reštarte: Áno
+- Overený Rollback + ROLLBACK_CONFLICT + history.jsonl: Áno
+- Poznámka: -
