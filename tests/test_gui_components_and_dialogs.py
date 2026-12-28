@@ -1,5 +1,5 @@
 from __future__ import annotations
-#FP: [V3|test:C] | Unit testy komponentov FileTreePanel, WipCardPanel, QuestionnairePanel a dialógov.
+#FP: [V3|test:C] | Unit testy komponentov FileTreePanel, WipCardPanel, PromptEditor, CollapsibleSidebar a SettingsDialog.
 
 from pathlib import Path
 
@@ -7,24 +7,13 @@ from PySide6.QtCore import QMimeData, Qt, QUrl
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication, QLabel, QSplitter
 
-from src.domain.enums import QuestionType, WipStatus
-from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
-from src.domain.models_wip import (
-    QuestionItem,
-    QuestionOption,
-    Questionnaire,
-    StoredQuestionAnswer,
-    WipTask,
-)
-from src.domain.result import Result
+from src.domain.enums import WipStatus
+from src.domain.models_project import ProjectProfile
+from src.domain.models_wip import WipTask
 from src.gui.components.collapsible_sidebar import CollapsibleSidebar
 from src.gui.components.file_tree import FileTreePanel
 from src.gui.components.prompt_editor import PromptEditor
-from src.gui.components.questionnaire_panel import QuestionnairePanel
 from src.gui.components.wip_card_panel import WipCardPanel
-from src.gui.dialogs.instructions_dialog import InstructionsDialog
-from src.gui.dialogs.overview_dialog import OverviewDialog
-from src.gui.dialogs.rules_editor import RulesEditorDialog
 from src.gui.dialogs.settings_dialog import SettingsDialog
 from src.repositories.config_repo import ConfigRepository, StoredProjectConfig
 
@@ -58,11 +47,9 @@ def test_file_tree_preserve_checked_tooltips_and_budget() -> None:
     assert tree.checked_files() == ()
 
     tree.set_tooltips_enabled(False)
-    assert tree.auto_wip_btn.toolTip() == ""
-    assert tree.git_select_btn.toolTip() == ""
+    assert tree.clear_btn.toolTip() == ""
     tree.set_tooltips_enabled(True)
-    assert "WIP" in tree.auto_wip_btn.toolTip()
-    assert "Git" in tree.git_select_btn.toolTip()
+    assert tree.clear_btn.toolTip() != ""
 
 
 def test_wip_card_panel_sorting_prefix_delete_and_tooltip() -> None:
@@ -87,73 +74,6 @@ def test_wip_card_panel_sorting_prefix_delete_and_tooltip() -> None:
     assert deleted == ["fail1"]
 
 
-def test_questionnaire_panel_prefills_answers_and_disables_save_when_empty() -> None:
-    _ensure_qapp()
-    panel = QuestionnairePanel()
-    assert panel.save_btn.isEnabled() is False
-
-    q = Questionnaire(
-        questionnaire_id="q1",
-        title="Dotazník",
-        questions=(
-            QuestionItem(
-                question_id="q_single",
-                prompt="Vyber?",
-                question_type=QuestionType.SINGLE_CHOICE,
-                options=(QuestionOption(option_id="a", label="Možnosť A"), QuestionOption(option_id="b", label="Možnosť B")),
-            ),
-        ),
-    )
-    saved = (
-        StoredQuestionAnswer(question_id="q_single", values=("b", "__comment__:poznámka")),
-        StoredQuestionAnswer(question_id="__global__", values=("globálne",)),
-    )
-    panel.render_questionnaire(q, saved_answers=saved)
-    assert panel.save_btn.isEnabled() is True
-    answers, global_comment = panel.collect_answers()
-    assert answers[0].selected_option_ids == ("b",)
-    assert answers[0].comment == "poznámka"
-    assert global_comment == "globálne"
-
-
-def test_rules_editor_dialog_saves_payload_and_validates_errors() -> None:
-    _ensure_qapp()
-    profile = ProjectProfile(
-        name="Demo",
-        root_path="/tmp/demo",
-        limits=ContextLimits(max_tokens_per_file=40000, max_files=10),
-        commands=CommandConfig(test_command=("pytest", "-q"), lint_command=("ruff", "check")),
-    )
-    dlg = RulesEditorDialog(
-        profile=profile,
-        rules_text="Pôvodné pravidlá",
-        show_tooltips=True,
-        on_reset_rules=lambda: Result.ok("Predvolené pravidlá"),
-    )
-    dlg.reset_btn.click()
-    assert dlg.rules_edit.toPlainText() == "Predvolené pravidlá"
-
-    dlg.max_tokens_spin.setValue(32000)
-    dlg.max_files_spin.setValue(8)
-    dlg.tooltips_check.setChecked(False)
-    dlg.save_btn.click()
-
-    payload = dlg.result_payload()
-    assert payload is not None
-    assert payload.max_tokens_per_file == 32000
-    assert payload.max_files == 8
-    assert payload.show_tooltips is False
-    assert payload.test_command == ("pytest", "-q")
-
-
-def test_overview_dialog_audit_flag() -> None:
-    _ensure_qapp()
-    dlg = OverviewDialog("# Prehľad\nObsah projektu.", show_tooltips=True)
-    assert "Obsah projektu." in dlg.viewer.toPlainText()
-    dlg.audit_btn.click()
-    assert dlg.audit_requested is True
-
-
 def test_file_tree_multicolumn_and_folder_propagation(tmp_path: Path) -> None:
     _ensure_qapp()
     tree = FileTreePanel()
@@ -167,8 +87,6 @@ def test_file_tree_multicolumn_and_folder_propagation(tmp_path: Path) -> None:
     assert src_item is not None and src_item.text(0) == "src"
     assert src_item.isExpanded() is False
     assert src_item.text(1) == "Priečinok"
-    assert tree.auto_wip_btn.text() == ""
-    assert tree.git_select_btn.text() == ""
     tree.watch_directory(tmp_path)
     tree.stop_watching()
     src_item.setCheckState(0, Qt.CheckState.Checked)
@@ -252,22 +170,3 @@ def test_settings_dialog_and_config_repo_persistence(tmp_path: Path) -> None:
     assert loaded.gemini_url == "https://gemini.google.com/u/1/app"
     assert loaded.ai_studio_url == "https://aistudio.google.com/prompts/new_chat"
     assert loaded.show_tooltips is False
-
-
-def test_instructions_dialog_has_two_tabs_and_saves_rules() -> None:
-    _ensure_qapp()
-    dlg = InstructionsDialog(
-        rules_text="Pravidlo 1",
-        instructions_text="Projektová inštrukcia",
-        on_reset_rules=lambda: Result.ok("Resetované pravidlá"),
-    )
-    assert dlg.tabs.count() == 2
-    assert dlg.tabs.tabText(0) == "Coding Rules"
-    assert dlg.tabs.tabText(1) == "Inštrukcie"
-    assert "Projektová inštrukcia" in dlg.instructions_edit.toPlainText()
-    dlg.reset_btn.click()
-    assert dlg.rules_edit.toPlainText() == "Resetované pravidlá"
-    dlg.save_btn.click()
-    payload = dlg.result_payload()
-    assert payload is not None
-    assert payload.rules_text == "Resetované pravidlá"

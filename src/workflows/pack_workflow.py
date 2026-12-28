@@ -32,6 +32,7 @@ from src.workflows.protocols import (
     ProjectFsRepoProtocol,
     RulesRepoProtocol,
     WipRepoProtocol,
+    WipStateRepoProtocol,
 )
 from src.workflows.wip_workflow import select_active_wip_files
 
@@ -83,6 +84,7 @@ class PackWorkflow:
     fs_repo: ProjectFsRepoProtocol
     project_root: Path | None = None
     global_config_repo: GlobalConfigRepository | None = None
+    wip_state_repo: WipStateRepoProtocol | None = None
     _token_cache: dict[str, tuple[int, int, int]] = field(default_factory=dict, compare=False, repr=False)
 
     def _load_pack_context(self) -> Result[tuple[ProjectProfile, str, WipState]]:
@@ -144,10 +146,9 @@ class PackWorkflow:
         screenshot_names: tuple[str, ...] = (),
     ) -> Result[SplitPromptBundle]:
         active_tasks = tuple(t for t in wip_state.tasks if t.status != WipStatus.DONE)
-        overview_md = self.map_repo.load_overview().unwrap_or("") if (include_overview or audit_mode) else ""
         render_res = render_prompt(PromptRenderInput(
-            user_prompt=user_prompt, coding_rules=rules, project_profile=profile, overview_markdown=overview_md,
-            include_overview=include_overview, audit_mode=audit_mode, map_text=self.map_repo.load_map().unwrap_or(""),
+            user_prompt=user_prompt, coding_rules=rules, project_profile=profile, overview_markdown="",
+            include_overview=False, audit_mode=audit_mode, map_text=self.map_repo.load_map().unwrap_or(""),
             wip_tasks=active_tasks, questionnaire_answers=_build_renderer_answers(wip_state),
             last_test_result=wip_state.last_verify, screenshot_paths=screenshot_names,
         ))

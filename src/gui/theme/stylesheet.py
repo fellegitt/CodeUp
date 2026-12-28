@@ -29,262 +29,132 @@ PALETTE: Final[dict[str, str]] = {
 }
 
 
+def _qss_base_and_menus(p: dict[str, str]) -> str:
+    return (
+        f"QWidget {{ background-color: {p['bg_main']}; color: {p['text_primary']}; "
+        'font-family: "Segoe UI", "Inter", sans-serif; font-size: 13px; }\n'
+        f"QMainWindow, QDialog {{ background-color: {p['bg_main']}; }}\n"
+        f"QMenuBar {{ background-color: {p['bg_panel']}; color: {p['text_primary']}; "
+        f"border-bottom: 1px solid {p['border']}; }}\n"
+        "QMenuBar::item { background-color: transparent; padding: 4px 10px; }\n"
+        f"QMenuBar::item:selected {{ background-color: {p['bg_hover']}; }}\n"
+        f"QMenu {{ background-color: {p['bg_panel']}; color: {p['text_primary']}; "
+        f"border: 1px solid {p['border']}; }}\n"
+        "QMenu::item { padding: 5px 22px 5px 12px; }\n"
+        f"QMenu::item:selected {{ background-color: {p['accent']}; color: {p['accent_text']}; }}\n"
+    )
+
+
+def _qss_frames_and_cards(p: dict[str, str]) -> str:
+    return (
+        f"QFrame#topBar {{ background-color: {p['bg_panel']}; border: none; "
+        f"border-bottom: 1px solid {p['border']}; padding: 4px 8px; }}\n"
+        f"QFrame#navSidebar {{ background-color: {p['bg_nav']}; border: none; "
+        f"border-right: 1px solid {p['border']}; }}\n"
+        f"QFrame#collapsibleSidebar, QFrame#collapsedStrip {{ background-color: {p['bg_panel']}; "
+        f"border: none; border-left: 1px solid {p['border']}; }}\n"
+        f"QFrame#panelCard, QGroupBox {{ background-color: {p['bg_panel']}; "
+        f"border: 1px solid {p['border']}; border-radius: 4px; padding: 6px; }}\n"
+        f"QFrame#screenshotStrip, QFrame#screenshotThumbCard {{ background-color: {p['bg_main']}; "
+        f"border: 1px solid {p['border']}; border-radius: 4px; }}\n"
+        f"QFrame#autoContinueBanner {{ background-color: {p['badge_bg']}; "
+        f"border: 1px solid {p['badge_border']}; border-radius: 4px; padding: 4px 8px; }}\n"
+    )
+
+
+def _qss_labels_and_badges(p: dict[str, str]) -> str:
+    return (
+        f"QLabel {{ background-color: transparent; color: {p['text_primary']}; }}\n"
+        f"QLabel#mutedLabel {{ color: {p['text_muted']}; }}\n"
+        f"QLabel#warningLabel {{ color: {p['warning_text']}; font-weight: 600; }}\n"
+        f"QLabel#dangerLabel {{ color: {p['danger_text']}; font-weight: 600; }}\n"
+        f"QLabel#successLabel {{ color: {p['success_text']}; }}\n"
+        f"QLabel#tokenBadge {{ background-color: {p['badge_bg']}; color: {p['accent_teal']}; "
+        f"border: 1px solid {p['badge_border']}; border-radius: 3px; padding: 2px 8px; font-weight: 600; }}\n"
+        f"QLabel#wipBadge {{ background-color: {p['badge_bg']}; color: {p['accent_teal']}; "
+        f"border: 1px solid {p['badge_border']}; border-radius: 8px; padding: 1px 6px; "
+        "font-size: 11px; font-weight: 600; }\n"
+        f'QLabel#wipBadge[failed="true"] {{ background-color: #3B1F1F; color: {p["danger_text"]}; '
+        f"border: 1px solid {p['danger']}; }}\n"
+    )
+
+
+def _qss_inputs_and_views(p: dict[str, str]) -> str:
+    return (
+        f"QCheckBox {{ background-color: transparent; color: {p['text_primary']}; spacing: 6px; }}\n"
+        "QComboBox, QLineEdit, QPlainTextEdit, QTextBrowser, QSpinBox, QTreeWidget, QListWidget { "
+        f"background-color: {p['bg_input']}; color: {p['text_primary']}; border: 1px solid {p['border']}; "
+        f"border-radius: 3px; padding: 4px 6px; selection-background-color: {p['accent']}; "
+        f"selection-color: {p['accent_text']}; }}\n"
+        f"QPlainTextEdit, QTextBrowser, QTreeWidget, QListWidget {{ background-color: {p['bg_main']}; }}\n"
+        f"QComboBox QAbstractItemView {{ background-color: {p['bg_panel']}; color: {p['text_primary']}; "
+        f"border: 1px solid {p['border']}; selection-background-color: {p['accent']}; "
+        f"selection-color: {p['accent_text']}; }}\n"
+        f"QTabWidget::pane {{ border: 1px solid {p['border']}; background-color: {p['bg_panel']}; }}\n"
+        f"QTabBar::tab {{ background-color: {p['bg_panel']}; color: {p['text_muted']}; "
+        f"border: 1px solid {p['border']}; border-bottom: none; padding: 6px 14px; }}\n"
+        f"QTabBar::tab:selected {{ background-color: {p['bg_main']}; color: {p['text_primary']}; "
+        f"border-top: 2px solid {p['accent']}; }}\n"
+        f"QHeaderView::section {{ background-color: {p['bg_panel']}; color: {p['text_muted']}; "
+        f"border: none; border-bottom: 1px solid {p['border']}; padding: 4px 6px; font-weight: 600; }}\n"
+        f"QTreeWidget::item:hover, QListWidget::item:hover {{ background-color: {p['bg_hover']}; }}\n"
+        f"QTreeWidget::item:selected, QListWidget::item:selected {{ background-color: {p['badge_bg']}; "
+        f"color: {p['accent_text']}; }}\n"
+    )
+
+
+def _qss_buttons(p: dict[str, str]) -> str:
+    return (
+        f"QToolButton {{ background-color: transparent; color: {p['text_primary']}; border: none; "
+        "border-radius: 4px; padding: 5px 8px; }\n"
+        f"QToolButton:hover {{ background-color: {p['bg_hover']}; }}\n"
+        f"QToolButton:disabled {{ color: {p['text_muted']}; }}\n"
+        "QToolButton#iconActionBtn, QToolButton#sidebarToggleBtn, QToolButton#thumbRemoveBtn { "
+        f"background-color: transparent; color: {p['text_primary']}; border: none; border-radius: 4px; "
+        "padding: 4px 6px; }\n"
+        "QToolButton#iconActionBtn:hover, QToolButton#sidebarToggleBtn:hover, "
+        f"QToolButton#thumbRemoveBtn:hover {{ background-color: {p['bg_hover']}; }}\n"
+        f"QToolButton#navButton {{ background-color: transparent; color: {p['text_muted']}; border: none; "
+        "border-left: 2px solid transparent; border-radius: 0px; padding: 8px; }\n"
+        f"QToolButton#navButton:hover {{ background-color: {p['bg_hover']}; color: {p['accent_text']}; }}\n"
+        f'QToolButton#navButton[active="true"] {{ background-color: transparent; color: {p["accent_text"]}; '
+        f"border-left: 2px solid {p['accent']}; }}\n"
+        f"QToolButton#primaryButton {{ background-color: {p['accent']}; color: {p['accent_text']}; "
+        "border: none; border-radius: 4px; padding: 5px 10px; font-weight: 600; }\n"
+        f"QToolButton#primaryButton:hover {{ background-color: {p['accent_hover']}; }}\n"
+        f"QToolButton#dangerButton {{ background-color: {p['danger']}; color: {p['accent_text']}; "
+        "border: none; border-radius: 4px; padding: 5px 10px; }\n"
+        f"QToolButton#dangerButton:hover {{ background-color: {p['danger_hover']}; }}\n"
+    )
+
+
+def _qss_chrome(p: dict[str, str]) -> str:
+    return (
+        f"QSplitter::handle {{ background-color: {p['border']}; width: 1px; }}\n"
+        f"QScrollBar:vertical, QScrollBar:horizontal {{ background-color: {p['bg_main']}; border: none; "
+        "width: 9px; height: 9px; }\n"
+        f"QScrollBar::handle:vertical, QScrollBar::handle:horizontal {{ background-color: {p['border']}; "
+        "border-radius: 4px; min-height: 24px; min-width: 24px; }\n"
+        f"QScrollBar::handle:hover {{ background-color: {p['text_muted']}; }}\n"
+        "QScrollBar::add-line, QScrollBar::sub-line { width: 0px; height: 0px; }\n"
+        f"QToolTip {{ background-color: {p['bg_panel']}; color: {p['text_primary']}; "
+        f"border: 1px solid {p['accent']}; padding: 4px; }}\n"
+    )
+
+
 def build_stylesheet() -> str:
     """Vráti QSS štýl v štýle VS Code s garantovaným kontrastom bez QPushButton rámikov."""
     p = PALETTE
-    return f"""
-    QWidget {{
-        background-color: {p['bg_main']};
-        color: {p['text_primary']};
-        font-family: "Segoe UI", "Inter", sans-serif;
-        font-size: 13px;
-    }}
-    QMainWindow, QDialog {{
-        background-color: {p['bg_main']};
-    }}
-    QMenuBar {{
-        background-color: {p['bg_panel']};
-        color: {p['text_primary']};
-        border-bottom: 1px solid {p['border']};
-    }}
-    QMenuBar::item {{
-        background-color: transparent;
-        padding: 4px 10px;
-    }}
-    QMenuBar::item:selected {{
-        background-color: {p['bg_hover']};
-    }}
-    QMenu {{
-        background-color: {p['bg_panel']};
-        color: {p['text_primary']};
-        border: 1px solid {p['border']};
-    }}
-    QMenu::item {{
-        padding: 5px 22px 5px 12px;
-    }}
-    QMenu::item:selected {{
-        background-color: {p['accent']};
-        color: {p['accent_text']};
-    }}
-    QFrame#topBar {{
-        background-color: {p['bg_panel']};
-        border: none;
-        border-bottom: 1px solid {p['border']};
-        padding: 4px 8px;
-    }}
-    QFrame#navSidebar {{
-        background-color: {p['bg_nav']};
-        border: none;
-        border-right: 1px solid {p['border']};
-    }}
-    QFrame#collapsibleSidebar, QFrame#collapsedStrip {{
-        background-color: {p['bg_panel']};
-        border: none;
-        border-left: 1px solid {p['border']};
-    }}
-    QFrame#panelCard, QGroupBox {{
-        background-color: {p['bg_panel']};
-        border: 1px solid {p['border']};
-        border-radius: 4px;
-        padding: 6px;
-    }}
-    QFrame#screenshotStrip, QFrame#screenshotThumbCard {{
-        background-color: {p['bg_main']};
-        border: 1px solid {p['border']};
-        border-radius: 4px;
-    }}
-    QLabel {{
-        background-color: transparent;
-        color: {p['text_primary']};
-    }}
-    QLabel#mutedLabel {{
-        color: {p['text_muted']};
-    }}
-    QLabel#warningLabel {{
-        color: {p['warning_text']};
-        font-weight: 600;
-    }}
-    QLabel#dangerLabel {{
-        color: {p['danger_text']};
-        font-weight: 600;
-    }}
-    QLabel#successLabel {{
-        color: {p['success_text']};
-    }}
-    QLabel#tokenBadge {{
-        background-color: {p['badge_bg']};
-        color: {p['accent_teal']};
-        border: 1px solid {p['badge_border']};
-        border-radius: 3px;
-        padding: 2px 8px;
-        font-weight: 600;
-    }}
-    QFrame#autoContinueBanner {{
-        background-color: {p['badge_bg']};
-        border: 1px solid {p['badge_border']};
-        border-radius: 4px;
-        padding: 4px 8px;
-    }}
-    QLabel#wipBadge {{
-        background-color: {p['badge_bg']};
-        color: {p['accent_teal']};
-        border: 1px solid {p['badge_border']};
-        border-radius: 8px;
-        padding: 1px 6px;
-        font-size: 11px;
-        font-weight: 600;
-    }}
-    QLabel#wipBadge[failed="true"] {{
-        background-color: #3B1F1F;
-        color: {p['danger_text']};
-        border: 1px solid {p['danger']};
-    }}
-    QCheckBox {{
-        background-color: transparent;
-        color: {p['text_primary']};
-        spacing: 6px;
-    }}
-    QComboBox, QLineEdit, QPlainTextEdit, QTextBrowser, QSpinBox, QTreeWidget, QListWidget {{
-        background-color: {p['bg_input']};
-        color: {p['text_primary']};
-        border: 1px solid {p['border']};
-        border-radius: 3px;
-        padding: 4px 6px;
-        selection-background-color: {p['accent']};
-        selection-color: {p['accent_text']};
-    }}
-    QPlainTextEdit, QTextBrowser, QTreeWidget, QListWidget {{
-        background-color: {p['bg_main']};
-    }}
-    QComboBox QAbstractItemView {{
-        background-color: {p['bg_panel']};
-        color: {p['text_primary']};
-        border: 1px solid {p['border']};
-        selection-background-color: {p['accent']};
-        selection-color: {p['accent_text']};
-    }}
-    QTabWidget::pane {{
-        border: 1px solid {p['border']};
-        background-color: {p['bg_panel']};
-    }}
-    QTabBar::tab {{
-        background-color: {p['bg_panel']};
-        color: {p['text_muted']};
-        border: 1px solid {p['border']};
-        border-bottom: none;
-        padding: 6px 14px;
-    }}
-    QTabBar::tab:selected {{
-        background-color: {p['bg_main']};
-        color: {p['text_primary']};
-        border-top: 2px solid {p['accent']};
-    }}
-    QHeaderView::section {{
-        background-color: {p['bg_panel']};
-        color: {p['text_muted']};
-        border: none;
-        border-bottom: 1px solid {p['border']};
-        padding: 4px 6px;
-        font-weight: 600;
-    }}
-    QTreeWidget::item:hover, QListWidget::item:hover {{
-        background-color: {p['bg_hover']};
-    }}
-    QTreeWidget::item:selected, QListWidget::item:selected {{
-        background-color: {p['badge_bg']};
-        color: {p['accent_text']};
-    }}
-    QToolButton {{
-        background-color: transparent;
-        color: {p['text_primary']};
-        border: none;
-        border-radius: 4px;
-        padding: 5px 8px;
-    }}
-    QToolButton:hover {{
-        background-color: {p['bg_hover']};
-    }}
-    QToolButton:disabled {{
-        color: {p['text_muted']};
-    }}
-    QToolButton#iconActionBtn, QToolButton#sidebarToggleBtn, QToolButton#thumbRemoveBtn {{
-        background-color: transparent;
-        color: {p['text_primary']};
-        border: none;
-        border-radius: 4px;
-        padding: 4px 6px;
-    }}
-    QToolButton#iconActionBtn:hover, QToolButton#sidebarToggleBtn:hover, QToolButton#thumbRemoveBtn:hover {{
-        background-color: {p['bg_hover']};
-    }}
-    QToolButton#navButton {{
-        background-color: transparent;
-        color: {p['text_muted']};
-        border: none;
-        border-left: 2px solid transparent;
-        border-radius: 0px;
-        padding: 8px;
-    }}
-    QToolButton#navButton:hover {{
-        background-color: {p['bg_hover']};
-        color: {p['accent_text']};
-    }}
-    QToolButton#navButton[active="true"] {{
-        background-color: transparent;
-        color: {p['accent_text']};
-        border-left: 2px solid {p['accent']};
-    }}
-    QToolButton#primaryButton {{
-        background-color: {p['accent']};
-        color: {p['accent_text']};
-        border: none;
-        border-radius: 4px;
-        padding: 5px 10px;
-        font-weight: 600;
-    }}
-    QToolButton#primaryButton:hover {{
-        background-color: {p['accent_hover']};
-    }}
-    QToolButton#dangerButton {{
-        background-color: {p['danger']};
-        color: {p['accent_text']};
-        border: none;
-        border-radius: 4px;
-        padding: 5px 10px;
-    }}
-    QToolButton#dangerButton:hover {{
-        background-color: {p['danger_hover']};
-    }}
-    QSplitter::handle {{
-        background-color: {p['border']};
-        width: 1px;
-    }}
-    QScrollBar:vertical, QScrollBar:horizontal {{
-        background-color: {p['bg_main']};
-        border: none;
-        width: 9px;
-        height: 9px;
-    }}
-    QScrollBar::handle:vertical, QScrollBar::handle:horizontal {{
-        background-color: {p['border']};
-        border-radius: 4px;
-        min-height: 24px;
-        min-width: 24px;
-    }}
-    QScrollBar::handle:hover {{
-        background-color: {p['text_muted']};
-    }}
-    QScrollBar::add-line, QScrollBar::sub-line {{
-        width: 0px;
-        height: 0px;
-    }}
-    QToolTip {{
-        background-color: {p['bg_panel']};
-        color: {p['text_primary']};
-        border: 1px solid {p['accent']};
-        padding: 4px;
-    }}
-    """
+    return "".join(
+        (
+            _qss_base_and_menus(p),
+            _qss_frames_and_cards(p),
+            _qss_labels_and_badges(p),
+            _qss_inputs_and_views(p),
+            _qss_buttons(p),
+            _qss_chrome(p),
+        )
+    )
 
 
 def apply_theme(app: QApplication) -> None:

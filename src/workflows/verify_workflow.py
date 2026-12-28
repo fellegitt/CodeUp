@@ -1,5 +1,5 @@
 from __future__ import annotations
-#FP: [V3|wf:C] | Orchestrátor spustenia testov a lintu, aktualizácie WIP/RoundStats a regenerácie map.txt/OVERVIEW.
+#FP: [V3|wf:C] | Orchestrátor spustenia testov a lintu, aktualizácie WIP/RoundStats a regenerácie map.txt.
 #FD: id=wf.verify | triggers=verify | inputs=test_targets | outputs=Result[VerifyResult]
 
 import logging
@@ -19,7 +19,7 @@ from src.services.wip_state_engine import (
     compute_round_stats,
 )
 from src.utils.path_utils import validate_test_target
-from src.workflows.project_workflow import regenerate_map_and_overview
+from src.workflows.project_workflow import regenerate_map
 from src.workflows.protocols import (
     CommandRunnerProtocol,
     ConfigRepoProtocol,
@@ -90,7 +90,7 @@ class VerifyWorkflow:
         if wip_res.is_fail:
             return Result.fail(wip_res.error or "Aktualizácia WIP zlyhala.", wip_res.error_code or "WIP_ERROR")
         next_repo, round_stats = wip_res.unwrap()
-        self._regenerate_map_and_overview(profile)
+        self._regenerate_map(profile)
         return Result.ok(VerifyResult(report=report, test_results=results, round_stats=round_stats, wip_state=next_repo))
 
     def _execute_verify_commands(
@@ -170,8 +170,8 @@ class VerifyWorkflow:
             last_test = TestResult(command="verify", passed=False, exit_code=1, stderr=fallback_output.strip())
         return build_fix_prompt_suggestion(wip_tasks=wip_tasks, last_test_result=last_test)
 
-    def _regenerate_map_and_overview(self, profile: ProjectProfile) -> None:
-        regenerate_map_and_overview(
+    def _regenerate_map(self, profile: ProjectProfile) -> None:
+        regenerate_map(
             project_root=self.project_root,
             config_repo=self.config_repo,
             map_repo=self.map_repo,

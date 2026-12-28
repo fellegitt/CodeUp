@@ -17,7 +17,7 @@ from src.repositories.wip_repo import WipRepository, WipStateRepository
 from src.services.command_runner import run_commands
 from src.workflows.loop_workflow import LoopWorkflow
 from src.workflows.pack_workflow import PackWorkflow
-from src.workflows.project_workflow import ProjectWorkflow, regenerate_map_and_overview
+from src.workflows.project_workflow import ProjectWorkflow, regenerate_map
 from src.workflows.verify_workflow import VerifyWorkflow, build_verify_commands
 from src.workflows.wip_workflow import WipWorkflow
 
@@ -83,6 +83,7 @@ def build_app_container(
         config_repo, map_repo, rules_repo, wip_repo, fs_repo,
         project_root=root,
         global_config_repo=global_config_repo,
+        wip_state_repo=wip_state_repo,
     )
     verify_wf = VerifyWorkflow(root, config_repo, map_repo, wip_repo, cmd_fn)
     loop_wf = LoopWorkflow(
@@ -91,7 +92,7 @@ def build_app_container(
         history_repo=history_repo,
         run_commands=cmd_fn,
         test_command_builder=lambda targets, level: _build_loop_commands(config_repo, targets, level),
-        refresh_map_callback=lambda: regenerate_map_and_overview(root, config_repo, map_repo),
+        refresh_map_callback=lambda: regenerate_map(root, config_repo, map_repo),
     )
 
     return AppContainer(

@@ -1,12 +1,11 @@
 from __future__ import annotations
-#FP: [V3|repo:C] | Perzistencia mapy projektu (.codeup/map.txt), mtime cache a docs/OVERVIEW.md.
+#FP: [V3|repo:C] | Perzistencia mapy projektu (.codeup/map.txt) a mtime cache (.codeup/map_cache.json).
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
-from src.domain.constants import OVERVIEW_DOC_PATH
 from src.domain.result import Result
 from src.repositories.fs_atomic import atomic_write_json, atomic_write_text, read_json_object, read_text_safe
 
@@ -57,12 +56,11 @@ def serialize_map_cache(cache: Mapping[str, Any]) -> dict[str, Any]:
 
 @dataclass(frozen=True, slots=True)
 class MapRepository:
-    """Repozitár pre mapu projektu, mtime cache a dokument docs/OVERVIEW.md."""
+    """Repozitár pre mapu projektu a mtime cache."""
 
     project_root: Path
     map_rel_path: str = field(default=MAP_TXT_PATH)
     cache_rel_path: str = field(default=MAP_CACHE_PATH)
-    overview_rel_path: str = field(default=OVERVIEW_DOC_PATH)
 
     def load_map(self) -> Result[str]:
         """Načíta textovú mapu projektu."""
@@ -89,11 +87,3 @@ class MapRepository:
         except ValueError as exc:
             return Result.fail(str(exc), error_code="VALIDATION_ERROR")
         return atomic_write_json(self.project_root / self.cache_rel_path, payload)
-
-    def load_overview(self) -> Result[str]:
-        """Načíta súbor docs/OVERVIEW.md."""
-        return read_text_safe(self.project_root / self.overview_rel_path)
-
-    def save_overview(self, content: str) -> Result[Path]:
-        """Atomicky uloží súbor docs/OVERVIEW.md."""
-        return atomic_write_text(self.project_root / self.overview_rel_path, content)

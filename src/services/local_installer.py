@@ -19,7 +19,6 @@ from src.domain.constants import UTF8_ENCODING
 from src.domain.result import Result
 
 _LOG = logging.getLogger(__name__)
-_LOG = logging.getLogger(__name__)
 APP_DISPLAY_NAME: Final[str] = "CodeUp"
 MANIFEST_FILENAME: Final[str] = "install_manifest.json"
 VENV_TIMEOUT_SEC: Final[int] = 180

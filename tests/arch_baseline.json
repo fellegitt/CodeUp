@@ -1,9 +1,7 @@
 {
   "schema_version": 1,
-  "description": "Architektonický baseline existujúcich prekročení SLOC a hĺbky vnorenia (Krok 1). Zoznam sa smie v krokoch 2-9 iba zmenšovať.",
+  "description": "Architektonický baseline je prázdny — všetky SLOC a nesting limity sú splnené.",
   "files": {},
-  "functions": {
-    "src/gui/theme/stylesheet.py:build_stylesheet": 235
-  },
+  "functions": {},
   "nesting": {}
 }

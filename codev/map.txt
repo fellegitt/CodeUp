@@ -60,7 +60,6 @@ root/
     screenshot_strip.py
     wip_card_panel.py
    dialogs/
-    overview_dialog.py
     settings_dialog.py
     settings_global_tab.py
     settings_project_tab.py
@@ -92,7 +91,6 @@ root/
    command_runner.py
    context_budgeter.py
    local_installer.py
-   overview_generator.py
    patch_planner.py
    project_detector.py
    project_mapper.py

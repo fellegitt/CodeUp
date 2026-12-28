@@ -29,9 +29,10 @@ from src.gui.dialogs.wip_dialog import WipDialog, WipDialogTask
 from src.gui.main_window.signals import BackgroundTaskResult, MainWindowSignals
 from src.gui.main_window.view import MainWindowView
 from src.gui.theme.icons import get_switch_icon
+from src.services.project_mapper import ProjectMapSnapshot
 from src.workflows.loop_workflow import LoopResult
 from src.workflows.pack_workflow import PackResult
-from src.workflows.project_workflow import MapAndOverviewResult, OpenProjectResult
+from src.workflows.project_workflow import OpenProjectResult
 from src.workflows.verify_workflow import VerifyResult
 
 if TYPE_CHECKING:
@@ -47,7 +48,7 @@ _AUTO_MODE_WARNING = (
 _AUTO_CONTINUE_SECONDS = 3
 _AUTO_MAX_CONSECUTIVE_FAILURES = 3
 _AUTO_MAX_ROUNDS = 10
-type _BgPayload = OpenProjectResult | MapAndOverviewResult | tuple[str, ...] | PackResult | LoopResult | VerifyResult
+type _BgPayload = OpenProjectResult | ProjectMapSnapshot | tuple[str, ...] | PackResult | LoopResult | VerifyResult
 
 
 class MainWindowController:
@@ -226,7 +227,7 @@ class MainWindowController:
 
     def handle_refresh_map(self) -> None:
         """Spustí inkrementálnu obnovu map.txt."""
-        self._submit_bg("refresh_map", lambda _t: self.container.project_workflow.refresh_map_and_overview(), "Obnovujem mapu projektu...")
+        self._submit_bg("refresh_map", lambda _t: self.container.project_workflow.refresh_map(), "Obnovujem mapu projektu...")
 
     def handle_screenshot_pasted(self, data: bytes, filename: str) -> None:
         """Skonvertuje vložený screenshot na WebP do .codeup/screenshots/ a zobrazí miniatúru."""
@@ -412,7 +413,9 @@ class MainWindowController:
 
     def _apply_blacklist_to_tree(self, blacklist: BlacklistConfig) -> None:
         self.view.file_tree.set_blacklist_patterns(
-            (*blacklist.files, *blacklist.dirs, *blacklist.normalized_extensions())
+            files=blacklist.files,
+            dirs=blacklist.dirs,
+            extensions=blacklist.normalized_extensions(),
         )
 
     def resolve_target_profile(self) -> AiTargetProfile:
@@ -477,7 +480,7 @@ class MainWindowController:
         match payload := result.unwrap():
             case OpenProjectResult():
                 self._apply_open_project_result(payload)
-            case MapAndOverviewResult():
+            case ProjectMapSnapshot():
                 self._apply_refresh_result(payload)
             case PackResult():
                 self._apply_pack_result(payload)
@@ -550,8 +553,8 @@ class MainWindowController:
             self._update_wip_badge(wip_res.unwrap())
         self.view.set_status_text(f"Projekt {res.config.profile.name} pripravený.")
 
-    def _apply_refresh_result(self, res: MapAndOverviewResult) -> None:
-        self._apply_map_snapshot([e.rel_path for e in res.map_snapshot.entries], preserve_checked=True)
+    def _apply_refresh_result(self, res: ProjectMapSnapshot) -> None:
+        self._apply_map_snapshot([e.rel_path for e in res.entries], preserve_checked=True)
         self.view.set_status_text("Mapa projektu bola aktualizovaná.")
 
     def _apply_pack_result(self, res: PackResult) -> None:

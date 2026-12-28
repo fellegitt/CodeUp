@@ -3,74 +3,11 @@
 Pri kontrole importov boli zistené nasledujúce chyby:
 
 ## AST chyby importov:
-- Súbor `tests/test_gui_components_and_dialogs.py:23`: Lokálny modul 'src.gui.components.questionnaire_panel' neexistuje na disku. (modul `src.gui.components.questionnaire_panel`)
-- Súbor `tests/test_gui_components_and_dialogs.py:25`: Lokálny modul 'src.gui.dialogs.instructions_dialog' neexistuje na disku. (modul `src.gui.dialogs.instructions_dialog`)
-- Súbor `tests/test_gui_components_and_dialogs.py:27`: Lokálny modul 'src.gui.dialogs.rules_editor' neexistuje na disku. (modul `src.gui.dialogs.rules_editor`)
 - Súbor `tests/test_gui_smoke.py:22`: Lokálny modul 'src.gui.components.questionnaire_panel' neexistuje na disku. (modul `src.gui.components.questionnaire_panel`)
 - Súbor `tests/test_gui_smoke.py:24`: Lokálny modul 'src.gui.dialogs.rules_editor' neexistuje na disku. (modul `src.gui.dialogs.rules_editor`)
-- Súbor `tests/test_gui_step2_dialogs_and_controller.py:13`: Lokálny modul 'src.gui.components.questionnaire_panel' neexistuje na disku. (modul `src.gui.components.questionnaire_panel`)
-- Súbor `tests/test_gui_step2_dialogs_and_controller.py:15`: Lokálny modul 'src.gui.dialogs.instructions_dialog' neexistuje na disku. (modul `src.gui.dialogs.instructions_dialog`)
-- Súbor `tests/test_gui_step2_dialogs_and_controller.py:17`: Lokálny modul 'src.gui.dialogs.rules_editor' neexistuje na disku. (modul `src.gui.dialogs.rules_editor`)
-- Súbor `tests/test_response_and_patch.py:10`: Lokálny modul 'src.services.response_parser' neexistuje na disku. (modul `src.services.response_parser`)
+- Súbor `tests/test_project_detector_and_mapper.py:9`: Lokálny modul 'src.services.overview_generator' neexistuje na disku. (modul `src.services.overview_generator`)
 
 ## Skeletony dotknutých súborov (importy a signatúry):
-
-### tests/test_gui_components_and_dialogs.py (skeleton)
-```python
-from __future__ import annotations
-from pathlib import Path
-from PySide6.QtCore import QMimeData, Qt, QUrl
-from PySide6.QtGui import QImage
-from PySide6.QtWidgets import QApplication, QLabel, QSplitter
-from src.domain.enums import QuestionType, WipStatus
-from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
-from src.domain.models_wip import QuestionItem, QuestionOption, Questionnaire, StoredQuestionAnswer, WipTask
-from src.domain.result import Result
-from src.gui.components.collapsible_sidebar import CollapsibleSidebar
-from src.gui.components.file_tree import FileTreePanel
-from src.gui.components.prompt_editor import PromptEditor
-from src.gui.components.questionnaire_panel import QuestionnairePanel
-from src.gui.components.wip_card_panel import WipCardPanel
-from src.gui.dialogs.instructions_dialog import InstructionsDialog
-from src.gui.dialogs.overview_dialog import OverviewDialog
-from src.gui.dialogs.rules_editor import RulesEditorDialog
-from src.gui.dialogs.settings_dialog import SettingsDialog
-from src.repositories.config_repo import ConfigRepository, StoredProjectConfig
-
-def _ensure_qapp() -> QApplication:
-    pass
-
-def test_file_tree_preserve_checked_tooltips_and_budget() -> None:
-    pass
-
-def test_wip_card_panel_sorting_prefix_delete_and_tooltip() -> None:
-    pass
-
-def test_questionnaire_panel_prefills_answers_and_disables_save_when_empty() -> None:
-    pass
-
-def test_rules_editor_dialog_saves_payload_and_validates_errors() -> None:
-    pass
-
-def test_overview_dialog_audit_flag() -> None:
-    pass
-
-def test_file_tree_multicolumn_and_folder_propagation(tmp_path: Path) -> None:
-    pass
-
-def test_collapsible_sidebar_toggle_preserves_splitter() -> None:
-    pass
-
-def test_prompt_editor_ctrl_v_image_and_urls(tmp_path: Path) -> None:
-    pass
-
-def test_settings_dialog_and_config_repo_persistence(tmp_path: Path) -> None:
-    pass
-
-def test_instructions_dialog_has_two_tabs_and_saves_rules() -> None:
-    pass
-```
-
 
 ### tests/test_gui_smoke.py (skeleton)
 ```python
@@ -110,88 +47,51 @@ def test_rules_editor_dialog_save(tmp_path: Path) -> None:
 ```
 
 
-### tests/test_gui_step2_dialogs_and_controller.py (skeleton)
+### tests/test_project_detector_and_mapper.py (skeleton)
 ```python
 from __future__ import annotations
+import os
 from pathlib import Path
-from unittest.mock import MagicMock
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QMessageBox
-from src.bootstrap import build_app_container
-from src.domain.enums import InstructionScope
-from src.domain.models_project import BlacklistConfig, InstructionItem, InstructionsBundle, ProjectProfile
-from src.gui.components.questionnaire_panel import QuestionnairePanel
-from src.gui.components.wip_card_panel import WipCardPanel
-from src.gui.dialogs.instructions_dialog import InstructionsDialog
-from src.gui.dialogs.overview_dialog import OverviewDialog
-from src.gui.dialogs.rules_editor import RulesEditorDialog
-from src.gui.dialogs.settings_dialog import SettingsDialog
-from src.gui.main_window.events import MainWindowController
-from src.gui.main_window.signals import MainWindowSignals
-from src.gui.main_window.view import MainWindowView
-from src.repositories.config_repo import StoredProjectConfig
+from src.domain.enums import PlatformType
+from src.domain.models_project import BlacklistConfig, CommandConfig
+from src.services.overview_generator import extract_existing_tldr, generate_overview_markdown
+from src.services.project_detector import detect_project, has_codeup_workspace
+import subprocess
+from types import SimpleNamespace
+import pytest
+from src.services.project_mapper import deserialize_cache, list_git_modified_files, scan_project_map, serialize_cache
 
-def _app() -> QApplication:
+def _create_python_project(root: Path) -> None:
     pass
 
-def test_instructions_dialog_categories_and_system_lock() -> None:
+def _create_android_project(root: Path) -> None:
     pass
 
-def test_settings_dialog_search_and_blacklist_editor(tmp_path: Path) -> None:
+def test_detect_python_project(tmp_path: Path) -> None:
     pass
 
-def test_icon_only_buttons_across_dialogs_and_panels(tmp_path: Path) -> None:
+def test_detect_android_gradle_project(tmp_path: Path) -> None:
     pass
 
-def test_controller_clipboard_scan_and_create_project(tmp_path: Path, monkeypatch) -> None:
-    pass
-```
-
-
-### tests/test_response_and_patch.py (skeleton)
-```python
-from __future__ import annotations
-import hashlib
-import json
-from src.domain.enums import ImprovementCategory, PatchAction, QuestionType, WipStatus
-from src.domain.models_patch import PatchOperation
-from src.services.patch_planner import plan_patch, plan_patch_bytes
-from src.services.response_parser import parse_ai_response
-
-def _sample_payload() -> dict[str, object]:
+def test_detect_flutter_and_package_json_and_generic(tmp_path: Path) -> None:
     pass
 
-def test_parse_valid_full_response() -> None:
+def test_mapper_ast_regex_sorting_and_mtime_cache(tmp_path: Path) -> None:
     pass
 
-def test_parse_fenced_three_and_four_backticks() -> None:
+def test_mapper_scans_android_files(tmp_path: Path) -> None:
     pass
 
-def test_parse_corrupted_or_missing_json() -> None:
+def test_overview_generator_deterministic_and_tldr(tmp_path: Path) -> None:
     pass
 
-def test_parse_invalid_improvement_category() -> None:
+def test_error_results_for_invalid_inputs(tmp_path: Path) -> None:
     pass
 
-def test_parse_invalid_questionnaire_type_and_empty_options() -> None:
+def test_mapper_pyw_gitignore_ignore_patterns_and_git_modified(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pass
 
-def test_parse_rejects_path_traversal() -> None:
-    pass
-
-def test_patch_planner_applies_operations_with_crlf_normalization() -> None:
-    pass
-
-def test_patch_planner_atomicity_on_errors() -> None:
-    pass
-
-def test_patch_planner_difflib_search_not_found_diagnostic() -> None:
-    pass
-
-def test_patch_planner_expected_post_hashes() -> None:
-    pass
-
-def test_plan_patch_bytes_utf8_bom_and_invalid_encoding() -> None:
+def test_detect_codeup_workspace_and_mapper_blacklist(tmp_path: Path) -> None:
     pass
 ```
 

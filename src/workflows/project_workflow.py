@@ -1,6 +1,6 @@
 from __future__ import annotations
-#FP: [V3|wf:C] | Orchestrátor otvorenia projektu, auto-detekcie profilu, map.txt, docs/OVERVIEW.md a pravidiel.
-#FD: id=wf.project | triggers=open_project,refresh_map_and_overview,update_config,update_rules | inputs=project_root,name,config | outputs=Result[OpenProjectResult]
+#FP: [V3|wf:C] | Orchestrátor otvorenia projektu, auto-detekcie profilu, inkrementálnej map.txt a pravidiel.
+#FD: id=wf.project | triggers=open_project,refresh_map,update_config,update_rules | inputs=project_root,name,config | outputs=Result[OpenProjectResult]
 #FD: id=wf.project.rules | triggers=load_rules,reset_rules | inputs=rules_content | outputs=Result[str],Result[Path]
 
 import logging
@@ -21,7 +21,6 @@ from src.domain.models_project import (
 from src.domain.result import Result
 from src.repositories.config_repo import StoredProjectConfig
 from src.repositories.global_config_repo import GlobalConfigRepository, default_global_config
-from src.services.overview_generator import generate_overview_markdown
 from src.services.project_detector import DetectedProject, build_project_profile, detect_project
 from src.services.project_mapper import (
     ProjectMapSnapshot,
@@ -44,88 +43,48 @@ _LOG = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
-class MapAndOverviewResult:
-    """Výsledok regenerácie mapy projektu a prehľadu OVERVIEW.md."""
-
-    map_snapshot: ProjectMapSnapshot
-    overview_markdown: str
-
-
-@dataclass(frozen=True, slots=True)
 class OpenProjectResult:
     """Výsledok otvorenia projektu vrátane profilu, detekcie a mapy."""
 
     config: StoredProjectConfig
     detected: DetectedProject
     map_snapshot: ProjectMapSnapshot
-    overview_markdown: str
     created_new: bool
 
 
-def _resolve_profile_and_detected(
-    project_root: Path,
+def _resolve_profile(
     config_repo: ConfigRepoProtocol,
     profile: ProjectProfile | None,
-    detected: DetectedProject | None,
-) -> Result[tuple[ProjectProfile, DetectedProject]]:
-    active_profile = profile
-    if active_profile is None:
-        prof_res = config_repo.load_profile()
-        if prof_res.is_fail:
-            return Result.fail(prof_res.error or "Chýba profil projektu.", prof_res.error_code or "CONFIG_ERROR")
-        active_profile = prof_res.unwrap()
-    active_detected = detected
-    if active_detected is None:
-        det_res = detect_project(project_root, custom_commands=active_profile.commands)
-        if det_res.is_fail:
-            return Result.fail(det_res.error or "Detekcia zlyhala.", det_res.error_code or "DETECT_ERROR")
-        active_detected = det_res.unwrap()
-    return Result.ok((active_profile, active_detected))
+) -> Result[ProjectProfile]:
+    if profile is not None:
+        return Result.ok(profile)
+    prof_res = config_repo.load_profile()
+    if prof_res.is_fail:
+        return Result.fail(prof_res.error or "Chýba profil projektu.", prof_res.error_code or "CONFIG_ERROR")
+    return Result.ok(prof_res.unwrap())
 
 
-def _save_map_and_overview(
-    map_repo: MapRepoProtocol,
-    profile: ProjectProfile,
-    detected: DetectedProject,
-    snapshot: ProjectMapSnapshot,
-    overview_tldr: str | None,
-) -> Result[str]:
+def _save_map_snapshot(map_repo: MapRepoProtocol, snapshot: ProjectMapSnapshot) -> Result[None]:
     save_map = map_repo.save_map(snapshot.map_text)
     if save_map.is_fail:
         return Result.fail(save_map.error or "Zápis map.txt zlyhal.", save_map.error_code or "IO_ERROR")
     cache_res = map_repo.save_cache(serialize_cache(snapshot.cache))
     if cache_res.is_fail:
         _LOG.warning("Uloženie map cache zlyhalo: %s", cache_res.error)
-    existing_overview = map_repo.load_overview().unwrap_or("")
-    ov_res = generate_overview_markdown(
-        project_name=profile.name,
-        detected=detected,
-        entries=snapshot.entries,
-        overview_tldr=overview_tldr,
-        existing_markdown=existing_overview or None,
-    )
-    if ov_res.is_fail:
-        return Result.fail(ov_res.error or "Generovanie OVERVIEW zlyhalo.", ov_res.error_code or "OVERVIEW_ERROR")
-    overview_md = ov_res.unwrap()
-    save_ov = map_repo.save_overview(overview_md)
-    if save_ov.is_fail:
-        return Result.fail(save_ov.error or "Zápis OVERVIEW zlyhal.", save_ov.error_code or "IO_ERROR")
-    return Result.ok(overview_md)
+    return Result.ok(None)
 
 
-def regenerate_map_and_overview(
+def regenerate_map(
     project_root: Path,
     config_repo: ConfigRepoProtocol,
     map_repo: MapRepoProtocol,
     profile: ProjectProfile | None = None,
-    detected: DetectedProject | None = None,
-    overview_tldr: str | None = None,
-) -> Result[MapAndOverviewResult]:
-    """Jednotná inkrementálna regenerácia mapy projektu, plnej cache a docs/OVERVIEW.md."""
-    resolved = _resolve_profile_and_detected(project_root, config_repo, profile, detected)
+) -> Result[ProjectMapSnapshot]:
+    """Jednotná inkrementálna regenerácia .codeup/map.txt a mtime cache."""
+    resolved = _resolve_profile(config_repo, profile)
     if resolved.is_fail:
         return Result.fail(resolved.error or "Príprava projektu zlyhala.", resolved.error_code or "CONFIG_ERROR")
-    active_profile, active_detected = resolved.unwrap()
+    active_profile = resolved.unwrap()
     parsed_cache = deserialize_cache(map_repo.load_cache().unwrap_or({}))
     snap_res = scan_project_map(
         project_root,
@@ -136,10 +95,10 @@ def regenerate_map_and_overview(
     if snap_res.is_fail:
         return Result.fail(snap_res.error or "Sken mapy zlyhal.", snap_res.error_code or "MAP_ERROR")
     snapshot = snap_res.unwrap()
-    ov_res = _save_map_and_overview(map_repo, active_profile, active_detected, snapshot, overview_tldr)
-    if ov_res.is_fail:
-        return Result.fail(ov_res.error or "Zápis prehľadu zlyhal.", ov_res.error_code or "IO_ERROR")
-    return Result.ok(MapAndOverviewResult(map_snapshot=snapshot, overview_markdown=ov_res.unwrap()))
+    save_res = _save_map_snapshot(map_repo, snapshot)
+    if save_res.is_fail:
+        return Result.fail(save_res.error or "Zápis mapy zlyhal.", save_res.error_code or "IO_ERROR")
+    return Result.ok(snapshot)
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,7 +118,7 @@ class ProjectWorkflow:
         custom_commands: CommandConfig | None = None,
         show_tooltips: bool = True,
     ) -> Result[OpenProjectResult]:
-        """Otvorí projekt, prípadne auto-detekuje profil a zregeneruje mapu s OVERVIEW.md."""
+        """Otvorí projekt, prípadne auto-detekuje profil a zregeneruje .codeup/map.txt."""
         cfg_res, created_new = self._load_or_create_config(name, custom_commands, show_tooltips)
         if cfg_res.is_fail:
             return Result.fail(cfg_res.error or "Chyba konfigurácie.", cfg_res.error_code or "CONFIG_ERROR")
@@ -168,35 +127,27 @@ class ProjectWorkflow:
         if detected_res.is_fail:
             return Result.fail(detected_res.error or "Detekcia zlyhala.", detected_res.error_code or "DETECT_ERROR")
         detected = detected_res.unwrap()
-        refresh_res = self.refresh_map_and_overview(profile=stored.profile, detected=detected)
+        refresh_res = self.refresh_map(profile=stored.profile)
         if refresh_res.is_fail:
             return Result.fail(refresh_res.error or "Generovanie mapy zlyhalo.", refresh_res.error_code or "MAP_ERROR")
-        refreshed = refresh_res.unwrap()
+        snapshot = refresh_res.unwrap()
         _LOG.info("Otvorený projekt %s (%s).", stored.profile.name, stored.profile.platform.value)
         return Result.ok(
             OpenProjectResult(
                 config=stored,
                 detected=detected,
-                map_snapshot=refreshed.map_snapshot,
-                overview_markdown=refreshed.overview_markdown,
+                map_snapshot=snapshot,
                 created_new=created_new,
             )
         )
 
-    def refresh_map_and_overview(
-        self,
-        profile: ProjectProfile | None = None,
-        detected: DetectedProject | None = None,
-        overview_tldr: str | None = None,
-    ) -> Result[MapAndOverviewResult]:
-        """Inkrementálne aktualizuje .codeup/map.txt, plnú cache a docs/OVERVIEW.md."""
-        return regenerate_map_and_overview(
+    def refresh_map(self, profile: ProjectProfile | None = None) -> Result[ProjectMapSnapshot]:
+        """Inkrementálne aktualizuje .codeup/map.txt a plnú cache."""
+        return regenerate_map(
             project_root=self.project_root,
             config_repo=self.config_repo,
             map_repo=self.map_repo,
             profile=profile,
-            detected=detected,
-            overview_tldr=overview_tldr,
         )
 
     def load_config(self) -> Result[StoredProjectConfig]:
@@ -214,10 +165,6 @@ class ProjectWorkflow:
         if self.global_config_repo is None:
             return Result.fail("GlobalConfigRepository nie je zapojený.", "CONFIG_ERROR")
         return self.global_config_repo.save(config)
-
-    def load_overview(self) -> Result[str]:
-        """Načíta obsah docs/OVERVIEW.md bez priameho volania repozitára v GUI."""
-        return self.map_repo.load_overview()
 
     def update_config(self, profile: ProjectProfile, show_tooltips: bool = True) -> Result[StoredProjectConfig]:
         """Uloží upravenú konfiguráciu projektu."""
