@@ -56,6 +56,7 @@ _SVG_PATHS: Final[dict[str, str]] = {
     "arrow_down": '<path d="M8 13l-4.5-4.5.7-.7 3.3 3.3V3h1v8.1l3.3-3.3.7.7L8 13z"/>',
     "about": '<path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 13a6 6 0 1 1 0-12 6 6 0 0 1 0 12zm-.6-7h1.2v4.5H7.4V7zm0-2.5h1.2v1.3H7.4V4.5z"/>',
     "exclamation": '<path d="M7.2 2h1.6v8H7.2V2zm0 9.6h1.6V13.4H7.2v-1.8z"/>',
+    "file": '<path d="M3 2h6.5L13 5.5V14H3V2zm1 1v10h8V6H9V3H4zm6 .7V5h1.3L10 3.7z"/>',
 }
 
 SWITCH_OFF_COLOR: Final[str] = "#858585"
@@ -113,6 +114,41 @@ def get_color_dot_icon(hex_color: str, size: int = 12) -> QIcon:
     resolved = normalize_hex_color(hex_color) or DEFAULT_PROJECT_ACCENT
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="{resolved}" stroke="rgba(255,255,255,0.22)" stroke-width="0.9"/></svg>'
     return _render_svg_icon(svg, size)
+
+
+_FILE_TYPE_ICONS: Final[dict[str, tuple[str, str]]] = {
+    ".py": ("file", "#4B8BBE"), ".pyw": ("file", "#4B8BBE"),
+    ".json": ("file", "#F4B41A"), ".toml": ("file", "#F08A17"),
+    ".yaml": ("file", "#F08A17"), ".yml": ("file", "#F08A17"),
+    ".ini": ("file", "#F08A17"), ".cfg": ("file", "#F08A17"),
+    ".md": ("book", "#9AA4B2"), ".txt": ("prompt", "#9AA4B2"),
+    ".svg": ("overview", "#B388FF"), ".png": ("overview", "#B388FF"),
+    ".jpg": ("overview", "#B388FF"), ".jpeg": ("overview", "#B388FF"),
+    ".webp": ("overview", "#B388FF"), ".ico": ("overview", "#B388FF"),
+    ".dart": ("file", "#4EC9B0"), ".js": ("file", "#F4B41A"),
+    ".ts": ("file", "#3178C6"), ".tsx": ("file", "#3178C6"), ".jsx": ("file", "#F4B41A"),
+    ".html": ("file", "#EC5E1A"), ".css": ("file", "#4B8BBE"),
+    ".sql": ("file", "#4EC9B0"), ".xml": ("file", "#F08A17"), ".csv": ("file", "#5AA438"),
+    ".sh": ("file", "#5AA438"), ".ps1": ("file", "#4B8BBE"), ".bat": ("file", "#5AA438"),
+    ".gitignore": ("git", "#EC5E1A"), ".env": ("lock", "#F4B41A"),
+}
+_FILE_ICON_CACHE: dict[tuple[str, str, int], QIcon] = {}
+
+
+def get_file_type_icon(rel_path: str, *, is_dir: bool = False, size: int = 16) -> QIcon:
+    """Vráti kešovanú ikonu priečinka alebo typu súboru podľa prípony."""
+    if is_dir:
+        icon_name, color = "folder_open", "#F08A17"
+    else:
+        p = Path(rel_path)
+        key = p.suffix.lower() or p.name.lower()
+        icon_name, color = _FILE_TYPE_ICONS.get(key, ("file", "#9AA4B2"))
+    cache_key = (icon_name, color, size)
+    if (cached := _FILE_ICON_CACHE.get(cache_key)) is not None:
+        return cached
+    icon = get_icon(icon_name, color=color, size=size)
+    _FILE_ICON_CACHE[cache_key] = icon
+    return icon
 
 
 def make_icon_button(

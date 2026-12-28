@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from PySide6.QtCore import QFileSystemWatcher, QPoint, QTimer, Qt, Signal
+from PySide6.QtCore import QFileSystemWatcher, QPoint, QSize, QTimer, Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QHBoxLayout,
@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.gui.theme.icons import get_icon, make_icon_button
+from src.gui.theme.icons import get_file_type_icon, get_icon, make_icon_button
 from src.gui.theme.stylesheet import apply_tooltip
 
 _LEVEL_NAMES: dict[str, str] = {"normal": "mutedLabel", "success": "successLabel", "warning": "warningLabel", "danger": "dangerLabel"}
@@ -82,6 +82,7 @@ class FileTreePanel(QWidget):
         self.tree.setColumnCount(3)
         self.tree.setHeaderLabels(["Názov", "Typ", "Tok"])
         self.tree.setUniformRowHeights(True)
+        self.tree.setIconSize(QSize(16, 16))
         self.tree.setIndentation(16)
         self.tree.setRootIsDecorated(True)
         self.tree.setItemsExpandable(True)
@@ -187,6 +188,7 @@ class FileTreePanel(QWidget):
             key = "/".join(acc)
             if (node := folders.get(key)) is None:
                 node = QTreeWidgetItem([folder, "Priečinok", ""])
+                node.setIcon(0, get_file_type_icon(key, is_dir=True))
                 node.setFlags(node.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                 node.setCheckState(0, Qt.CheckState.Unchecked)
                 node.setData(0, Qt.ItemDataRole.UserRole, key)
@@ -197,6 +199,7 @@ class FileTreePanel(QWidget):
         tok = self._file_tokens.get(rel_path)
         tok_text = f"{tok}" if tok is not None else "—"
         leaf = QTreeWidgetItem([parts[-1], Path(rel_path).suffix.upper() or "Súbor", tok_text])
+        leaf.setIcon(0, get_file_type_icon(rel_path, is_dir=False))
         leaf.setFlags(leaf.flags() | Qt.ItemFlag.ItemIsUserCheckable)
         leaf.setCheckState(0, Qt.CheckState.Unchecked)
         leaf.setData(0, Qt.ItemDataRole.UserRole, rel_path)

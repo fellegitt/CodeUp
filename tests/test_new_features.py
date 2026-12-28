@@ -28,8 +28,10 @@ def test_file_tree_sorts_folders_before_files_alphabetically() -> None:
     top_labels = [panel.tree.topLevelItem(i).text(0) for i in range(panel.tree.topLevelItemCount())]
     assert top_labels == ["A_dir", "b_dir", "a_file.py", "z_file.py"]
     b_dir = panel.tree.topLevelItem(1)
+    assert not b_dir.icon(0).isNull()
     child_labels = [b_dir.child(i).text(0) for i in range(b_dir.childCount())]
     assert child_labels == ["sub", "a.py", "z.py"]
+    assert not b_dir.child(1).icon(0).isNull()
 
 
 def test_round_log_table_parses_rows_and_visibility() -> None:
