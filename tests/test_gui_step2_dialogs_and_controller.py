@@ -79,3 +79,182 @@ def test_controller_clipboard_scan_and_create_project(tmp_path: Path, monkeypatc
     ctrl.confirm_and_open_next_prompt('{"codev_task_status": "COMPLETED"}')
     assert packed == [True]
     ctrl.shutdown()
+
+
+def test_controller_manual_clipboard_marks_processed(tmp_path: Path, monkeypatch) -> None:
+    _app()
+    from src.domain.result import Result
+    from src.gui.main_window import events as events_mod
+
+    container = build_app_container(tmp_path)
+    signals = MainWindowSignals()
+    view = MainWindowView(signals)
+    ctrl = MainWindowController(container, view, signals)
+
+    marked: list[str] = []
+    submitted: list[str] = []
+    monkeypatch.setattr(events_mod, "read_ai_response_from_clipboard", lambda: Result.ok("RAW_CLIP_DATA"))
+    monkeypatch.setattr(ctrl._clipboard_scanner, "mark_processed", lambda raw: marked.append(raw))
+    monkeypatch.setattr(ctrl, "_submit_bg", lambda op, fn, text: submitted.append(op))
+
+    ctrl.handle_apply_from_clipboard()
+    assert marked == ["RAW_CLIP_DATA"]
+    assert submitted == ["apply"]
+    ctrl.shutdown()
+
+
+def test_controller_active_bg_ops_and_auto_stop_on_pack_error(tmp_path: Path, monkeypatch) -> None:
+    _app()
+    from src.domain.result import Result
+    from src.gui.main_window.signals import BackgroundTaskResult
+
+    container = build_app_container(tmp_path)
+    signals = MainWindowSignals()
+    view = MainWindowView(signals)
+    ctrl = MainWindowController(container, view, signals)
+
+    busy_calls: list[bool] = []
+    monkeypatch.setattr(view, "set_busy", lambda busy, text="": busy_calls.append(busy))
+    monkeypatch.setattr(QMessageBox, "warning", MagicMock())
+
+    ctrl._auto_mode_enabled = True
+    ctrl._active_bg_ops = 2
+    ctrl._on_background_result(BackgroundTaskResult(op_name="pack", result=Result.fail("Chyba balenia")))
+    assert ctrl._auto_mode_enabled is False
+    assert ctrl._active_bg_ops == 1
+    assert busy_calls == []
+
+    ctrl._on_background_result(BackgroundTaskResult(op_name="refresh_map", result=Result.fail("Chyba mapy")))
+    assert ctrl._active_bg_ops == 0
+    assert busy_calls == [False]
+    ctrl.shutdown()
+
+
+def test_controller_apply_pack_result_attaches_existing_binaries(tmp_path: Path, monkeypatch) -> None:
+    _app()
+    from src.domain.models_project import ContextBundle
+    from src.domain.result import Result
+    from src.workflows.pack_workflow import PackResult
+
+    existing_bin = tmp_path / "img.png"
+    existing_bin.write_bytes(b"PNG")
+    missing_bin = tmp_path / "missing.png"
+    prompt_file = tmp_path / "prompt_01.txt"
+    prompt_file.write_text("prompt", encoding="utf-8")
+
+    container = build_app_container(tmp_path)
+    signals = MainWindowSignals()
+    view = MainWindowView(signals)
+    ctrl = MainWindowController(container, view, signals)
+    view.copy_as_text_check.setChecked(False)
+
+    captured_files: list[tuple[Path, ...]] = []
+
+    def _fake_start_paste(_profile, text: str = "", file_paths: tuple[Path, ...] = ()):
+        captured_files.append(file_paths)
+        return Result.ok("OK")
+
+    monkeypatch.setattr(ctrl._browser_paster, "start_paste", _fake_start_paste)
+    pack_res = PackResult(
+        bundle=ContextBundle(parts=()),
+        written_paths=(prompt_file,),
+        selected_files=(),
+        screenshot_paths=(),
+        attached_binary_files=(existing_bin, missing_bin),
+    )
+    ctrl._apply_pack_result(pack_res)
+    assert captured_files == [(prompt_file, existing_bin)]
+    ctrl.shutdown()
+
+
+def test_controller_prepare_fix_prompt_includes_wip_state_failed_tasks(tmp_path: Path, monkeypatch) -> None:
+    _app()
+    from src.domain.enums import WipTaskStatus
+    from src.domain.models_wip import WipEngineState, WipEngineTask
+    from src.domain.result import Result
+
+    container = build_app_container(tmp_path)
+    signals = MainWindowSignals()
+    view = MainWindowView(signals)
+    ctrl = MainWindowController(container, view, signals)
+
+    failed_task = WipEngineTask(
+        id="t-fail",
+        title="Opraviť chybu",
+        status=WipTaskStatus.TEST_FAILED,
+        files=("src/a.py",),
+    )
+    monkeypatch.setattr(container.wip_workflow, "load_state", lambda: Result.fail("Prázdne"))
+    monkeypatch.setattr(
+        container.loop_workflow,
+        "load_wip_engine_state",
+        lambda: Result.ok(WipEngineState(tasks=(failed_task,))),
+    )
+    captured_tasks: list[tuple] = []
+    monkeypatch.setattr(
+        container.verify_workflow,
+        "collect_failed_files",
+        lambda targets, tasks, failed: (captured_tasks.append(tasks) or ("src/a.py",)),
+    )
+    monkeypatch.setattr(
+        container.verify_workflow,
+        "build_fix_prompt",
+        lambda tasks, verify_res, fallback="": "FIX PROMPT",
+    )
+
+    ctrl.handle_prepare_fix_prompt()
+    assert len(captured_tasks) == 1
+    assert [t.id for t in captured_tasks[0]] == ["t-fail"]
+    assert view.prompt_edit.toPlainText() == "FIX PROMPT"
+    ctrl.shutdown()
+
+
+def test_controller_turn_review_outcomes(tmp_path: Path, monkeypatch) -> None:
+    _app()
+    from src.domain.models_wip import WipEngineState
+    from src.gui.dialogs.turn_review_dialog import TurnReviewDecision
+    from src.gui.main_window import events as events_mod
+    from src.workflows.loop_workflow import LoopResult
+
+    container = build_app_container(tmp_path)
+    signals = MainWindowSignals()
+    view = MainWindowView(signals)
+    ctrl = MainWindowController(container, view, signals)
+
+    packed: list[bool] = []
+    undone: list[bool] = []
+    monkeypatch.setattr(ctrl, "handle_pack", lambda: packed.append(True))
+    monkeypatch.setattr(ctrl, "handle_undo", lambda: undone.append(True))
+    monkeypatch.setattr(ctrl, "handle_refresh_map", lambda: None)
+
+    for outcome, new_prompt, exp_pack, exp_undo in [
+        ("continue", "Nový prompt", [True], []),
+        ("stop", "Ignorovať", [True], []),
+        ("rollback", "", [True], [True]),
+    ]:
+        class _FakeReviewDlg:
+            def __init__(self, *_a, **_kw) -> None:
+                pass
+
+            def exec(self) -> int:
+                return 0
+
+            def decision_payload(self) -> TurnReviewDecision:
+                return TurnReviewDecision(outcome=outcome, new_prompt=new_prompt)
+
+        monkeypatch.setattr(events_mod, "TurnReviewDialog", _FakeReviewDlg)
+        loop_res = LoopResult(
+            parsed=None,
+            planned=None,
+            test_results=(),
+            tests_passed=True,
+            error_output="",
+            wip_state=WipEngineState(),
+            next_round=2,
+        )
+        ctrl._apply_loop_result(loop_res)
+        assert packed == exp_pack
+        assert undone == exp_undo
+        if outcome == "continue":
+            assert view.prompt_edit.toPlainText() == "Nový prompt"
+    ctrl.shutdown()

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import shlex
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -19,7 +19,13 @@ from PySide6.QtWidgets import (
 )
 
 from src.domain.enums import PlatformType
-from src.domain.models_project import GlobalConfig, InstructionSection, ProjectOverrides, ProjectProfile
+from src.domain.models_project import (
+    BlacklistConfig,
+    GlobalConfig,
+    InstructionSection,
+    ProjectOverrides,
+    ProjectProfile,
+)
 from src.gui.dialogs.settings_sections import SectionListEditor
 from src.gui.theme.stylesheet import apply_tooltip
 from src.utils.token_utils import estimate_tokens
@@ -33,11 +39,60 @@ class ProjectTabData:
     project_manifest: str
     project_sections: tuple[InstructionSection, ...]
     overrides: ProjectOverrides
+    blacklist: BlacklistConfig = field(default_factory=BlacklistConfig)
+    blacklist_modified: bool = False
 
 
 def _parse_cmd(raw: str) -> tuple[str, ...]:
     clean = raw.strip()
     return tuple(shlex.split(clean, posix=False)) if clean else ()
+
+
+def parse_blacklist_patterns(patterns: tuple[str, ...] | list[str]) -> BlacklistConfig:
+    """Rozdelí textové vzory blacklistu na priečinky, prípony a súbory."""
+    files: list[str] = []
+    dirs: list[str] = []
+    extensions: list[str] = []
+    for raw in patterns:
+        clean = raw.strip()
+        if not clean:
+            continue
+        if clean.endswith(("/", "\\")):
+            name = clean.rstrip("/\\")
+            if name:
+                dirs.append(name)
+        elif clean.startswith("*.") and "/" not in clean and "\\" not in clean and len(clean) > 2:
+            extensions.append(clean[1:])
+        else:
+            files.append(clean)
+    return BlacklistConfig(
+        files=tuple(dict.fromkeys(files)),
+        dirs=tuple(dict.fromkeys(dirs)),
+        extensions=tuple(dict.fromkeys(extensions)),
+    )
+
+
+def format_blacklist_patterns(blacklist: BlacklistConfig) -> tuple[str, ...]:
+    """Konvertuje štruktúrovaný BlacklistConfig na textové riadky pre editor."""
+    lines: list[str] = []
+    for d in blacklist.dirs:
+        clean_dir = d.strip().rstrip("/\\")
+        if clean_dir:
+            lines.append(f"{clean_dir}/")
+    for f in blacklist.files:
+        clean_file = f.strip()
+        if clean_file:
+            lines.append(clean_file)
+    for ext in blacklist.normalized_extensions():
+        lines.append(f"*{ext}")
+    return tuple(dict.fromkeys(lines))
+
+
+def _initial_blacklist_lines(profile: ProjectProfile, global_cfg: GlobalConfig) -> tuple[str, ...]:
+    if profile.overrides.blacklist_patterns is not None:
+        return tuple(dict.fromkeys(x.strip() for x in profile.overrides.blacklist_patterns if x.strip()))
+    merged = (*global_cfg.blacklist_patterns, *format_blacklist_patterns(profile.blacklist))
+    return tuple(dict.fromkeys(x.strip() for x in merged if x.strip()))
 
 
 class SettingsProjectTab(QWidget):
@@ -81,10 +136,8 @@ class SettingsProjectTab(QWidget):
         self.override_bl_check = QCheckBox("Prepísať globálny blacklist (nezaškrtnuté = dediť globálny)", self)
         has_bl = profile.overrides.blacklist_patterns is not None
         self.override_bl_check.setChecked(has_bl)
-        bl_text = "\n".join(
-            profile.overrides.blacklist_patterns if has_bl and profile.overrides.blacklist_patterns is not None else global_cfg.blacklist_patterns
-        )
-        self.blacklist_edit = QPlainTextEdit(bl_text, self)
+        self._initial_blacklist_text = "\n".join(_initial_blacklist_lines(profile, global_cfg))
+        self.blacklist_edit = QPlainTextEdit(self._initial_blacklist_text, self)
         self.blacklist_edit.setMaximumHeight(75)
         self.blacklist_edit.setEnabled(has_bl)
         self.override_bl_check.toggled.connect(self.blacklist_edit.setEnabled)
@@ -157,11 +210,10 @@ class SettingsProjectTab(QWidget):
 
     def collect_project_data(self) -> ProjectTabData:
         plat = PlatformType(str(self.platform_combo.currentData()))
-        bl_override = (
-            tuple(dict.fromkeys(x.strip() for x in self.blacklist_edit.toPlainText().splitlines() if x.strip()))
-            if self.override_bl_check.isChecked()
-            else None
-        )
+        raw_text = self.blacklist_edit.toPlainText()
+        raw_lines = tuple(dict.fromkeys(x.strip() for x in raw_text.splitlines() if x.strip()))
+        bl_override = raw_lines if self.override_bl_check.isChecked() else None
+        blacklist_modified = raw_text != self._initial_blacklist_text
         overrides = ProjectOverrides(
             max_tokens_per_file=int(self.override_tokens_spin.value()) if self.override_tokens_check.isChecked() else None,
             max_files=int(self.override_files_spin.value()) if self.override_files_check.isChecked() else None,
@@ -175,4 +227,6 @@ class SettingsProjectTab(QWidget):
             project_manifest=self.manifest_edit.toPlainText().strip(),
             project_sections=self.sections_editor.collect_sections(),
             overrides=overrides,
+            blacklist=parse_blacklist_patterns(raw_lines),
+            blacklist_modified=blacklist_modified,
         )

@@ -33,10 +33,9 @@ from src.gui.dialogs.wip_dialog import WipDialog, WipDialogTask
 from src.gui.main_window.signals import BackgroundTaskResult, MainWindowSignals
 from src.gui.main_window.view import MainWindowView
 from src.gui.theme.icons import get_switch_icon
-from src.services.project_mapper import ProjectMapSnapshot
 from src.workflows.loop_workflow import LoopResult
 from src.workflows.pack_workflow import PackResult
-from src.workflows.project_workflow import OpenProjectResult
+from src.workflows.project_workflow import OpenProjectResult, ProjectMapSnapshot
 from src.workflows.verify_workflow import VerifyResult
 
 if TYPE_CHECKING:
@@ -295,11 +294,20 @@ class MainWindowController:
     def handle_prepare_fix_prompt(self) -> None:
         """Predvyplní opravný prompt a zlyhané súbory."""
         wip_res = self.container.wip_workflow.load_state()
-        tasks = wip_res.unwrap().tasks if wip_res.is_ok else ()
+        tasks: list = list(wip_res.unwrap().tasks) if wip_res.is_ok else []
+        engine_res = self.container.loop_workflow.load_wip_engine_state()
+        if engine_res.is_ok:
+            known_ids = {t.id for t in tasks}
+            failed_engine_tasks = [
+                t for t in engine_res.unwrap().tasks
+                if t.status == WipTaskStatus.TEST_FAILED and t.id not in known_ids
+            ]
+            tasks.extend(failed_engine_tasks)
+        task_tuple = tuple(tasks)
         failed_tests = self._last_verify_result.report.failed_tests if self._last_verify_result is not None else ()
-        files = self.container.verify_workflow.collect_failed_files(self._last_test_targets, tasks, failed_tests)
+        files = self.container.verify_workflow.collect_failed_files(self._last_test_targets, task_tuple, failed_tests)
         self.view.file_tree.set_checked_files(files)
-        prompt = self.container.verify_workflow.build_fix_prompt(tasks, self._last_verify_result, self.view.test_output_edit.toPlainText())
+        prompt = self.container.verify_workflow.build_fix_prompt(task_tuple, self._last_verify_result, self.view.test_output_edit.toPlainText())
         self.view.prompt_edit.setPlainText(prompt)
         self.view.set_status_text("Opravný prompt a zlyhané súbory boli pripravené.")
 
@@ -592,7 +600,8 @@ class MainWindowController:
             payload_text = "\n\n".join(part.content for part in res.bundle.parts)
             paste_res = self._browser_paster.start_paste(profile, text=payload_text)
         else:
-            files = (*res.written_paths, *res.screenshot_paths)
+            binary_files = tuple(p for p in res.attached_binary_files if p.exists())
+            files = (*res.written_paths, *res.screenshot_paths, *binary_files)
             paste_res = self._browser_paster.start_paste(profile, file_paths=files)
         if paste_res.is_fail:
             self.view.set_retry_paste_enabled(True)

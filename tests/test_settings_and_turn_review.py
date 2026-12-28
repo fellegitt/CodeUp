@@ -91,3 +91,32 @@ def test_turn_review_dialog_sorts_zjednodusenie_first_and_shows_test_warning() -
     assert len(decision.idea_decisions) == 3
     assert isinstance(decision.idea_decisions[0], ReviewIdeaDecision)
     dlg.close()
+
+
+def test_settings_dialog_override_blacklist_and_inherit(tmp_path: Path) -> None:
+    _ensure_qapp()
+    profile = ProjectProfile(name="Demo", root_path=str(tmp_path))
+    stored = StoredProjectConfig(profile=profile, show_tooltips=True)
+    global_cfg = default_global_config()
+
+    dlg_override = SettingsDialog(stored, global_config=global_cfg)
+    dlg_override.project_tab.override_bl_check.setChecked(True)
+    dlg_override.project_tab.blacklist_edit.setPlainText("vendor/\n*.log\nsecret.env")
+    dlg_override.save_btn.click()
+    res_override = dlg_override.result_payload()
+    assert res_override is not None
+    assert res_override.overrides.blacklist_patterns == ("vendor/", "*.log", "secret.env")
+    assert res_override.blacklist.dirs == ("vendor",)
+    assert res_override.blacklist.extensions == (".log",)
+    assert res_override.blacklist.files == ("secret.env",)
+    dlg_override.close()
+
+    dlg_inherit = SettingsDialog(stored, global_config=global_cfg)
+    dlg_inherit.global_tab.blacklist_edit.setPlainText("cache/\n*.tmp")
+    dlg_inherit.save_btn.click()
+    res_inherit = dlg_inherit.result_payload()
+    assert res_inherit is not None
+    assert res_inherit.overrides.blacklist_patterns is None
+    assert res_inherit.blacklist.dirs == ("cache",)
+    assert res_inherit.blacklist.extensions == (".tmp",)
+    dlg_inherit.close()

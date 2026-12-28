@@ -26,9 +26,10 @@ from src.domain.models_project import (
     InstructionSection,
     ProjectOverrides,
     ProjectProfile,
+    resolve_effective_blacklist,
 )
 from src.gui.dialogs.settings_global_tab import SettingsGlobalTab
-from src.gui.dialogs.settings_project_tab import SettingsProjectTab
+from src.gui.dialogs.settings_project_tab import SettingsProjectTab, parse_blacklist_patterns
 from src.gui.dialogs.settings_system_tab import SettingsSystemTab
 from src.gui.theme.icons import get_icon
 from src.gui.theme.stylesheet import apply_tooltip
@@ -184,11 +185,17 @@ class SettingsDialog(QDialog):
             return
         eff_tokens = p_data.overrides.max_tokens_per_file or g_cfg.limits.max_tokens_per_file
         eff_files = p_data.overrides.max_files or g_cfg.limits.max_files
+        if p_data.overrides.blacklist_patterns is not None:
+            eff_blacklist = parse_blacklist_patterns(p_data.overrides.blacklist_patterns)
+        elif p_data.blacklist_modified:
+            eff_blacklist = p_data.blacklist
+        else:
+            eff_blacklist = parse_blacklist_patterns(resolve_effective_blacklist(g_cfg, p_data.overrides))
         self._result = SettingsDialogResult(
             gemini_url=gemini_url,
             ai_studio_url=studio_url,
             show_tooltips=g_cfg.show_tooltips,
-            blacklist=self._config.profile.blacklist,
+            blacklist=eff_blacklist,
             max_tokens_per_file=eff_tokens,
             max_files=eff_files,
             test_command=p_data.test_command,

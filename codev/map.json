@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 129,
+    "files_count": 128,
     "py_count": 107,
-    "total_loc": 21857,
+    "total_loc": 22135,
     "max_cc": 49,
-    "avg_cc": 9.85
+    "avg_cc": 9.91
   },
   "files": {
     ".gitignore": {
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T12:18:36"
+      "updated_at": "2026-12-28T12:27:00"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -45,9 +45,6 @@
       "updated_at": "2026-12-24T16:45:09",
       "imports": [],
       "imported_by": []
-    },
-    "wip.md": {
-      "updated_at": "2026-12-28T10:40:52"
     },
     ".codeup/.gitignore": {
       "updated_at": "2026-12-28T09:23:47"
@@ -311,6 +308,7 @@
         "tests/test_gui_components_and_dialogs.py",
         "tests/test_gui_main_window_and_entry.py",
         "tests/test_gui_smoke.py",
+        "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_loop_workflow.py",
         "tests/test_project_detector_and_mapper.py",
         "tests/test_prompt_splitter_and_renderer.py",
@@ -429,6 +427,7 @@
         "tests/test_gui_components_and_dialogs.py",
         "tests/test_gui_main_window_and_entry.py",
         "tests/test_gui_smoke.py",
+        "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_loop_workflow.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py",
@@ -480,6 +479,7 @@
         "tests/test_auto_repair.py",
         "tests/test_browser_paster.py",
         "tests/test_domain.py",
+        "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_loop_workflow.py",
         "tests/test_step10_clipboard_auto_compact.py",
         "tests/test_step2_security_and_manifest.py",
@@ -622,9 +622,9 @@
     },
     "src/gui/dialogs/settings_dialog.py": {
       "fp": "",
-      "loc": 206,
-      "cc": 6,
-      "updated_at": "2026-12-28T10:08:42",
+      "loc": 213,
+      "cc": 8,
+      "updated_at": "2026-12-28T12:26:57",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -661,9 +661,9 @@
     },
     "src/gui/dialogs/settings_project_tab.py": {
       "fp": "",
-      "loc": 178,
-      "cc": 5,
-      "updated_at": "2026-12-28T10:45:46",
+      "loc": 232,
+      "cc": 9,
+      "updated_at": "2026-12-28T12:26:57",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_project.py",
@@ -721,6 +721,7 @@
       "imported_by": [
         "src/gui/main_window/events.py",
         "tests/test_audit_fixes.py",
+        "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_settings_and_turn_review.py"
       ]
     },
@@ -744,13 +745,15 @@
       "cc": 1,
       "updated_at": "2026-12-24T16:02:30",
       "imports": [],
-      "imported_by": []
+      "imported_by": [
+        "tests/test_gui_step2_dialogs_and_controller.py"
+      ]
     },
     "src/gui/main_window/events.py": {
       "fp": "",
-      "loc": 756,
+      "loc": 765,
       "cc": 39,
-      "updated_at": "2026-12-28T12:18:31",
+      "updated_at": "2026-12-28T12:26:57",
       "imports": [
         "src/background/task_runner.py",
         "src/bootstrap.py",
@@ -767,7 +770,6 @@
         "src/gui/main_window/signals.py",
         "src/gui/main_window/view.py",
         "src/gui/theme/icons.py",
-        "src/services/project_mapper.py",
         "src/workflows/loop_workflow.py",
         "src/workflows/pack_workflow.py",
         "src/workflows/project_workflow.py",
@@ -1194,7 +1196,6 @@
         "src/utils/path_utils.py"
       ],
       "imported_by": [
-        "src/gui/main_window/events.py",
         "src/workflows/project_workflow.py",
         "tests/test_audit_fixes.py",
         "tests/test_context_budgeter.py",
@@ -1408,6 +1409,7 @@
         "src/gui/main_window/events.py",
         "tests/test_audit_fixes.py",
         "tests/test_auto_repair.py",
+        "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_loop_workflow.py",
         "tests/test_step10_clipboard_auto_compact.py"
       ]
@@ -1435,6 +1437,7 @@
         "src/gui/main_window/events.py",
         "tests/test_audit_fixes.py",
         "tests/test_auto_repair.py",
+        "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_step2_security_and_manifest.py",
         "tests/test_workflows_integration.py"
       ]
@@ -1748,18 +1751,25 @@
     },
     "tests/test_gui_step2_dialogs_and_controller.py": {
       "fp": "",
-      "loc": 81,
+      "loc": 260,
       "cc": 7,
-      "updated_at": "2026-12-28T10:36:56",
+      "updated_at": "2026-12-28T12:27:00",
       "imports": [
         "src/bootstrap.py",
+        "src/domain/enums.py",
         "src/domain/models_project.py",
+        "src/domain/models_wip.py",
+        "src/domain/result.py",
         "src/gui/components/wip_card_panel.py",
         "src/gui/dialogs/settings_dialog.py",
+        "src/gui/dialogs/turn_review_dialog.py",
+        "src/gui/main_window/__init__.py",
         "src/gui/main_window/events.py",
         "src/gui/main_window/signals.py",
         "src/gui/main_window/view.py",
-        "src/repositories/config_repo.py"
+        "src/repositories/config_repo.py",
+        "src/workflows/loop_workflow.py",
+        "src/workflows/pack_workflow.py"
       ],
       "imported_by": []
     },
@@ -1880,9 +1890,9 @@
     },
     "tests/test_settings_and_turn_review.py": {
       "fp": "",
-      "loc": 93,
+      "loc": 122,
       "cc": 11,
-      "updated_at": "2026-12-28T11:07:13",
+      "updated_at": "2026-12-28T12:27:00",
       "imports": [
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
