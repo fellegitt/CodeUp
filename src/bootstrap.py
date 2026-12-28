@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from src.background.task_runner import BackgroundTaskRunner
+from src.repositories.ai_interaction_repo import AiInteractionRepository
 from src.repositories.app_state_repo import AppStateRepository, default_app_state_path
 from src.repositories.config_repo import ConfigRepository
 from src.repositories.error_log_repo import ErrorLogRepository
@@ -45,6 +46,7 @@ class AppContainer:
     app_state_repo: AppStateRepository | None = None
     global_config_repo: GlobalConfigRepository | None = None
     error_log_repo: ErrorLogRepository | None = None
+    ai_interaction_repo: AiInteractionRepository | None = None
 
 
 def _build_loop_commands(config_repo: ConfigRepository, targets: Sequence[str], level: str) -> tuple[tuple[str, ...], ...]:
@@ -90,6 +92,7 @@ def build_app_container(
     wip_state_repo = WipStateRepository(project_root=root)
     history_repo = HistoryRepository(project_root=root)
     error_log_repo = ErrorLogRepository(project_root=root)
+    ai_interaction_repo = AiInteractionRepository(project_root=root)
     fs_repo = ProjectFsRepository(project_root=root)
     runner = BackgroundTaskRunner()
 
@@ -106,6 +109,7 @@ def build_app_container(
         global_config_repo=global_config_repo,
         wip_state_repo=wip_state_repo,
         error_log_repo=error_log_repo,
+        interaction_repo=ai_interaction_repo,
     )
     verify_wf = VerifyWorkflow(
         root,
@@ -116,6 +120,7 @@ def build_app_container(
         wip_state_repo=wip_state_repo,
         global_config_repo=global_config_repo,
         error_log_repo=error_log_repo,
+        interaction_repo=ai_interaction_repo,
     )
     loop_wf = LoopWorkflow(
         project_root=root,
@@ -125,10 +130,11 @@ def build_app_container(
         test_command_builder=lambda targets, level: _build_loop_commands(config_repo, targets, level),
         refresh_map_callback=lambda: regenerate_map(root, config_repo, map_repo, global_config_repo=global_config_repo),
         error_log_repo=error_log_repo,
+        interaction_repo=ai_interaction_repo,
     )
 
     return AppContainer(
         root, config_repo, map_repo, rules_repo, wip_repo, wip_state_repo, history_repo, fs_repo,
         runner, project_wf, wip_wf, pack_wf, loop_wf, verify_wf, app_state_repo, global_config_repo,
-        error_log_repo,
+        error_log_repo, ai_interaction_repo,
     )

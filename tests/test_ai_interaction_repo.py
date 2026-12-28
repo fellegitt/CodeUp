@@ -17,10 +17,17 @@ from src.repositories.ai_interaction_repo import (
     AttachedFileMeta,
     utc_now_iso,
 )
+from src.bootstrap import build_app_container
+from src.domain.models_patch import TestResult
+from src.domain.models_prompt import PromptBundle, PromptPart
+from src.gui.main_window.events import MainWindowController
+from src.gui.main_window.signals import MainWindowSignals
+from src.gui.main_window.view import MainWindowView
 from src.repositories.history_repo import HistoryRepository
 from src.repositories.wip_repo import WipStateRepository
 from src.workflows.loop_workflow import LoopWorkflow
-from src.workflows.pack_workflow import PackWorkflow
+from src.workflows.pack_workflow import PackResult, PackWorkflow
+from src.workflows.verify_workflow import VerifyWorkflow
 
 
 class _ConfigRepoStub:
@@ -244,3 +251,153 @@ def test_loop_workflow_logs_full_lifecycle_and_failures(tmp_path: Path) -> None:
     all_records = interaction_repo.read_records().unwrap()
     assert all_records[-1].phase == AiInteractionPhase.BLOCK_PARSE
     assert all_records[-1].status == AiInteractionStatus.FAILED
+
+
+def test_bootstrap_wires_ai_interaction_repo(tmp_path: Path) -> None:
+    container = build_app_container(project_root=tmp_path, app_state_path=tmp_path / ".codeup/app_state.json")
+    assert isinstance(container.ai_interaction_repo, AiInteractionRepository)
+    assert container.ai_interaction_repo.log_path == tmp_path / ".codeup/ai_interaction.json"
+    assert container.pack_workflow.interaction_repo is container.ai_interaction_repo
+    assert container.loop_workflow.interaction_repo is container.ai_interaction_repo
+    assert container.verify_workflow.interaction_repo is container.ai_interaction_repo
+
+
+def test_verify_workflow_logs_verification_phase(tmp_path: Path) -> None:
+    interaction_repo = AiInteractionRepository(project_root=tmp_path)
+
+    def _pass_runner(commands: object, cwd: object = None, timeout_sec: int = 120, env: object = None) -> Result[tuple[TestResult, ...]]:
+        return Result.ok((TestResult(command="pytest -q", passed=True, exit_code=0),))
+
+    wf_ok = VerifyWorkflow(
+        project_root=tmp_path,
+        config_repo=_ConfigRepoStub(),
+        map_repo=_MapRepoStub(),
+        wip_repo=_WipRepoStub(),
+        run_commands=_pass_runner,
+        interaction_repo=interaction_repo,
+    )
+    res_ok = wf_ok.verify(["tests/test_a.py"])
+    assert res_ok.is_ok
+
+    def _fail_runner(commands: object, cwd: object = None, timeout_sec: int = 120, env: object = None) -> Result[tuple[TestResult, ...]]:
+        return Result.ok((TestResult(command="pytest -q", passed=False, exit_code=1, stderr="assertion failed"),))
+
+    wf_fail = VerifyWorkflow(
+        project_root=tmp_path,
+        config_repo=_ConfigRepoStub(),
+        map_repo=_MapRepoStub(),
+        wip_repo=_WipRepoStub(),
+        run_commands=_fail_runner,
+        interaction_repo=interaction_repo,
+    )
+    res_fail = wf_fail.verify(["tests/test_a.py"])
+    assert res_fail.is_ok
+
+    records = interaction_repo.read_records().unwrap()
+    assert len(records) == 2
+    assert records[0].phase == AiInteractionPhase.VERIFICATION
+    assert records[0].status == AiInteractionStatus.OK
+    assert records[1].phase == AiInteractionPhase.VERIFICATION
+    assert records[1].status == AiInteractionStatus.FAILED
+    assert records[1].error_code == "VERIFY_FAILED"
+
+
+class _BrowserPasterStub:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, tuple[Path, ...]]] = []
+
+    def start_paste(self, profile: object, text: str = "", file_paths: tuple[Path, ...] = ()) -> Result[None]:
+        self.calls.append((text, tuple(file_paths)))
+        return Result.ok(None)
+
+    def cancel(self) -> None:
+        return None
+
+
+class _ClipboardScannerStub:
+    def __init__(self) -> None:
+        self.processed: list[str] = []
+
+    def register_outgoing_hash(self, text: str) -> None:
+        return None
+
+    def mark_processed(self, text: str) -> None:
+        self.processed.append(text)
+
+    def start(self) -> None:
+        return None
+
+    def stop(self) -> None:
+        return None
+
+
+def test_events_controller_logs_send_and_receive_phases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from PySide6.QtWidgets import QApplication
+
+    _app = QApplication.instance() or QApplication([])
+    container = build_app_container(project_root=tmp_path, app_state_path=tmp_path / ".codeup/app_state.json")
+    view = MainWindowView()
+    signals = MainWindowSignals()
+    paster = _BrowserPasterStub()
+    scanner = _ClipboardScannerStub()
+    controller = MainWindowController(
+        container=container,
+        view=view,
+        signals=signals,
+        browser_paster=paster,  # type: ignore[arg-type]
+        clipboard_scanner=scanner,  # type: ignore[arg-type]
+    )
+    try:
+        out_file = tmp_path / ".codeup" / "out" / "prompt_01.txt"
+        out_file.parent.mkdir(parents=True, exist_ok=True)
+        secret_payload = "SECRET_PROMPT_CONTENT_NEVER_IN_LOG"
+        out_file.write_text(secret_payload, encoding="utf-8")
+        pack_res = PackResult(
+            bundle=PromptBundle(parts=(PromptPart(part_number=1, total_parts=1, content=secret_payload, estimated_tokens=10),)),
+            written_paths=(out_file,),
+            prompt_text="Uprav modul",
+            selected_files=("src/app.py",),
+            screenshot_paths=(),
+        )
+
+        view.copy_as_text_check.setChecked(True)
+        controller._apply_pack_result(pack_res)
+
+        view.copy_as_text_check.setChecked(False)
+        controller._apply_pack_result(pack_res)
+        controller._on_paste_completed("Vložené do prehliadača.")
+        controller._on_manual_paste_required("Vyžaduje sa manuálne Ctrl+V.")
+
+        monkeypatch.setattr(
+            "src.gui.main_window.events.read_ai_response_from_clipboard",
+            lambda: Result.fail("Schránka je prázdna", "CLIPBOARD_EMPTY"),
+        )
+        controller.handle_apply_from_clipboard()
+
+        monkeypatch.setattr(
+            "src.gui.main_window.events.read_ai_response_from_clipboard",
+            lambda: Result.ok("AI odpoveď zo schránky"),
+        )
+        monkeypatch.setattr(controller, "_submit_bg", lambda *args, **kwargs: None)
+        controller.handle_apply_from_clipboard()
+        controller._on_contract_detected("AI odpoveď zo skenera")
+
+        repo = container.ai_interaction_repo
+        assert repo is not None
+        raw_log = repo.log_path.read_text(encoding="utf-8")
+        assert secret_payload not in raw_log
+
+        records = repo.read_records().unwrap()
+        phases = [(r.phase, r.status) for r in records]
+        assert phases == [
+            (AiInteractionPhase.PROMPT_SEND_CLIPBOARD, AiInteractionStatus.OK),
+            (AiInteractionPhase.PROMPT_SEND_BROWSER, AiInteractionStatus.OK),
+            (AiInteractionPhase.PROMPT_SEND_BROWSER, AiInteractionStatus.OK),
+            (AiInteractionPhase.PROMPT_SEND_BROWSER, AiInteractionStatus.FAILED),
+            (AiInteractionPhase.RESPONSE_RECEIVE, AiInteractionStatus.FAILED),
+            (AiInteractionPhase.RESPONSE_RECEIVE, AiInteractionStatus.OK),
+            (AiInteractionPhase.RESPONSE_RECEIVE, AiInteractionStatus.OK),
+        ]
+    finally:
+        controller.shutdown()
+        view.close()

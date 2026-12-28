@@ -3,6 +3,7 @@ from __future__ import annotations
 #FD: id=wf.verify | triggers=verify | inputs=test_targets | outputs=Result[VerifyResult]
 
 import logging
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -17,6 +18,12 @@ if TYPE_CHECKING:
 from src.domain.models_project import ProjectProfile
 from src.domain.models_wip import RoundStats, VerifyReport, WipState, WipTask
 from src.domain.result import Result
+from src.repositories.ai_interaction_repo import (
+    AiInteractionPhase,
+    AiInteractionRecord,
+    AiInteractionStatus,
+    utc_now_iso,
+)
 from src.repositories.error_log_repo import ErrorLogRepository
 from src.services.prompt_renderer import build_fix_prompt_suggestion
 from src.services.wip_compiler import compile_wip_txt
@@ -29,6 +36,7 @@ from src.services.wip_state_engine import (
 from src.utils.path_utils import normalize_slashes, validate_relative_path, validate_test_target
 from src.workflows.project_workflow import regenerate_map
 from src.workflows.protocols import (
+    AiInteractionRepoProtocol,
     CommandRunnerProtocol,
     ConfigRepoProtocol,
     GlobalConfigRepoProtocol,
@@ -90,6 +98,87 @@ class VerifyWorkflow:
     wip_state_repo: WipStateRepoProtocol | None = None
     global_config_repo: GlobalConfigRepoProtocol | None = None
     error_log_repo: ErrorLogRepository | None = None
+    interaction_repo: AiInteractionRepoProtocol | None = None
+
+    def _log_verification(
+        self,
+        *,
+        status: AiInteractionStatus,
+        duration_ms: float,
+        round_number: int = 0,
+        result_summary: str = "",
+        error_code: str = "",
+        error_message: str = "",
+        metadata: tuple[tuple[str, str], ...] = (),
+    ) -> None:
+        if self.interaction_repo is None:
+            return
+        record = AiInteractionRecord(
+            phase=AiInteractionPhase.VERIFICATION,
+            timestamp=utc_now_iso(),
+            run_id="verify",
+            round_number=round_number,
+            status=status,
+            duration_ms=round(duration_ms, 2),
+            result_summary=result_summary,
+            error_code=error_code,
+            error_message=error_message,
+            metadata=metadata,
+        )
+        res = self.interaction_repo.append_record(record)
+        if res.is_fail:
+            _LOG.warning("Zápis VERIFICATION záznamu zlyhal: %s", res.error)
+
+    def _finalize_verify(
+        self,
+        *,
+        profile: ProjectProfile,
+        report: VerifyReport,
+        results: tuple[TestResult, ...],
+        commands: tuple[tuple[str, ...], ...],
+        pending_hashes: tuple[str, ...],
+        started: float,
+        mode: str,
+        cancelled: bool = False,
+    ) -> Result[VerifyResult]:
+        if report.passed and bool(commands) and self.error_log_repo is not None and pending_hashes:
+            self.error_log_repo.clear_resolved_hashes(pending_hashes)
+        wip_res = self._update_wip_state(report)
+        if wip_res.is_fail:
+            err_msg = wip_res.error or "Aktualizácia WIP zlyhala."
+            err_code = wip_res.error_code or "WIP_ERROR"
+            self._log_verification(
+                status=AiInteractionStatus.FAILED,
+                duration_ms=(time.perf_counter() - started) * 1000.0,
+                error_code=err_code,
+                error_message=err_msg,
+                metadata=(("mode", mode),),
+            )
+            return Result.fail(err_msg, err_code)
+        next_repo, round_stats = wip_res.unwrap()
+        sync_res = self._sync_engine_state(report, commands_configured=bool(commands))
+        if sync_res.is_fail:
+            _LOG.warning("Synchronizácia wip_state.json po testoch zlyhala: %s", sync_res.error)
+        self._regenerate_map(profile)
+        status = (
+            AiInteractionStatus.CANCELLED
+            if cancelled
+            else (AiInteractionStatus.OK if report.passed else AiInteractionStatus.FAILED)
+        )
+        err_code = "CANCELLED" if cancelled else ("" if report.passed else "VERIFY_FAILED")
+        err_msg = "" if (report.passed and not cancelled) else (report.error_output[:500] or "Verifikácia zlyhala.")
+        self._log_verification(
+            status=status,
+            duration_ms=(time.perf_counter() - started) * 1000.0,
+            round_number=next_repo.round_number,
+            result_summary=f"mode={mode}; commands={len(commands)}; passed={report.passed}; exit={report.exit_code}",
+            error_code=err_code,
+            error_message=err_msg,
+            metadata=(("mode", mode), ("commands", str(len(commands))), ("passed", str(report.passed).lower())),
+        )
+        return Result.ok(
+            VerifyResult(report=report, test_results=results, round_stats=round_stats, wip_state=next_repo)
+        )
 
     def verify_all_streaming(
         self,
@@ -97,9 +186,19 @@ class VerifyWorkflow:
         cancel_token: CancelToken | None = None,
     ) -> Result[VerifyResult]:
         """Spustí všetky testy projektu so živým hlásením priebehu do TestRunnerDialog."""
+        started = time.perf_counter()
         prof_res = self.config_repo.load_profile()
         if prof_res.is_fail:
-            return Result.fail(prof_res.error or "Chýba profil projektu.", prof_res.error_code or "CONFIG_ERROR")
+            err_msg = prof_res.error or "Chýba profil projektu."
+            err_code = prof_res.error_code or "CONFIG_ERROR"
+            self._log_verification(
+                status=AiInteractionStatus.FAILED,
+                duration_ms=(time.perf_counter() - started) * 1000.0,
+                error_code=err_code,
+                error_message=err_msg,
+                metadata=(("mode", "streaming"),),
+            )
+            return Result.fail(err_msg, err_code)
         pending_hashes = (
             self.error_log_repo.snapshot_hashes() if self.error_log_repo is not None else ()
         )
@@ -125,42 +224,48 @@ class VerifyWorkflow:
                     break
                 results_list.append(res.unwrap())
             report = build_verify_report(tuple(results_list))
-        if report.passed and bool(commands) and self.error_log_repo is not None and pending_hashes:
-            self.error_log_repo.clear_resolved_hashes(pending_hashes)
-        wip_res = self._update_wip_state(report)
-        if wip_res.is_fail:
-            return Result.fail(wip_res.error or "Aktualizácia WIP zlyhala.", wip_res.error_code or "WIP_ERROR")
-        next_repo, round_stats = wip_res.unwrap()
-        sync_res = self._sync_engine_state(report, commands_configured=bool(commands))
-        if sync_res.is_fail:
-            _LOG.warning("Synchronizácia wip_state.json po testoch zlyhala: %s", sync_res.error)
-        self._regenerate_map(profile)
-        return Result.ok(
-            VerifyResult(report=report, test_results=tuple(results_list), round_stats=round_stats, wip_state=next_repo)
+        cancelled = cancel_token is not None and cancel_token.is_cancelled
+        return self._finalize_verify(
+            profile=profile,
+            report=report,
+            results=tuple(results_list),
+            commands=commands,
+            pending_hashes=pending_hashes,
+            started=started,
+            mode="streaming",
+            cancelled=cancelled,
         )
 
     def verify(self, test_targets: Sequence[str] = ()) -> Result[VerifyResult]:
         """Spustí cielené aj povinné príkazy, aktualizuje WIP/RoundStats a zregeneruje mapu."""
+        started = time.perf_counter()
         prof_res = self.config_repo.load_profile()
         if prof_res.is_fail:
-            return Result.fail(prof_res.error or "Chýba profil projektu.", prof_res.error_code or "CONFIG_ERROR")
+            err_msg = prof_res.error or "Chýba profil projektu."
+            err_code = prof_res.error_code or "CONFIG_ERROR"
+            self._log_verification(
+                status=AiInteractionStatus.FAILED,
+                duration_ms=(time.perf_counter() - started) * 1000.0,
+                error_code=err_code,
+                error_message=err_msg,
+                metadata=(("mode", "standard"),),
+            )
+            return Result.fail(err_msg, err_code)
         pending_hashes = (
             self.error_log_repo.snapshot_hashes() if self.error_log_repo is not None else ()
         )
         profile = prof_res.unwrap()
         commands = _build_verify_commands(profile, test_targets)
         results, report = self._execute_verify_commands(commands, profile.commands.timeout_sec)
-        if report.passed and bool(commands) and self.error_log_repo is not None and pending_hashes:
-            self.error_log_repo.clear_resolved_hashes(pending_hashes)
-        wip_res = self._update_wip_state(report)
-        if wip_res.is_fail:
-            return Result.fail(wip_res.error or "Aktualizácia WIP zlyhala.", wip_res.error_code or "WIP_ERROR")
-        next_repo, round_stats = wip_res.unwrap()
-        sync_res = self._sync_engine_state(report, commands_configured=bool(commands))
-        if sync_res.is_fail:
-            _LOG.warning("Synchronizácia wip_state.json po testoch zlyhala: %s", sync_res.error)
-        self._regenerate_map(profile)
-        return Result.ok(VerifyResult(report=report, test_results=results, round_stats=round_stats, wip_state=next_repo))
+        return self._finalize_verify(
+            profile=profile,
+            report=report,
+            results=results,
+            commands=commands,
+            pending_hashes=pending_hashes,
+            started=started,
+            mode="standard",
+        )
 
     def _sync_engine_state(self, report: VerifyReport, commands_configured: bool) -> Result[None]:
         if self.wip_state_repo is None or not commands_configured:

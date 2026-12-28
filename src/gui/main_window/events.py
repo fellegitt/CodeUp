@@ -38,6 +38,13 @@ from src.gui.dialogs.turn_review_dialog import (
 from src.gui.dialogs.wip_dialog import WipDialog, WipDialogTask
 from src.gui.main_window.signals import BackgroundTaskResult, MainWindowSignals
 from src.gui.main_window.view import MainWindowView
+from src.repositories.ai_interaction_repo import (
+    AiInteractionPhase,
+    AiInteractionRecord,
+    AiInteractionStatus,
+    AttachedFileMeta,
+    utc_now_iso,
+)
 from src.workflows.loop_workflow import LoopResult
 from src.workflows.pack_workflow import PackResult
 from src.workflows.project_workflow import OpenProjectResult, ProjectMapSnapshot
@@ -267,9 +274,24 @@ class MainWindowController:
         """Načíta AI odpoveď zo schránky a spustí transakciu LoopWorkflow na pozadí."""
         clip_res = read_ai_response_from_clipboard()
         if clip_res.is_fail:
-            self._show_error("Schránka", clip_res.error or "Schránka neobsahuje text.")
+            err_msg = clip_res.error or "Schránka neobsahuje text."
+            self._log_interaction(
+                phase=AiInteractionPhase.RESPONSE_RECEIVE,
+                status=AiInteractionStatus.FAILED,
+                error_code=clip_res.error_code or "CLIPBOARD_ERROR",
+                error_message=err_msg,
+                metadata=(("source", "clipboard_manual"),),
+            )
+            self._show_error("Schránka", err_msg)
             return
         raw = clip_res.unwrap()
+        self._log_interaction(
+            phase=AiInteractionPhase.RESPONSE_RECEIVE,
+            status=AiInteractionStatus.OK,
+            response_text=raw,
+            result_summary=f"Prijatá AI odpoveď zo schránky ({len(raw)} znakov).",
+            metadata=(("source", "clipboard_manual"),),
+        )
         self._clipboard_scanner.mark_processed(raw)
         self._submit_bg("apply", lambda _t: self.container.loop_workflow.execute_round(raw), "Aplikujem pracovnú transakciu...")
 
@@ -440,6 +462,13 @@ class MainWindowController:
 
     def _on_contract_detected(self, raw: str) -> None:
         self._last_scanned_clipboard = raw
+        self._log_interaction(
+            phase=AiInteractionPhase.RESPONSE_RECEIVE,
+            status=AiInteractionStatus.OK,
+            response_text=raw,
+            result_summary=f"Automatický skener zachytil AI odpoveď ({len(raw)} znakov).",
+            metadata=(("source", "clipboard_scanner"), ("auto_mode", str(self._auto_mode_enabled).lower())),
+        )
         if self._auto_mode_enabled:
             self._submit_bg(
                 "clipboard_apply",
@@ -454,6 +483,12 @@ class MainWindowController:
             f"V schránke bola rozpoznaná odpoveď podľa kontraktu:\n\n{summary}\n\nChcete ju teraz aplikovať?",
         )
         if reply != QMessageBox.StandardButton.Yes:
+            self._log_interaction(
+                phase=AiInteractionPhase.RESPONSE_RECEIVE,
+                status=AiInteractionStatus.SKIPPED,
+                result_summary="Používateľ odmietol aplikovať zachytenú AI odpoveď.",
+                metadata=(("source", "clipboard_scanner"),),
+            )
             return
         self._submit_bg(
             "clipboard_apply",
@@ -499,10 +534,21 @@ class MainWindowController:
         self.handle_pack()
 
     def _on_manual_paste_required(self, message: str) -> None:
+        self._log_interaction(
+            phase=AiInteractionPhase.PROMPT_SEND_BROWSER,
+            status=AiInteractionStatus.FAILED,
+            error_code="MANUAL_PASTE_REQUIRED",
+            error_message=message,
+        )
         self.view.set_status_text(message)
         self.view.set_retry_paste_enabled(True)
 
     def _on_paste_completed(self, message: str) -> None:
+        self._log_interaction(
+            phase=AiInteractionPhase.PROMPT_SEND_BROWSER,
+            status=AiInteractionStatus.OK,
+            result_summary=message,
+        )
         self.view.set_status_text(message)
         self.view.set_retry_paste_enabled(False)
 
@@ -652,15 +698,77 @@ class MainWindowController:
         self._apply_map_snapshot([e.rel_path for e in res.entries], preserve_checked=True)
         self.view.set_status_text("Mapa projektu bola aktualizovaná.")
 
+    def _to_attached_meta(self, paths: tuple[Path, ...]) -> tuple[AttachedFileMeta, ...]:
+        items: list[AttachedFileMeta] = []
+        root = self.container.project_root.resolve()
+        for path in paths:
+            try:
+                rel = path.resolve().relative_to(root).as_posix()
+            except ValueError:
+                rel = path.as_posix() if path.as_posix() else path.name
+            size = path.stat().st_size if path.is_file() else 0
+            items.append(AttachedFileMeta(rel_path=rel or path.name, size_bytes=size))
+        return tuple(items)
+
+    def _log_interaction(
+        self,
+        *,
+        phase: AiInteractionPhase,
+        status: AiInteractionStatus,
+        attached_files: tuple[AttachedFileMeta, ...] = (),
+        response_text: str = "",
+        result_summary: str = "",
+        error_code: str = "",
+        error_message: str = "",
+        metadata: tuple[tuple[str, str], ...] = (),
+    ) -> None:
+        repo = self.container.ai_interaction_repo
+        if repo is None:
+            return
+        record = AiInteractionRecord(
+            phase=phase,
+            timestamp=utc_now_iso(),
+            run_id=f"ui-round-{self._round_number}",
+            round_number=self._round_number,
+            status=status,
+            attached_files=attached_files,
+            response_text=response_text,
+            result_summary=result_summary,
+            error_code=error_code,
+            error_message=error_message,
+            metadata=metadata,
+        )
+        res = repo.append_record(record)
+        if res.is_fail:
+            _LOG.warning("Zápis UI interakcie (%s) zlyhal: %s", phase.value, res.error)
+
     def _apply_pack_result(self, res: PackResult) -> None:
         profile = self.resolve_target_profile()
         if self.view.copy_as_text_check.isChecked():
             payload_text = "\n\n".join(part.content for part in res.bundle.parts)
             paste_res = self._browser_paster.start_paste(profile, text=payload_text)
+            self._log_interaction(
+                phase=AiInteractionPhase.PROMPT_SEND_CLIPBOARD,
+                status=AiInteractionStatus.OK if paste_res.is_ok else AiInteractionStatus.FAILED,
+                attached_files=self._to_attached_meta(res.written_paths),
+                result_summary=f"Odoslaný prompt cez schránku ({len(res.bundle.parts)} častí, {len(payload_text)} znakov).",
+                error_code="" if paste_res.is_ok else (paste_res.error_code or "PASTE_START_FAILED"),
+                error_message="" if paste_res.is_ok else (paste_res.error or "Vloženie balíka zlyhalo."),
+                metadata=(("target", profile.target.value),),
+            )
         else:
             binary_files = _resolve_existing_binary_paths(res.attached_binary_files, self.container.project_root)
             files = (*res.written_paths, *res.screenshot_paths, *binary_files)
             paste_res = self._browser_paster.start_paste(profile, file_paths=files)
+            self._log_interaction(
+                phase=AiInteractionPhase.PROMPT_SEND_BROWSER,
+                status=AiInteractionStatus.OK if paste_res.is_ok else AiInteractionStatus.FAILED,
+                attached_files=self._to_attached_meta(files),
+                result_summary=f"Spustené vloženie {len(files)} súborov do prehliadača.",
+                error_code="" if paste_res.is_ok else (paste_res.error_code or "PASTE_START_FAILED"),
+                error_message="" if paste_res.is_ok else (paste_res.error or "Vloženie balíka zlyhalo."),
+                metadata=(("target", profile.target.value),),
+            )
         if paste_res.is_fail:
             self.view.set_retry_paste_enabled(True)
             self._show_error("Otvorenie prehliadača", paste_res.error or "Vloženie balíka zlyhalo.")
