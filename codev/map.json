@@ -4,9 +4,9 @@
   "stats": {
     "files_count": 152,
     "py_count": 115,
-    "total_loc": 25166,
+    "total_loc": 25542,
     "max_cc": 71,
-    "avg_cc": 10.13
+    "avg_cc": 10.12
   },
   "files": {
     ".gitignore": {
@@ -186,11 +186,12 @@
     },
     "src/bootstrap.py": {
       "fp": "",
-      "loc": 134,
+      "loc": 140,
       "cc": 10,
-      "updated_at": "2026-12-28T13:21:16",
+      "updated_at": "2026-12-28T15:12:18",
       "imports": [
         "src/background/task_runner.py",
+        "src/repositories/ai_interaction_repo.py",
         "src/repositories/app_state_repo.py",
         "src/repositories/config_repo.py",
         "src/repositories/error_log_repo.py",
@@ -211,6 +212,7 @@
       "imported_by": [
         "src/gui/main_window/events.py",
         "src/main.py",
+        "tests/test_ai_interaction_repo.py",
         "tests/test_app_state_and_installer.py",
         "tests/test_gui_smoke.py",
         "tests/test_gui_step2_dialogs_and_controller.py",
@@ -844,9 +846,9 @@
     },
     "src/gui/main_window/events.py": {
       "fp": "",
-      "loc": 832,
+      "loc": 940,
       "cc": 19,
-      "updated_at": "2026-12-28T14:53:02",
+      "updated_at": "2026-12-28T15:12:18",
       "imports": [
         "src/background/task_runner.py",
         "src/bootstrap.py",
@@ -863,6 +865,7 @@
         "src/gui/dialogs/wip_dialog.py",
         "src/gui/main_window/signals.py",
         "src/gui/main_window/view.py",
+        "src/repositories/ai_interaction_repo.py",
         "src/workflows/loop_workflow.py",
         "src/workflows/pack_workflow.py",
         "src/workflows/project_workflow.py",
@@ -870,6 +873,7 @@
       ],
       "imported_by": [
         "src/main.py",
+        "tests/test_ai_interaction_repo.py",
         "tests/test_audit_fixes.py",
         "tests/test_browser_paster.py",
         "tests/test_gui_smoke.py",
@@ -889,6 +893,7 @@
         "src/gui/main_window/events.py",
         "src/gui/main_window/view.py",
         "src/main.py",
+        "tests/test_ai_interaction_repo.py",
         "tests/test_audit_fixes.py",
         "tests/test_browser_paster.py",
         "tests/test_gui_smoke.py",
@@ -916,6 +921,7 @@
       "imported_by": [
         "src/gui/main_window/events.py",
         "src/main.py",
+        "tests/test_ai_interaction_repo.py",
         "tests/test_gui_smoke.py",
         "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_gui_step8.py"
@@ -1017,9 +1023,12 @@
         "src/domain/result.py"
       ],
       "imported_by": [
+        "src/bootstrap.py",
+        "src/gui/main_window/events.py",
         "src/workflows/loop_workflow.py",
         "src/workflows/pack_workflow.py",
         "src/workflows/protocols.py",
+        "src/workflows/verify_workflow.py",
         "tests/test_ai_interaction_repo.py"
       ]
     },
@@ -1673,9 +1682,9 @@
     },
     "src/workflows/verify_workflow.py": {
       "fp": "",
-      "loc": 281,
-      "cc": 17,
-      "updated_at": "2026-12-28T14:26:37",
+      "loc": 386,
+      "cc": 16,
+      "updated_at": "2026-12-28T15:12:18",
       "imports": [
         "src/background/task_runner.py",
         "src/domain/enums.py",
@@ -1683,6 +1692,7 @@
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
         "src/domain/result.py",
+        "src/repositories/ai_interaction_repo.py",
         "src/repositories/error_log_repo.py",
         "src/services/prompt_renderer.py",
         "src/services/test_stream_runner.py",
@@ -1696,6 +1706,7 @@
         "src/bootstrap.py",
         "src/gui/dialogs/test_runner_dialog.py",
         "src/gui/main_window/events.py",
+        "tests/test_ai_interaction_repo.py",
         "tests/test_gui_main_window_and_entry.py",
         "tests/test_path_normalization_regression.py",
         "tests/test_step1_verify_binary_wip.py",
@@ -1736,19 +1747,24 @@
     },
     "tests/test_ai_interaction_repo.py": {
       "fp": "",
-      "loc": 246,
+      "loc": 403,
       "cc": 13,
-      "updated_at": "2026-12-28T15:07:11",
+      "updated_at": "2026-12-28T15:12:18",
       "imports": [
+        "src/bootstrap.py",
         "src/domain/models_patch.py",
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
         "src/domain/result.py",
+        "src/gui/main_window/events.py",
+        "src/gui/main_window/signals.py",
+        "src/gui/main_window/view.py",
         "src/repositories/ai_interaction_repo.py",
         "src/repositories/history_repo.py",
         "src/repositories/wip_repo.py",
         "src/workflows/loop_workflow.py",
-        "src/workflows/pack_workflow.py"
+        "src/workflows/pack_workflow.py",
+        "src/workflows/verify_workflow.py"
       ],
       "imported_by": []
     },

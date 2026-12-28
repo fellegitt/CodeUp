@@ -3,95 +3,164 @@
 Pri kontrole importov boli zistené nasledujúce chyby:
 
 ## AST chyby importov:
-- Súbor `tests/test_gui_smoke.py:22`: Lokálny modul 'src.gui.components.questionnaire_panel' neexistuje na disku. (modul `src.gui.components.questionnaire_panel`)
-- Súbor `tests/test_gui_smoke.py:24`: Lokálny modul 'src.gui.dialogs.rules_editor' neexistuje na disku. (modul `src.gui.dialogs.rules_editor`)
-- Súbor `tests/test_project_detector_and_mapper.py:9`: Lokálny modul 'src.services.overview_generator' neexistuje na disku. (modul `src.services.overview_generator`)
+- Súbor `tests/test_ai_interaction_repo.py:22`: Lokálny modul 'src.domain.models_prompt' neexistuje na disku. (modul `src.domain.models_prompt`)
 
 ## Skeletony dotknutých súborov (importy a signatúry):
 
-### tests/test_gui_smoke.py (skeleton)
+### tests/test_ai_interaction_repo.py (skeleton)
 ```python
 from __future__ import annotations
-import os
+import json
 from pathlib import Path
-os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QCheckBox, QPushButton, QRadioButton
+import pytest
+from src.domain.models_project import ProjectProfile, StoredProjectConfig
+from src.domain.models_wip import WipEngineState, WipState
+from src.domain.result import Result
+from src.repositories.ai_interaction_repo import AiInteractionPhase, AiInteractionRecord, AiInteractionRepository, AiInteractionStatus, AttachedFileMeta, utc_now_iso
 from src.bootstrap import build_app_container
-from src.domain.enums import ImprovementCategory, PlatformType, QuestionType, WipStatus
-from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
-from src.domain.models_wip import ImprovementProposal, QuestionItem, QuestionOption, Questionnaire, WipTask
-from src.gui.components.questionnaire_panel import QuestionnairePanel
-from src.gui.components.wip_card_panel import WipCardPanel
-from src.gui.dialogs.rules_editor import RulesEditorDialog
+from src.domain.models_patch import TestResult
+from src.domain.models_prompt import PromptBundle, PromptPart
 from src.gui.main_window.events import MainWindowController
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.main_window.view import MainWindowView
-from src.services.wip_state_engine import RoundStats
-_APP = QApplication.instance() or QApplication([])
+from src.repositories.history_repo import HistoryRepository
+from src.repositories.wip_repo import WipStateRepository
+from src.workflows.loop_workflow import LoopWorkflow
+from src.workflows.pack_workflow import PackResult, PackWorkflow
+from src.workflows.verify_workflow import VerifyWorkflow
 
-def test_wip_card_panel_stats_priority_add_and_clear() -> None:
+class _ConfigRepoStub:
+
+    def load_config(self) -> Result[StoredProjectConfig]:
+        pass
+
+    def save_config(self, config: StoredProjectConfig) -> Result[Path]:
+        pass
+
+    def load_profile(self) -> Result[ProjectProfile]:
+        pass
+
+    def save_profile(self, profile: ProjectProfile, show_tooltips: bool=True) -> Result[Path]:
+        pass
+
+class _MapRepoStub:
+
+    def load_map(self) -> Result[str]:
+        pass
+
+    def save_map(self, content: str) -> Result[Path]:
+        pass
+
+    def load_cache(self) -> Result[dict[str, object]]:
+        pass
+
+    def save_cache(self, cache: dict[str, object]) -> Result[Path]:
+        pass
+
+class _RulesRepoStub:
+
+    def load_rules(self) -> Result[str]:
+        pass
+
+    def save_rules(self, content: str) -> Result[Path]:
+        pass
+
+    def reset_to_default(self) -> Result[str]:
+        pass
+
+class _WipRepoStub:
+
+    def load(self) -> Result[WipState]:
+        pass
+
+    def save(self, state: WipState) -> Result[Path]:
+        pass
+
+class _ProjectFsRepoStub:
+
+    def __init__(self, root: Path) -> None:
+        pass
+
+    def read_file(self, rel_path: str) -> Result[str]:
+        pass
+
+    def write_file(self, rel_path: str, content: str) -> Result[Path]:
+        pass
+
+    def delete_file(self, rel_path: str) -> Result[bool]:
+        pass
+
+    def create_undo_snapshot(self, rel_paths: list[str]) -> Result[object]:
+        pass
+
+    def count_undo_snapshots(self) -> int:
+        pass
+
+    def load_undo_snapshot(self) -> Result[object]:
+        pass
+
+    def restore_undo_snapshot(self, snapshot: object=None) -> Result[tuple[str, ...]]:
+        pass
+
+    def save_screenshot(self, filename: str, data: bytes) -> Result[Path]:
+        pass
+
+    def list_screenshots(self) -> Result[tuple[Path, ...]]:
+        pass
+
+    def delete_screenshot(self, filename: str) -> Result[bool]:
+        pass
+
+    def write_prompt_text(self, content: str) -> Result[Path]:
+        pass
+
+    def write_prompt_pack(self, parts: list[str]) -> Result[tuple[Path, ...]]:
+        pass
+
+def test_ai_interaction_repo_atomic_json_and_validation(tmp_path: Path) -> None:
     pass
 
-def test_wip_card_panel_proposals_approve_and_reject() -> None:
+def test_pack_workflow_logs_metadata_without_file_contents(tmp_path: Path) -> None:
     pass
 
-def test_questionnaire_panel_all_types_and_comments() -> None:
+def test_loop_workflow_logs_full_lifecycle_and_failures(tmp_path: Path) -> None:
     pass
 
-def test_main_window_controller_sync_workflows_without_qthread(tmp_path: Path) -> None:
+def test_bootstrap_wires_ai_interaction_repo(tmp_path: Path) -> None:
     pass
 
-def test_rules_editor_dialog_save(tmp_path: Path) -> None:
-    pass
-```
-
-
-### tests/test_project_detector_and_mapper.py (skeleton)
-```python
-from __future__ import annotations
-import os
-from pathlib import Path
-from src.domain.enums import PlatformType
-from src.domain.models_project import BlacklistConfig, CommandConfig
-from src.services.overview_generator import extract_existing_tldr, generate_overview_markdown
-from src.services.project_detector import detect_project, has_codeup_workspace
-import subprocess
-from types import SimpleNamespace
-import pytest
-from src.services.project_mapper import deserialize_cache, list_git_modified_files, scan_project_map, serialize_cache
-
-def _create_python_project(root: Path) -> None:
+def test_verify_workflow_logs_verification_phase(tmp_path: Path) -> None:
     pass
 
-def _create_android_project(root: Path) -> None:
-    pass
+class _BrowserPasterStub:
 
-def test_detect_python_project(tmp_path: Path) -> None:
-    pass
+    def __init__(self) -> None:
+        pass
 
-def test_detect_android_gradle_project(tmp_path: Path) -> None:
-    pass
+    def start_paste(self, profile: object, text: str='', file_paths: tuple[Path, ...]=()) -> Result[None]:
+        pass
 
-def test_detect_flutter_and_package_json_and_generic(tmp_path: Path) -> None:
-    pass
+    def cancel(self) -> None:
+        pass
 
-def test_mapper_ast_regex_sorting_and_mtime_cache(tmp_path: Path) -> None:
-    pass
+class _ClipboardScannerStub:
 
-def test_mapper_scans_android_files(tmp_path: Path) -> None:
-    pass
+    def __init__(self) -> None:
+        pass
 
-def test_overview_generator_deterministic_and_tldr(tmp_path: Path) -> None:
-    pass
+    def register_outgoing_hash(self, text: str) -> None:
+        pass
 
-def test_error_results_for_invalid_inputs(tmp_path: Path) -> None:
-    pass
+    def mark_processed(self, text: str) -> None:
+        pass
 
-def test_mapper_pyw_gitignore_ignore_patterns_and_git_modified(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    pass
+    def start(self) -> None:
+        pass
 
-def test_detect_codeup_workspace_and_mapper_blacklist(tmp_path: Path) -> None:
+    def stop(self) -> None:
+        pass
+
+def test_events_controller_logs_send_and_receive_phases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     pass
 ```
 
