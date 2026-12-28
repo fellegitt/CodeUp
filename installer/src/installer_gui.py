@@ -1,5 +1,6 @@
-# Minimalistické grafické rozhranie lokálneho inštalátora do %LOCALAPPDATA%.
 from __future__ import annotations
+#FP: [V3|ui:C] | Minimalistické grafické rozhranie lokálneho inštalátora CodeUp do %LOCALAPPDATA%.
+#FD: id=ui.installer_gui | triggers=LocalInstallerWindow._start_install | inputs=InstallOptions | outputs=Result[InstallResult]
 
 import subprocess
 import sys
@@ -13,7 +14,28 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from installer.src.config import load_config
-from installer.src.installer import execute_local_installation, get_default_install_dir
+from src.domain.result import Result
+from src.services.local_installer import (
+    InstallOptions,
+    InstallResult,
+    default_install_dir,
+    install_local,
+)
+
+_PROGRESS_STEPS: tuple[tuple[str, int], ...] = (
+    ("Kopírujem", 25),
+    ("Pripravujem", 55),
+    ("Vytváram skratky", 85),
+    ("dokončená", 100),
+)
+
+
+def map_progress_percent(message: str) -> int:
+    """Namapuje stavovú správu z local_installer.install_local na percentuálny postup."""
+    for needle, pct in _PROGRESS_STEPS:
+        if needle in message:
+            return pct
+    return 10
 
 
 class LocalInstallerWindow:
@@ -59,7 +81,7 @@ class LocalInstallerWindow:
 
         tk.Label(
             card,
-            text=f"Cieľový priečinok:\n{get_default_install_dir()}",
+            text=f"Cieľový priečinok:\n{default_install_dir()}",
             font=("Segoe UI", 8.5),
             fg="#c8c8d0",
             bg="#222226",
@@ -108,10 +130,24 @@ class LocalInstallerWindow:
         self.btn_install.configure(state="disabled")
         threading.Thread(target=self._worker_install, daemon=True).start()
 
+    def _on_progress(self, message: str) -> None:
+        self._set_status(message, map_progress_percent(message))
+
+    def _handle_install_result(self, res: Result[InstallResult]) -> None:
+        if res.is_fail:
+            err_msg = res.error or "Neznáma chyba inštalácie."
+            self._set_status(f"Chyba: {err_msg}", 0, is_error=True)
+            self.root.after(0, lambda msg=err_msg: messagebox.showerror("Chyba inštalácie", msg, parent=self.root))
+            return
+        install_res = res.unwrap()
+        cmd = [str(install_res.venv_pythonw), str(install_res.launcher_path)]
+        self.root.after(0, lambda c=cmd, d=install_res.install_dir: self._ask_launch(c, d))
+
     def _worker_install(self) -> None:
         try:
-            pyw_exe, run_script = execute_local_installation(progress_cb=self._set_status)
-            self.root.after(0, lambda: self._ask_launch([pyw_exe, str(run_script)], run_script.parent))
+            options = InstallOptions(source_root=ROOT_DIR, install_dir=default_install_dir())
+            res = install_local(options, on_progress=self._on_progress)
+            self._handle_install_result(res)
         except Exception as ex:
             self._set_status(f"Chyba: {ex}", 0, is_error=True)
             self.root.after(0, lambda e=str(ex): messagebox.showerror("Chyba inštalácie", e, parent=self.root))

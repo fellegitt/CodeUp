@@ -15,12 +15,13 @@ from src.repositories.project_fs_repo import ProjectFsRepository
 from src.services.command_runner import run_command
 import pytest
 
-import installer.src.installer as gui_installer
+import installer.src.installer_gui as installer_gui
 import src.services.local_installer as local_installer
 from src.domain.result import Result
 from src.services.local_installer import (
     APP_ICON_REL_PATH,
     InstallOptions,
+    InstallResult,
     ensure_app_icon,
     get_desktop_shortcut_path,
     get_start_menu_shortcut_path,
@@ -162,78 +163,87 @@ def test_canonical_icon_and_shortcut_paths_support_custom_names(
     assert get_start_menu_shortcut_path("Moja Skratka", app_subdir=None) == programs_root / "Moja Skratka.lnk"
 
 
-def test_installer_and_local_installer_share_paths_and_uninstall_script(
+def test_installer_gui_map_progress_percent() -> None:
+    assert installer_gui.map_progress_percent("Kopírujem súbory aplikácie CodeUp...") == 25
+    assert installer_gui.map_progress_percent("Pripravujem virtuálne prostredie .venv a závislosti...") == 55
+    assert installer_gui.map_progress_percent("Vytváram skratky s ikonkou CodeUp...") == 85
+    assert installer_gui.map_progress_percent("Inštalácia aplikácie CodeUp bola dokončená.") == 100
+    assert installer_gui.map_progress_percent("Iný stav") == 10
+
+
+def test_installer_gui_worker_install_success_and_failure(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    src_root = tmp_path / "source"
-    (src_root / "src").mkdir(parents=True)
-    (src_root / "config.json").write_text("{}", encoding="utf-8")
-    (src_root / "start.pyw").write_text("print('ok')\n", encoding="utf-8")
+    class _FakeRoot:
+        def after(self, _delay: int, fn: object) -> None:
+            if callable(fn):
+                fn()
 
-    local_app_data = tmp_path / "LocalAppData"
-    desktop_root = tmp_path / "Desktop"
-    programs_root = tmp_path / "StartMenu" / "Programs"
-    monkeypatch.setenv("LOCALAPPDATA", str(local_app_data))
-    monkeypatch.setattr(local_installer, "get_desktop_dir", lambda: desktop_root)
-    monkeypatch.setattr(local_installer, "get_start_menu_programs_dir", lambda: programs_root)
-    monkeypatch.setattr(gui_installer, "get_desktop_shortcut_path", local_installer.get_desktop_shortcut_path)
-    monkeypatch.setattr(gui_installer, "get_start_menu_shortcut_path", local_installer.get_start_menu_shortcut_path)
-    monkeypatch.setattr(gui_installer, "get_start_menu_programs_dir", local_installer.get_start_menu_programs_dir)
+    class _FakeWidget:
+        def __init__(self) -> None:
+            self.calls: list[dict[str, object]] = []
 
-    cfg = {
-        "app_name": "CodeUp",
-        "app_version": "1.2.3",
-        "install_subdir": "CodeUp",
-        "entry_script": "start.pyw",
-        "shortcut_name": "CodeUp Custom.lnk",
-        "icon_path": APP_ICON_REL_PATH,
-    }
-    monkeypatch.setattr(gui_installer, "load_config", lambda: cfg)
-    monkeypatch.setattr(gui_installer, "_resolve_local_source_root", lambda _cfg: src_root)
-    monkeypatch.setattr(gui_installer.winreg, "CreateKey", lambda *_args: (_ for _ in ()).throw(OSError("skip reg")))
+        def configure(self, **kwargs: object) -> None:
+            self.calls.append(kwargs)
 
-    recorded_calls: list[tuple[Path, Path, Path | None]] = []
+    def _make_stub_window() -> installer_gui.LocalInstallerWindow:
+        win = object.__new__(installer_gui.LocalInstallerWindow)
+        win.app_name = "CodeUp"
+        win.root = _FakeRoot()  # type: ignore[assignment]
+        win.lbl_status = _FakeWidget()  # type: ignore[assignment]
+        win.progress = _FakeWidget()  # type: ignore[assignment]
+        win.btn_install = _FakeWidget()  # type: ignore[assignment]
+        return win
 
-    def _fake_create_shortcut(
-        shortcut_path: Path,
-        target_exe: Path,
-        arguments: str = "",
-        working_dir: Path | None = None,
-        icon_path: Path | None = None,
-        description: str = "",
-    ) -> Result[Path]:
-        del target_exe, arguments, working_dir, description
-        recorded_calls.append((shortcut_path, shortcut_path.parent, icon_path))
-        return Result.ok(shortcut_path)
+    target_dir = tmp_path / "AppData" / "Local" / "CodeUp"
+    monkeypatch.setattr(installer_gui, "default_install_dir", lambda: target_dir)
 
-    monkeypatch.setattr(gui_installer, "_canonical_create_windows_shortcut", _fake_create_shortcut)
+    win_ok = _make_stub_window()
+    launched: list[tuple[list[str], Path]] = []
+    win_ok._ask_launch = lambda cmd, cwd: launched.append((cmd, cwd))  # type: ignore[method-assign]
+    recorded_opts: list[InstallOptions] = []
 
-    _pyw, run_script = gui_installer.execute_local_installation()
-    install_dir = local_app_data / "CodeUp"
-    expected_desktop = get_desktop_shortcut_path("CodeUp Custom.lnk")
-    expected_start_menu = get_start_menu_shortcut_path("CodeUp Custom.lnk")
-    expected_icon = resolve_app_icon_path(install_dir)
+    def _fake_install_ok(opts: InstallOptions, on_progress=None) -> Result[InstallResult]:
+        recorded_opts.append(opts)
+        if on_progress is not None:
+            on_progress("Kopírujem súbory aplikácie CodeUp...")
+            on_progress("Inštalácia aplikácie CodeUp bola dokončená.")
+        return Result.ok(
+            InstallResult(
+                install_dir=target_dir,
+                venv_pythonw=target_dir / ".venv" / "Scripts" / "pythonw.exe",
+                launcher_path=target_dir / "start.pyw",
+                icon_path=target_dir / APP_ICON_REL_PATH,
+                shortcuts=(),
+            )
+        )
 
-    assert run_script == install_dir / "run.pyw"
-    assert expected_icon.is_file()
-    assert [item[0] for item in recorded_calls] == [expected_desktop, expected_start_menu]
-    assert all(item[2] == expected_icon for item in recorded_calls)
+    monkeypatch.setattr(installer_gui, "install_local", _fake_install_ok)
+    win_ok._worker_install()
 
-    uninstall_bat = (install_dir / "uninstall.bat").read_text(encoding="utf-8")
-    assert str(expected_desktop) in uninstall_bat
-    assert str(expected_start_menu) in uninstall_bat
-    assert f'rd "{expected_start_menu.parent}"' in uninstall_bat
+    assert recorded_opts == [InstallOptions(source_root=installer_gui.ROOT_DIR, install_dir=target_dir)]
+    assert launched == [
+        ([str(target_dir / ".venv" / "Scripts" / "pythonw.exe"), str(target_dir / "start.pyw")], target_dir)
+    ]
+    assert win_ok.progress.calls[-1]["value"] == 100  # type: ignore[attr-defined]
+    assert win_ok.btn_install.calls[-1]["state"] == "normal"  # type: ignore[attr-defined]
 
-
-def test_installer_create_windows_shortcut_raises_on_canonical_failure(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
+    win_fail = _make_stub_window()
+    errors: list[tuple[str, str]] = []
     monkeypatch.setattr(
-        gui_installer,
-        "_canonical_create_windows_shortcut",
-        lambda **_kwargs: Result.fail("Chyba zástupcu", "SHORTCUT_FAILED"),
+        installer_gui.messagebox,
+        "showerror",
+        lambda title, msg, **_kwargs: errors.append((title, msg)),
     )
-    with pytest.raises(RuntimeError, match="Chyba zástupcu"):
-        gui_installer.create_windows_shortcut(tmp_path / "pythonw.exe", tmp_path / "CodeUp.lnk", "CodeUp")
+    monkeypatch.setattr(
+        installer_gui,
+        "install_local",
+        lambda _opts, on_progress=None: Result.fail("Zlyhalo kopírovanie", "COPY_FAILED"),
+    )
+    win_fail._worker_install()
+
+    assert errors == [("Chyba inštalácie", "Zlyhalo kopírovanie")]
+    assert "Zlyhalo kopírovanie" in str(win_fail.lbl_status.calls[-1]["text"])  # type: ignore[attr-defined]
+    assert win_fail.progress.calls[-1]["value"] == 0  # type: ignore[attr-defined]
+    assert win_fail.btn_install.calls[-1]["state"] == "normal"  # type: ignore[attr-defined]

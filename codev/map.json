@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 143,
     "py_count": 114,
-    "total_loc": 24484,
+    "total_loc": 24530,
     "max_cc": 54,
     "avg_cc": 10.11
   },
@@ -42,7 +42,7 @@
       "fp": "",
       "loc": 80,
       "cc": 5,
-      "updated_at": "2026-12-28T14:37:12",
+      "updated_at": "2026-12-28T14:39:06",
       "imports": [],
       "imported_by": []
     },
@@ -145,21 +145,21 @@
         "installer/src/config.py",
         "src/services/local_installer.py"
       ],
-      "imported_by": [
-        "installer/src/installer_gui.py",
-        "tests/test_app_state_and_installer.py"
-      ]
+      "imported_by": []
     },
     "installer/src/installer_gui.py": {
       "fp": "",
-      "loc": 149,
+      "loc": 185,
       "cc": 5,
-      "updated_at": "2026-12-24T15:27:18",
+      "updated_at": "2026-12-28T14:39:06",
       "imports": [
         "installer/src/config.py",
-        "installer/src/installer.py"
+        "src/domain/result.py",
+        "src/services/local_installer.py"
       ],
-      "imported_by": []
+      "imported_by": [
+        "tests/test_app_state_and_installer.py"
+      ]
     },
     "rules/default_coding_rules.md": {
       "updated_at": "2026-12-24T16:49:42"
@@ -494,6 +494,7 @@
       "updated_at": "2026-12-24T15:29:31",
       "imports": [],
       "imported_by": [
+        "installer/src/installer_gui.py",
         "src/background/task_runner.py",
         "src/gui/components/browser_paster.py",
         "src/gui/components/clipboard_io.py",
@@ -1260,6 +1261,7 @@
       ],
       "imported_by": [
         "installer/src/installer.py",
+        "installer/src/installer_gui.py",
         "tests/test_app_state_and_installer.py",
         "tests/test_step10_clipboard_auto_compact.py"
       ]
@@ -1694,11 +1696,11 @@
     },
     "tests/test_app_state_and_installer.py": {
       "fp": "",
-      "loc": 239,
+      "loc": 249,
       "cc": 12,
-      "updated_at": "2026-12-28T14:37:14",
+      "updated_at": "2026-12-28T14:39:10",
       "imports": [
-        "installer/src/installer.py",
+        "installer/src/installer_gui.py",
         "src/bootstrap.py",
         "src/domain/result.py",
         "src/gui/theme/app_icon.py",
