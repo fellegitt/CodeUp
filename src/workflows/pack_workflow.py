@@ -8,7 +8,13 @@ from pathlib import Path
 
 from src.domain.constants import MAX_FILES, MAX_TOKENS_PER_FILE
 from src.domain.enums import WipStatus
-from src.domain.models_project import ProjectProfile
+from src.domain.models_project import (
+    GlobalConfig,
+    ProjectProfile,
+    format_enabled_sections,
+    resolve_effective_limits,
+)
+from src.repositories.global_config_repo import GlobalConfigRepository
 from src.domain.models_wip import COMMENT_PREFIX, WipState
 from src.domain.result import Result
 from src.services.prompt_renderer import PromptRenderInput, QuestionnaireAnswer, render_prompt
@@ -76,6 +82,7 @@ class PackWorkflow:
     wip_repo: WipRepoProtocol
     fs_repo: ProjectFsRepoProtocol
     project_root: Path | None = None
+    global_config_repo: GlobalConfigRepository | None = None
     _token_cache: dict[str, tuple[int, int, int]] = field(default_factory=dict, compare=False, repr=False)
 
     def _load_pack_context(self) -> Result[tuple[ProjectProfile, str, WipState]]:
@@ -146,9 +153,26 @@ class PackWorkflow:
         ))
         if render_res.is_fail:
             return Result.fail(render_res.error or "Renderovanie zlyhalo.", render_res.error_code or "RENDER_ERROR")
+        global_cfg = self.global_config_repo.load().unwrap_or(GlobalConfig()) if self.global_config_repo is not None else None
+        extra_blocks: list[str] = []
+        if global_cfg is not None:
+            if global_cfg.global_manifest.strip():
+                extra_blocks.append(f"## GLOBAL MANIFEST (EN)\n{global_cfg.global_manifest.strip()}")
+            extra_blocks.extend(format_enabled_sections(global_cfg.global_sections))
+        if profile.project_manifest.strip():
+            extra_blocks.append(f"## PROJECT MANIFEST (EN)\n{profile.project_manifest.strip()}")
+        extra_blocks.extend(format_enabled_sections(profile.project_sections))
+        header_text = render_res.unwrap()
+        if extra_blocks:
+            header_text = "\n\n".join((*extra_blocks, header_text))
+        eff_limits = (
+            resolve_effective_limits(global_cfg, profile.overrides)
+            if global_cfg is not None
+            else profile.limits
+        )
         split_res = split_prompt_context(
-            header_text=render_res.unwrap(), source_files=sources,
-            max_tokens_per_file=profile.limits.max_tokens_per_file, max_files=profile.limits.max_files,
+            header_text=header_text, source_files=sources,
+            max_tokens_per_file=eff_limits.max_tokens_per_file, max_files=eff_limits.max_files,
         )
         return split_res if split_res.is_ok else Result.fail(split_res.error or "Delenie promptu zlyhalo.", split_res.error_code or "SPLIT_ERROR")
 

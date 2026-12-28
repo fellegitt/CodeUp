@@ -8,6 +8,7 @@ from pathlib import Path
 from src.background.task_runner import BackgroundTaskRunner
 from src.repositories.app_state_repo import AppStateRepository, default_app_state_path
 from src.repositories.config_repo import ConfigRepository
+from src.repositories.global_config_repo import GlobalConfigRepository
 from src.repositories.history_repo import HistoryRepository
 from src.repositories.map_repo import MapRepository
 from src.repositories.project_fs_repo import ProjectFsRepository
@@ -40,6 +41,7 @@ class AppContainer:
     loop_workflow: LoopWorkflow
     verify_workflow: VerifyWorkflow
     app_state_repo: AppStateRepository | None = None
+    global_config_repo: GlobalConfigRepository | None = None
 
 
 def _build_loop_commands(config_repo: ConfigRepository, targets: Sequence[str], _level: str) -> tuple[tuple[str, ...], ...]:
@@ -60,6 +62,7 @@ def build_app_container(
     resolved_state = Path(app_state_path).resolve() if app_state_path is not None else default_app_state_path()
 
     config_repo = ConfigRepository(project_root=root)
+    global_config_repo = GlobalConfigRepository()
     app_state_repo = AppStateRepository(state_path=resolved_state)
     map_repo = MapRepository(project_root=root)
     rules_repo = RulesRepository(project_root=root, app_root=resolved_app)
@@ -70,9 +73,17 @@ def build_app_container(
     runner = BackgroundTaskRunner()
 
     cmd_fn = lambda cmds, cwd=None, timeout_sec=120, env=None: run_commands(cmds, cwd=cwd, timeout_sec=timeout_sec, env=env)
-    project_wf = ProjectWorkflow(root, config_repo, map_repo, rules_repo, app_state_repo=app_state_repo)
+    project_wf = ProjectWorkflow(
+        root, config_repo, map_repo, rules_repo,
+        app_state_repo=app_state_repo,
+        global_config_repo=global_config_repo,
+    )
     wip_wf = WipWorkflow(wip_repo=wip_repo)
-    pack_wf = PackWorkflow(config_repo, map_repo, rules_repo, wip_repo, fs_repo, project_root=root)
+    pack_wf = PackWorkflow(
+        config_repo, map_repo, rules_repo, wip_repo, fs_repo,
+        project_root=root,
+        global_config_repo=global_config_repo,
+    )
     verify_wf = VerifyWorkflow(root, config_repo, map_repo, wip_repo, cmd_fn)
     loop_wf = LoopWorkflow(
         project_root=root,
@@ -85,5 +96,5 @@ def build_app_container(
 
     return AppContainer(
         root, config_repo, map_repo, rules_repo, wip_repo, wip_state_repo, history_repo, fs_repo,
-        runner, project_wf, wip_wf, pack_wf, loop_wf, verify_wf, app_state_repo,
+        runner, project_wf, wip_wf, pack_wf, loop_wf, verify_wf, app_state_repo, global_config_repo,
     )

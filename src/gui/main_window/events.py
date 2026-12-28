@@ -23,6 +23,7 @@ from src.gui.components.clipboard_io import (
 )
 from src.gui.components.screenshot_strip import SCREENSHOT_DIR_REL, save_screenshot_webp
 from src.gui.dialogs.settings_dialog import SettingsDialog
+from src.gui.dialogs.turn_review_dialog import TurnReviewDialog, TurnReviewInput
 from src.gui.dialogs.wip_dialog import WipDialog, WipDialogTask
 from src.gui.main_window.signals import BackgroundTaskResult, MainWindowSignals
 from src.gui.main_window.view import MainWindowView
@@ -270,7 +271,8 @@ class MainWindowController:
             self._show_error("Nastavenia", cfg_res.error or "Najprv otvorte projekt.")
             return
         stored = cfg_res.unwrap()
-        dlg = SettingsDialog(stored, parent=self.view)
+        global_cfg = self.container.project_workflow.load_global_config().unwrap_or(None)
+        dlg = SettingsDialog(stored, global_config=global_cfg, parent=self.view)
         if dlg.exec() != dlg.DialogCode.Accepted or dlg.result_payload() is None:
             return
         payload = dlg.result_payload()
@@ -285,6 +287,11 @@ class MainWindowController:
             payload.blacklist,
             payload.gemini_url,
             payload.ai_studio_url,
+            platform=payload.platform,
+            project_manifest=payload.project_manifest,
+            project_sections=payload.project_sections,
+            overrides=payload.overrides,
+            global_config=payload.global_config,
         )
         if save_res.is_fail:
             self._show_error("Nastavenia", save_res.error or "Uloženie nastavení zlyhalo.")
@@ -494,6 +501,26 @@ class MainWindowController:
             self.view.prompt_edit.screenshot_strip.clear_screenshots()
             self.view.file_tree.clear_selection()
         self.handle_refresh_map()
+        should_review = (not self._auto_mode_enabled) or (not res.tests_passed) or res.repeated_error_detected
+        if should_review:
+            review_dlg = TurnReviewDialog(
+                TurnReviewInput(
+                    summary=res.parsed.delta.summary,
+                    tests_passed=res.tests_passed,
+                    test_details=res.error_output[:300] if res.error_output else "",
+                    test_file_warnings=res.test_file_warnings,
+                    diagnostics=(
+                        f"Opakovaná chyba ({res.repeated_error_hash})" if res.repeated_error_detected else ""
+                    ),
+                ),
+                parent=self.view,
+            )
+            review_dlg.exec()
+            decision = review_dlg.decision_payload()
+            if decision is not None and decision.outcome == "rollback":
+                self.handle_undo()
+            elif decision is not None and decision.new_prompt:
+                self.view.prompt_edit.setPlainText(decision.new_prompt)
 
     def _apply_verify_result(self, res: VerifyResult) -> None:
         self._last_verify_result = res

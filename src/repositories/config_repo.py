@@ -18,7 +18,14 @@ from src.domain.constants import (
     SCHEMA_VERSION,
 )
 from src.domain.enums import PlatformType
-from src.domain.models_project import BlacklistConfig, CommandConfig, ContextLimits, ProjectProfile
+from src.domain.models_project import (
+    BlacklistConfig,
+    CommandConfig,
+    ContextLimits,
+    InstructionSection,
+    ProjectOverrides,
+    ProjectProfile,
+)
 from src.domain.result import Result
 from src.repositories.fs_atomic import atomic_write_json, read_json_object
 
@@ -100,6 +107,53 @@ def _deserialize_blacklist(raw: Any) -> BlacklistConfig:
     )
 
 
+def _optional_int(data: dict[str, Any], key: str) -> int | None:
+    value = data.get(key)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"Pole '{key}' musí byť celé číslo alebo null.")
+    return value
+
+
+def _deserialize_overrides(raw: Any) -> ProjectOverrides:
+    if raw is None:
+        return ProjectOverrides()
+    if not isinstance(raw, dict):
+        raise ValueError("Sekcia 'overrides' musí byť objekt.")
+    raw_bl = raw.get("blacklist_patterns")
+    if raw_bl is not None and (not isinstance(raw_bl, list) or not all(isinstance(x, str) for x in raw_bl)):
+        raise ValueError("Pole 'blacklist_patterns' musí byť zoznam reťazcov alebo null.")
+    return ProjectOverrides(
+        max_tokens_per_file=_optional_int(raw, "max_tokens_per_file"),
+        max_files=_optional_int(raw, "max_files"),
+        command_timeout_sec=_optional_int(raw, "command_timeout_sec"),
+        blacklist_patterns=tuple(raw_bl) if raw_bl is not None else None,
+    )
+
+
+def _deserialize_sections(raw: Any) -> tuple[InstructionSection, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        raise ValueError("Pole 'project_sections' musí byť zoznam.")
+    items: list[InstructionSection] = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            raise ValueError("Položka project_sections musí byť objekt.")
+        items.append(
+            InstructionSection(
+                id=_require_str(entry, "id"),
+                title=_require_str(entry, "title"),
+                priority=_require_int(entry, "priority", 10),
+                enabled=_require_bool(entry, "enabled", True),
+                locked_priority=_require_bool(entry, "locked_priority", False),
+                content=_require_str(entry, "content", ""),
+            )
+        )
+    return tuple(items)
+
+
 def serialize_project_config(config: StoredProjectConfig) -> dict[str, Any]:
     """Serializuje StoredProjectConfig a ProjectProfile do JSON slovníka."""
     profile = config.profile
@@ -131,6 +185,28 @@ def serialize_project_config(config: StoredProjectConfig) -> dict[str, Any]:
             "build_command": list(profile.commands.build_command),
             "timeout_sec": profile.commands.timeout_sec,
         },
+        "project_manifest": profile.project_manifest,
+        "project_sections": [
+            {
+                "id": sec.id,
+                "title": sec.title,
+                "priority": sec.priority,
+                "enabled": sec.enabled,
+                "locked_priority": sec.locked_priority,
+                "content": sec.content,
+            }
+            for sec in profile.project_sections
+        ],
+        "overrides": {
+            "max_tokens_per_file": profile.overrides.max_tokens_per_file,
+            "max_files": profile.overrides.max_files,
+            "command_timeout_sec": profile.overrides.command_timeout_sec,
+            "blacklist_patterns": (
+                list(profile.overrides.blacklist_patterns)
+                if profile.overrides.blacklist_patterns is not None
+                else None
+            ),
+        },
     }
 
 
@@ -151,6 +227,9 @@ def deserialize_project_config(raw: dict[str, Any]) -> StoredProjectConfig:
         commands=_deserialize_commands(raw.get("commands")),
         schema_version=_require_int(raw, "schema_version", SCHEMA_VERSION),
         show_tooltips=show_tooltips,
+        project_manifest=_require_str(raw, "project_manifest", ""),
+        project_sections=_deserialize_sections(raw.get("project_sections")),
+        overrides=_deserialize_overrides(raw.get("overrides")),
     )
     gemini_url = _require_str(raw, "gemini_url", DEFAULT_GEMINI_URL)
     ai_studio_url = _require_str(raw, "ai_studio_url", DEFAULT_AI_STUDIO_URL)

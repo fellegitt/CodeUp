@@ -3,12 +3,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+import json
+
 from src.domain.constants import (
     COMMAND_TIMEOUT_SEC,
     DEFAULT_AI_STUDIO_TITLE_MATCH,
     DEFAULT_AI_STUDIO_URL,
     DEFAULT_GEMINI_TITLE_MATCH,
     DEFAULT_GEMINI_URL,
+    DEFAULT_GLOBAL_BLACKLIST,
+    DEFAULT_GLOBAL_MANIFEST_EN,
     DEFAULT_MAX_ATTACHMENTS,
     DEFAULT_PASTE_DELAY_MS,
     DEFAULT_PASTE_TIMEOUT_SEC,
@@ -18,6 +22,7 @@ from src.domain.constants import (
     OVERVIEW_DOC_PATH,
     RULES_PATH,
     SCHEMA_VERSION,
+    SYSTEM_LOCKED_INSTRUCTIONS,
 )
 from src.domain.enums import InstructionScope, PlatformType, PromptTarget
 
@@ -102,6 +107,42 @@ class InstructionsBundle:
 
 
 @dataclass(frozen=True, slots=True)
+class InstructionSection:
+    # Dynamická sekcia inštrukcií (EN) s prioritou a príznakom zamknutia poradia.
+    id: str
+    title: str
+    priority: int = 10
+    enabled: bool = True
+    locked_priority: bool = False
+    content: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.id.strip():
+            raise ValueError("id sekcie nesmie byť prázdne.")
+        if not self.title.strip():
+            raise ValueError("title sekcie nesmie byť prázdny.")
+        if self.priority < 1:
+            raise ValueError("priority sekcie musí byť >= 1.")
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectOverrides:
+    # Projektové null-inherit prepísania globálnych limitov a blacklistu (None = dedí z globálnej konfigurácie).
+    max_tokens_per_file: int | None = None
+    max_files: int | None = None
+    command_timeout_sec: int | None = None
+    blacklist_patterns: tuple[str, ...] | None = None
+
+    def __post_init__(self) -> None:
+        if self.max_tokens_per_file is not None and self.max_tokens_per_file <= 0:
+            raise ValueError("max_tokens_per_file override musí byť kladné číslo.")
+        if self.max_files is not None and self.max_files <= 0:
+            raise ValueError("max_files override musí byť kladné číslo.")
+        if self.command_timeout_sec is not None and self.command_timeout_sec <= 0:
+            raise ValueError("command_timeout_sec override musí byť kladné číslo.")
+
+
+@dataclass(frozen=True, slots=True)
 class ProjectProfile:
     """Nemenný profil spravovaného projektu."""
 
@@ -117,6 +158,9 @@ class ProjectProfile:
     commands: CommandConfig = field(default_factory=CommandConfig)
     schema_version: int = SCHEMA_VERSION
     show_tooltips: bool = True
+    project_manifest: str = ""
+    project_sections: tuple[InstructionSection, ...] = ()
+    overrides: ProjectOverrides = field(default_factory=ProjectOverrides)
 
     def __post_init__(self) -> None:
         if not self.name.strip():
@@ -183,3 +227,58 @@ def build_ai_target_profile(
         timeout_sec=timeout_sec,
         max_attachments=max_attachments,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class GlobalConfig:
+    # Globálna konfigurácia používateľa (global_config.json) pre všetky projekty.
+    global_manifest: str = DEFAULT_GLOBAL_MANIFEST_EN
+    global_sections: tuple[InstructionSection, ...] = ()
+    ai_targets: tuple[AiTargetProfile, ...] = ()
+    limits: ContextLimits = field(default_factory=ContextLimits)
+    show_tooltips: bool = True
+    blacklist_patterns: tuple[str, ...] = DEFAULT_GLOBAL_BLACKLIST
+    schema_version: int = SCHEMA_VERSION
+
+
+def resolve_effective_limits(global_cfg: GlobalConfig, overrides: ProjectOverrides) -> ContextLimits:
+    # Aplikuje projektové null-inherit prepísania na globálne limity.
+    return ContextLimits(
+        max_tokens_per_file=(
+            overrides.max_tokens_per_file
+            if overrides.max_tokens_per_file is not None
+            else global_cfg.limits.max_tokens_per_file
+        ),
+        max_files=overrides.max_files if overrides.max_files is not None else global_cfg.limits.max_files,
+        command_timeout_sec=(
+            overrides.command_timeout_sec
+            if overrides.command_timeout_sec is not None
+            else global_cfg.limits.command_timeout_sec
+        ),
+    )
+
+
+def resolve_effective_blacklist(global_cfg: GlobalConfig, overrides: ProjectOverrides) -> tuple[str, ...]:
+    # Ak projekt nemá blacklist override (None), zdedí globálny Python+Flutter blacklist.
+    if overrides.blacklist_patterns is not None:
+        return overrides.blacklist_patterns
+    return global_cfg.blacklist_patterns
+
+
+def format_enabled_sections(sections: tuple[InstructionSection, ...]) -> tuple[str, ...]:
+    # Zoradí aktívne sekcie podľa priority a vráti ich v textovom tvare pre prompt.
+    ordered = sorted((sec for sec in sections if sec.enabled), key=lambda s: (s.priority, s.title))
+    return tuple(f"### {sec.title}\n{sec.content.strip()}".strip() for sec in ordered if sec.content.strip())
+
+
+def build_system_contract_json() -> str:
+    # Vytvorí JSON reprezentáciu uzamknutého systémového kontraktu (Read-Only).
+    payload = {
+        "schema_version": SCHEMA_VERSION,
+        "read_only": True,
+        "instructions": [
+            {"id": item_id, "title": title, "content": content}
+            for item_id, title, content in SYSTEM_LOCKED_INSTRUCTIONS
+        ],
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2)

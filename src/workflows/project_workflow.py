@@ -8,9 +8,19 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from src.domain.models_project import BlacklistConfig, CommandConfig, ContextLimits, ProjectProfile
+from src.domain.enums import PlatformType
+from src.domain.models_project import (
+    BlacklistConfig,
+    CommandConfig,
+    ContextLimits,
+    GlobalConfig,
+    InstructionSection,
+    ProjectOverrides,
+    ProjectProfile,
+)
 from src.domain.result import Result
 from src.repositories.config_repo import StoredProjectConfig
+from src.repositories.global_config_repo import GlobalConfigRepository, default_global_config
 from src.services.overview_generator import generate_overview_markdown
 from src.services.project_detector import DetectedProject, build_project_profile, detect_project
 from src.services.project_mapper import (
@@ -141,6 +151,7 @@ class ProjectWorkflow:
     map_repo: MapRepoProtocol
     rules_repo: RulesRepoProtocol
     app_state_repo: AppStateRepoProtocol | None = None
+    global_config_repo: GlobalConfigRepository | None = None
 
     def open_project(
         self,
@@ -191,6 +202,18 @@ class ProjectWorkflow:
     def load_config(self) -> Result[StoredProjectConfig]:
         """Načíta konfiguráciu projektu bez priameho volania repozitára v GUI."""
         return self.config_repo.load_config()
+
+    def load_global_config(self) -> Result[GlobalConfig]:
+        """Načíta globálnu konfiguráciu (alebo predvolenú, ak repozitár nie je zapojený)."""
+        if self.global_config_repo is None:
+            return Result.ok(default_global_config())
+        return self.global_config_repo.load()
+
+    def save_global_config(self, config: GlobalConfig) -> Result[Path]:
+        """Uloží globálnu konfiguráciu do global_config.json."""
+        if self.global_config_repo is None:
+            return Result.fail("GlobalConfigRepository nie je zapojený.", "CONFIG_ERROR")
+        return self.global_config_repo.save(config)
 
     def load_overview(self) -> Result[str]:
         """Načíta obsah docs/OVERVIEW.md bez priameho volania repozitára v GUI."""
@@ -246,14 +269,27 @@ class ProjectWorkflow:
         blacklist: BlacklistConfig,
         gemini_url: str,
         ai_studio_url: str,
+        platform: PlatformType | None = None,
+        project_manifest: str | None = None,
+        project_sections: tuple[InstructionSection, ...] | None = None,
+        overrides: ProjectOverrides | None = None,
+        global_config: GlobalConfig | None = None,
     ) -> Result[StoredProjectConfig]:
         """Uloží nastavenia projektu vrátane limitov, príkazov, blacklistu a URL odkazov."""
+        if global_config is not None and self.global_config_repo is not None:
+            g_res = self.global_config_repo.save(global_config)
+            if g_res.is_fail:
+                return Result.fail(g_res.error or "Uloženie globálnej konfigurácie zlyhalo.", g_res.error_code or "IO_ERROR")
         updated = replace(
             profile,
+            platform=platform if platform is not None else profile.platform,
             blacklist=blacklist,
             limits=replace(profile.limits, max_tokens_per_file=max_tokens_per_file, max_files=max_files),
             commands=replace(profile.commands, test_command=test_command, lint_command=lint_command),
             show_tooltips=show_tooltips,
+            project_manifest=project_manifest if project_manifest is not None else profile.project_manifest,
+            project_sections=project_sections if project_sections is not None else profile.project_sections,
+            overrides=overrides if overrides is not None else profile.overrides,
         )
         stored = StoredProjectConfig(
             profile=updated,

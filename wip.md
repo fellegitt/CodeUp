@@ -132,3 +132,25 @@
 - Overené odmietnutie duplicity po reštarte: Áno
 - Overený Rollback + ROLLBACK_CONFLICT + history.jsonl: Áno
 - Poznámka: -
+
+## Stav kroku (Krok 9 – čiastočne dokončený)
+- Krok 9: 3-úrovňová konfigurácia, 3-kartové Nastavenia a jediný Dialóg po kole.
+- Hotové zmeny:
+  - `src/domain/constants.py`, `src/domain/models_project.py`: pridaný `DEFAULT_GLOBAL_BLACKLIST` (Python + Flutter), `InstructionSection`, `ProjectOverrides`, `GlobalConfig`, `resolve_effective_limits`, `resolve_effective_blacklist`, `format_enabled_sections`, `build_system_contract_json`.
+  - `src/repositories/global_config_repo.py`: implementovaný `GlobalConfigRepository` (`%LOCALAPPDATA%\CodeUp\global_config.json`, fallback `~/.codeup_app/global_config.json`) s predvolenou sekciou #1 `Universal Coding Rules` (`locked_priority=True`, `priority=1`).
+  - `src/repositories/config_repo.py`: rozšírený o `project_manifest`, `project_sections` a null-inherit `overrides` (JSON `null` = dedí globálne hodnoty).
+  - `src/gui/dialogs/settings_sections.py`, `settings_system_tab.py`, `settings_global_tab.py`, `settings_project_tab.py`, `settings_dialog.py`: 3-kartový `SettingsDialog` (Systém Read-Only + `Kopírovať systémový kontrakt (JSON)`, Globálne, Projekt) pod SLOC limitom, s vyhľadávaním a živým odhadom tokenov.
+  - `src/gui/dialogs/turn_review_dialog.py`: nový jednotný `TurnReviewDialog` podľa kap. 5.8 (TL;DR, testy, varovanie na zmenu `tests/`/`test/`, otázky AI, nápady so `ZJEDNODUSENIE` navrchu, nový prompt, Rollback/Zastaviť/Pokračovať).
+  - `src/bootstrap.py`, `src/workflows/project_workflow.py`, `src/workflows/pack_workflow.py`, `src/gui/main_window/events.py`: zapojený `GlobalConfigRepository`, okamžité premietnutie manifestov/sekcií do skladania promptu a otvorenie `TurnReviewDialog`.
+  - Odstránené staré súbory: `src/gui/dialogs/instructions_dialog.py`, `src/gui/dialogs/rules_editor.py`, `src/gui/components/questionnaire_panel.py`.
+  - Vytvorené testy: `tests/test_global_config_repo.py`, `tests/test_settings_and_turn_review.py`.
+- Zostáva dokončiť v pokračovaní:
+  - Vyčistiť referencie na zmazané dialógy v `src/workflows/protocols.py` a existujúcich testoch (`test_gui_components_and_dialogs.py`, `test_gui_step2_dialogs_and_controller.py`, `test_gui_step8.py`, `test_imports.py`).
+
+## Presný postup ručného testovania (plan.md Krok 9)
+1. Spusti CodeUp, otvor projekt a otvor **Nastavenia**.
+2. Na karte **Systém** over, že text je len na čítanie a tlačidlo **Kopírovať systémový kontrakt (JSON)** uloží platný JSON do schránky.
+3. Na karte **Globálne** uprav Global Manifest (EN) alebo sekciu č. 1 a sleduj živý odhad tokenov.
+4. Na karte **Projekt** nastav Project Manifest (EN), platformu a otestuj null-inherit prepísanie limitu/blacklistu.
+5. Ulož nastavenia, klikni **Štart** a over, že zmeny sa okamžite prejavili v novo vygenerovanom `prompt_01.txt` / `prompt1.txt`.
+6. Po spracovaní kola over `TurnReviewDialog` (TL;DR, varovanie pri zmene `tests/`, radenie `ZJEDNODUSENIE` navrchu, Rollback/Zastaviť/Pokračovať).

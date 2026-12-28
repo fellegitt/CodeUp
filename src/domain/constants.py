@@ -38,6 +38,34 @@ PROJECT_INSTRUCTIONS_PATH: Final[str] = ".codeup/project_instructions.md"
 PROJECT_DESIGN_INSTRUCTIONS_PATH: Final[str] = ".codeup/design_instructions.md"
 GLOBAL_CODING_RULES_FILENAME: Final[str] = "global_coding_rules.md"
 GLOBAL_DESIGN_RULES_FILENAME: Final[str] = "global_design_rules.md"
+GLOBAL_CONFIG_FILENAME: Final[str] = "global_config.json"
+APP_CONFIG_DIR_NAME: Final[str] = "CodeUp"
+APP_CONFIG_FALLBACK_DIR_NAME: Final[str] = ".codeup_app"
+DEFAULT_GLOBAL_BLACKLIST: Final[tuple[str, ...]] = (
+    ".git/",
+    ".venv/",
+    "__pycache__/",
+    "build/",
+    ".dart_tool/",
+    "android/.gradle/",
+    "windows/flutter/ephemeral/",
+    "ios/",
+    "macos/",
+    "linux/",
+    "web/",
+    "*.g.dart",
+    "*.freezed.dart",
+)
+DEFAULT_GLOBAL_MANIFEST_EN: Final[str] = (
+    "Maximize simplicity even for non-technical users. "
+    "Use a 1-click workflow with minimum manual steps and clear Slovak UI feedback."
+)
+DEFAULT_UNIVERSAL_RULES_EN: Final[str] = (
+    "Follow V3 layered architecture (gui -> workflows -> bg|svc|repo -> dom|util). "
+    "Keep files <= 200 SLOC and functions <= 25 SLOC. "
+    "Use typed frozen dataclasses, Result[T] for expected errors, atomic UTF-8 writes, "
+    "and write deterministic unit tests."
+)
 
 DEFAULT_RULES_PATH: Final[str] = "rules/default_coding_rules.md"
 OVERVIEW_DOC_PATH: Final[str] = ".codeup/docs/OVERVIEW.md"

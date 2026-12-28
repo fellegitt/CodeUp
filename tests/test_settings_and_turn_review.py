@@ -1,0 +1,90 @@
+from __future__ import annotations
+#FP: [V3|test:C] | GUI testy pre 3-kartový SettingsDialog a jednotný TurnReviewDialog.
+
+import json
+import os
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QApplication
+
+from src.domain.models_project import GlobalConfig, ProjectProfile
+from src.gui.dialogs.settings_dialog import SettingsDialog
+from src.gui.dialogs.turn_review_dialog import (
+    ReviewIdea,
+    ReviewQuestion,
+    TurnReviewDialog,
+    TurnReviewInput,
+    sort_ideas_for_review,
+)
+from src.repositories.config_repo import StoredProjectConfig
+from src.repositories.global_config_repo import default_global_config
+
+
+def _ensure_qapp() -> QApplication:
+    app = QApplication.instance()
+    if app is None:
+        return QApplication([])
+    assert isinstance(app, QApplication)
+    return app
+
+
+def test_settings_dialog_three_tabs_contract_and_live_tokens(tmp_path: Path) -> None:
+    _ensure_qapp()
+    profile = ProjectProfile(name="Demo", root_path=str(tmp_path), project_manifest="Short manifest")
+    stored = StoredProjectConfig(profile=profile, show_tooltips=True)
+    global_cfg: GlobalConfig = default_global_config()
+    dlg = SettingsDialog(stored, global_config=global_cfg)
+
+    assert dlg.tabs.count() == 3
+    assert [dlg.tabs.tabText(i) for i in range(3)] == ["Systém", "Globálne", "Projekt"]
+    assert dlg.system_tab.viewer.isReadOnly() is True
+
+    raw_json = dlg.system_tab.copy_contract_to_clipboard()
+    parsed = json.loads(raw_json)
+    assert parsed["read_only"] is True
+    assert isinstance(parsed["instructions"], list) and len(parsed["instructions"]) >= 5
+
+    before = dlg.total_tokens_label.text()
+    dlg.project_tab.manifest_edit.setPlainText("Much longer project manifest " * 40)
+    after = dlg.total_tokens_label.text()
+    assert before != after
+
+    dlg.close()
+
+
+def test_turn_review_dialog_sorts_zjednodusenie_first_and_shows_test_warning() -> None:
+    _ensure_qapp()
+    ideas = (
+        ReviewIdea(idea_id="i1", category="UX", title="UX nápad", description="Popis UX"),
+        ReviewIdea(idea_id="i2", category="ZJEDNODUSENIE", title="Zjednodušiť", description="Menej krokov"),
+        ReviewIdea(idea_id="i3", category="STABILITA", title="Stabilita", description="Bezpečnosť"),
+    )
+    sorted_ideas = sort_ideas_for_review(ideas)
+    assert sorted_ideas[0].category == "ZJEDNODUSENIE"
+
+    data = TurnReviewInput(
+        summary="Upravené dva moduly.",
+        tests_passed=False,
+        test_details="1 zlyhal",
+        closed_tasks=("t-1",),
+        test_file_warnings=("Zmenený súbor tests/test_a.py",),
+        stagnation_rounds=2,
+        diagnostics="Chyba assert",
+        questions=(
+            ReviewQuestion(question_id="q1", prompt="Pokračovať?", question_type="yes_no"),
+        ),
+        ideas=ideas,
+    )
+    dlg = TurnReviewDialog(data)
+    assert dlg.rollback_btn.text() == "Rollback"
+    assert dlg.stop_btn.text() == "Zastaviť"
+    assert dlg.continue_btn.text() == "Pokračovať"
+    dlg._finish("continue")
+    decision = dlg.decision_payload()
+    assert decision is not None
+    assert decision.outcome == "continue"
+    assert len(decision.answers) == 1
+    assert len(decision.idea_decisions) == 3
+    dlg.close()
