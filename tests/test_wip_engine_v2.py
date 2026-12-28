@@ -13,6 +13,7 @@ from src.domain.models_wip import (
     WipQuestion,
 )
 from src.repositories.wip_repo import WipStateRepository
+from src.services.repair_planner import compute_error_hash
 from src.services.wip_compiler import compile_wip_txt
 from src.domain.models_wip import VerifyReport
 from src.services.wip_state_engine import (
@@ -305,6 +306,8 @@ def test_unified_verify_transition_for_engine_state() -> None:
     assert failed.pending_repair is not None
     assert failed.pending_repair.error_code == "TEST_FAILED"
     assert failed.pending_repair.affected_files == ("tests/test_a.py", "src/a.py")
+    assert len(failed.pending_repair.error_hash) == 16
+    assert failed.pending_repair.error_hash == compute_error_hash("TEST_FAILED", "AssertionError: x != y")
     assert failed.pending_repair.attempt_count == 1
 
     failed_again = apply_verify_report_to_engine(
@@ -317,6 +320,7 @@ def test_unified_verify_transition_for_engine_state() -> None:
         ),
     )
     assert failed_again.pending_repair is not None
+    assert failed_again.pending_repair.error_hash == failed.pending_repair.error_hash
     assert failed_again.pending_repair.attempt_count == 2
 
     passed = apply_verify_report_to_engine(failed_again, VerifyReport(exit_code=0, command="pytest -q"))

@@ -203,8 +203,11 @@ def test_test_failure_triggers_repair_and_green_round_clears_it(tmp_path: Path) 
     assert fail_res.is_ok
     assert fail_res.unwrap().tests_passed is False
     assert fail_res.unwrap().auto_repair_needed is True
-    assert wip_repo.load_state().unwrap().pending_repair is not None
-    assert wip_repo.load_state().unwrap().pending_repair.error_code == "TEST_FAILED"
+    repair_after_fail = wip_repo.load_state().unwrap().pending_repair
+    assert repair_after_fail is not None
+    assert repair_after_fail.error_code == "TEST_FAILED"
+    assert len(repair_after_fail.error_hash) == 16
+    assert repair_after_fail.attempt_count == 1
 
     pass_wf, wip_repo2, _ = _setup_loop(tmp_path, runner=_FakeRunner(passed=True))
     pass_res = pass_wf.execute_round(_make_block_response("s4", 2, "src/calc.py", "VALUE = 2", "VALUE = 3"))

@@ -118,7 +118,7 @@ def build_app_container(
         history_repo=history_repo,
         run_commands=cmd_fn,
         test_command_builder=lambda targets, level: _build_loop_commands(config_repo, targets, level),
-        refresh_map_callback=lambda: regenerate_map(root, config_repo, map_repo),
+        refresh_map_callback=lambda: regenerate_map(root, config_repo, map_repo, global_config_repo=global_config_repo),
     )
 
     return AppContainer(
