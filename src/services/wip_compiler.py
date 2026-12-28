@@ -7,6 +7,7 @@ from dataclasses import replace
 from src.domain.constants import STAGNATION_LOCK_MARKER, WIP_MAX_TOKENS
 from src.domain.enums import WipTaskStatus
 from src.domain.models_wip import (
+    PendingRepair,
     WipCompactionRecord,
     WipEngineState,
     WipEngineTask,
@@ -92,8 +93,26 @@ def _format_ideas_section(state: WipEngineState) -> list[str]:
     return lines
 
 
+def _format_priority_repair_banner(repair: PendingRepair) -> list[str]:
+    files = ", ".join(repair.affected_files) if repair.affected_files else "nezistené"
+    message = truncate_head_tail(repair.error_message.strip(), max_chars=2000)
+    return [
+        "## PRIORITY_REPAIR",
+        "POZOR: Aktívna prioritná oprava s absolútnou prednosťou pred všetkými ostatnými WIP úlohami.",
+        "Povinná akcia: vyrieš túto opravu PRED akoukoľvek inou úlohou z ## OPEN_TASKS.",
+        f"- error_code: {repair.error_code}",
+        f"- error_hash: {repair.error_hash}",
+        f"- attempt_count: {repair.attempt_count}",
+        f"- affected_files: {files}",
+        f"- error_message: {message}",
+        "",
+    ]
+
+
 def compile_wip_txt(state: WipEngineState) -> str:
     lines: list[str] = []
+    if state.pending_repair is not None:
+        lines.extend(_format_priority_repair_banner(state.pending_repair))
     if state.is_stagnation_locked:
         lines.extend(_format_stagnation_banner(state))
     lines.extend(_format_session_section(state))

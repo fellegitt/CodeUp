@@ -449,6 +449,9 @@ class MainWindowController:
     def _apply_pack_result(self, res: PackResult) -> None:
         pass
 
+    def _trigger_auto_repair_pack(self, affected_files: tuple[str, ...]) -> None:
+        pass
+
     def _apply_loop_result(self, res: LoopResult) -> None:
         pass
 
@@ -736,6 +739,7 @@ from src.domain.models_project import GlobalConfig, InstructionSection
 from src.domain.models_wip import WipEngineState
 from src.domain.result import Result
 from src.services.context_budgeter import AttachmentCandidate, BudgetedPromptResult, BudgetLimits, ContextBudgetInput, build_budgeted_prompt
+from src.services.repair_planner import build_priority_repair_prompt, select_repair_files
 from src.services.wip_compiler import compile_wip_txt
 from src.utils.path_utils import normalize_slashes
 from src.utils.token_utils import estimate_tokens
@@ -758,6 +762,7 @@ class PackResult:
     dropped_files: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
     round_number: int = 1
+    is_repair: bool = False
 
 def _enabled_sections(sections: Sequence[InstructionSection]) -> tuple[str, ...]:
     pass

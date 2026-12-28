@@ -19,6 +19,7 @@ from src.domain.enums import (
 from src.domain.models_patch import TestResult
 from src.domain.models_wip import (
     ImprovementProposal,
+    PendingRepair,
     QuestionAnswerInput,
     QuestionItem,
     Questionnaire,
@@ -387,6 +388,31 @@ def _deser_idea(raw: Any) -> WipIdea:
     )
 
 
+def _ser_pending_repair(repair: PendingRepair | None) -> dict[str, Any] | None:
+    if repair is None:
+        return None
+    return {
+        "error_code": repair.error_code,
+        "error_message": repair.error_message,
+        "affected_files": list(repair.affected_files),
+        "error_hash": repair.error_hash,
+        "attempt_count": repair.attempt_count,
+    }
+
+
+def _deser_pending_repair(raw: Any) -> PendingRepair | None:
+    if raw is None:
+        return None
+    d = _as_dict(raw, "pending_repair")
+    return PendingRepair(
+        error_code=_as_str(d.get("error_code"), "error_code"),
+        error_message=_as_str(d.get("error_message"), "error_message"),
+        affected_files=_as_str_tuple(d.get("affected_files"), "affected_files"),
+        error_hash=_as_str(d.get("error_hash"), "error_hash"),
+        attempt_count=_as_int(d.get("attempt_count"), "attempt_count", 1),
+    )
+
+
 def serialize_wip_engine_state(state: WipEngineState) -> dict[str, Any]:
     return {
         "schema_version": state.schema_version,
@@ -404,6 +430,7 @@ def serialize_wip_engine_state(state: WipEngineState) -> dict[str, Any]:
         "last_verify_exit_code": state.last_verify_exit_code,
         "last_verify_command": state.last_verify_command,
         "last_verify_error": state.last_verify_error,
+        "pending_repair": _ser_pending_repair(state.pending_repair),
     }
 
 
@@ -435,6 +462,7 @@ def deserialize_wip_engine_state(raw: dict[str, Any]) -> WipEngineState:
         last_verify_exit_code=exit_code_raw,
         last_verify_command=_as_str(raw.get("last_verify_command"), "last_verify_command"),
         last_verify_error=_as_str(raw.get("last_verify_error"), "last_verify_error"),
+        pending_repair=_deser_pending_repair(raw.get("pending_repair")),
         schema_version=_as_int(raw.get("schema_version"), "schema_version", SCHEMA_VERSION),
     )
 

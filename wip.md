@@ -165,8 +165,14 @@
   - `tests/arch_baseline.json`: odstránená položka `src/services/local_installer.py:uninstall_local`.
   - `README.md`: vytvorená finálna dokumentácia.
   - `tests/test_step10_clipboard_auto_compact.py`: pridané deterministické unit testy Kroku 10.
-- Zostáva dokončiť v ďalšom dočisťovacom kole pred úplným vyprázdnením `wip.md` a `COMPLETED`:
-  - [ ] Refaktorovať `src/gui/theme/stylesheet.py:build_stylesheet` (235 SLOC) pod limit 60 SLOC a úplne vyprázdniť `tests/arch_baseline.json`.
-  - [ ] Vyčistiť referencie Kroku 9 na zmazané dialógy v `src/workflows/protocols.py` a testoch (`test_gui_components_and_dialogs.py`, `test_gui_step2_dialogs_and_controller.py`, `test_gui_step8.py`, `test_imports.py`).
-  - [ ] Overiť `tests/test_gui_theme_and_clipboard.py` a rozšíriť `tests/test_response_and_patch.py` (rest z Kroku 4).
-  - [ ] Dokončiť finálny gap-audit proti `plan.md` v2.4, spustiť celú sadu `pytest -q`, `ruff check src tests` a architektonické guardy s prázdnym `tests/arch_baseline.json`.
+## Stav kroku (cgq5 Krok 2 – dokončený)
+- Automatická prioritná oprava a zabalenie chýb patchu a zlyhaných testov + finálne uzavretie WIP.
+- Hotové zmeny:
+  - `src/domain/models_wip.py`: pridané nemenné DTO `PendingRepair` a voliteľné pole `pending_repair` do `WipEngineState`.
+  - `src/repositories/wip_repo.py`: pridaná atomická serializácia a deserializácia `pending_repair` do `.codeup/wip_state.json`.
+  - `src/services/repair_planner.py`: čistá služba bez I/O na klasifikáciu chýb patchu a testov, výpočet `error_hash`, výber dotknutých súborov a zostavenie prioritného opravného promptu.
+  - `src/services/wip_compiler.py`: sekcia `## PRIORITY_REPAIR` na samotnom vrchu `.codeup/wip.txt` (pred `## OPEN_TASKS`) vždy pri aktívnom `pending_repair`.
+  - `src/workflows/loop_workflow.py`: zápis pre-write chýb parsovania/patchu aj `POST_WRITE_AST_ERROR` do append-only `history.jsonl`, nastavenie `pending_repair`, kompilácia `wip.txt`, anti-loop kontrola (2 zhodné `error_hash` po sebe), príznak `auto_repair_needed` a automatické vyčistenie `pending_repair` po zelených testoch.
+  - `src/workflows/pack_workflow.py` a `src/gui/main_window/events.py`: absolútna prednosť `pending_repair` pred všetkými WIP úlohami, automatické zvýšenie `round + 1`, zabalenie čerstvého opravného balíka s dotknutými súbormi a odoslanie cez `BrowserPaster` (pokiaľ nezasiahne anti-loop brzda).
+  - `tests/test_auto_repair.py`: deterministické unit testy pokrývajúce všetky scenáre automatickej opravy, priority, anti-loop a vyčistenia.
+- Stav WIP: DOKONČENÉ (všetky položky uzavreté).

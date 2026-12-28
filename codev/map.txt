@@ -96,6 +96,7 @@ root/
    project_mapper.py
    prompt_renderer.py
    prompt_splitter.py
+   repair_planner.py
    wip_compiler.py
    wip_state_engine.py
   utils/
@@ -115,6 +116,7 @@ root/
   conftest.py
   test_app_state_and_installer.py
   test_architecture_guards.py
+  test_auto_repair.py
   test_block_parser.py
   test_browser_paster.py
   test_context_budgeter.py

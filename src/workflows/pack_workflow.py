@@ -28,6 +28,7 @@ from src.services.context_budgeter import (
     ContextBudgetInput,
     build_budgeted_prompt,
 )
+from src.services.repair_planner import build_priority_repair_prompt, select_repair_files
 from src.services.wip_compiler import compile_wip_txt
 from src.utils.path_utils import normalize_slashes
 from src.utils.token_utils import estimate_tokens
@@ -63,6 +64,7 @@ class PackResult:
     dropped_files: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
     round_number: int = 1
+    is_repair: bool = False
 
 
 def _enabled_sections(sections: Sequence[InstructionSection]) -> tuple[str, ...]:
@@ -74,12 +76,18 @@ def _enabled_sections(sections: Sequence[InstructionSection]) -> tuple[str, ...]
 
 
 def _wip_priority_paths(state: WipEngineState) -> tuple[str, ...]:
+    ordered: list[str] = []
+    seen: set[str] = set()
+    if state.pending_repair is not None:
+        for rel in state.pending_repair.affected_files:
+            norm = normalize_slashes(rel)
+            if norm and norm not in seen:
+                seen.add(norm)
+                ordered.append(norm)
     open_tasks = sorted(
         (task for task in state.tasks if task.status != WipTaskStatus.DONE),
         key=lambda task: (-task.priority, task.id),
     )
-    ordered: list[str] = []
-    seen: set[str] = set()
     for task in open_tasks:
         for rel in task.files:
             norm = normalize_slashes(rel)
@@ -141,7 +149,7 @@ class PackWorkflow:
         if loaded.is_fail:
             return Result.fail(loaded.error or "Chyba čítania wip_state.json", loaded.error_code or "WIP_STATE_ERROR")
         current = loaded.unwrap()
-        next_round = current.current_round + 1 if existed else current.current_round
+        next_round = current.current_round + 1 if (existed or current.pending_repair is not None) else current.current_round
         updated = replace(current, current_round=next_round)
         wip_txt = compile_wip_txt(updated)
         save_s = self.wip_state_repo.save_state(updated)
@@ -150,7 +158,9 @@ class PackWorkflow:
         save_t = self.wip_state_repo.save_wip_txt(wip_txt)
         if save_t.is_fail:
             return Result.fail(save_t.error or "Chyba zápisu wip.txt", save_t.error_code or "IO_ERROR")
-        wip_empty = not any(task.status != WipTaskStatus.DONE for task in updated.tasks)
+        wip_empty = (updated.pending_repair is None) and (
+            not any(task.status != WipTaskStatus.DONE for task in updated.tasks)
+        )
         return Result.ok((updated, wip_txt, wip_empty))
 
     def _collect_candidates(self, rel_paths: Sequence[str]) -> tuple[AttachmentCandidate, ...]:
@@ -214,10 +224,20 @@ class PackWorkflow:
         if wip_res.is_fail:
             return Result.fail(wip_res.error or "Chyba WIP stavu.", wip_res.error_code or "WIP_STATE_ERROR")
         engine_state, wip_txt, wip_empty = wip_res.unwrap()
-
+        pending_repair = engine_state.pending_repair
         clean_prompt = user_prompt.strip()
-        if not clean_prompt:
-            clean_prompt = MAINTENANCE_PROMPT if wip_empty else AUTO_WIP_PROMPT
+        if pending_repair is not None:
+            repair_prompt = build_priority_repair_prompt(pending_repair)
+            clean_prompt = (
+                repair_prompt
+                if not clean_prompt
+                else f"{repair_prompt}\n\n---\nPôvodná požiadavka (riešiť až po oprave):\n{clean_prompt}"
+            )
+            priority_selected = select_repair_files(pending_repair, selected_files or ())
+        else:
+            if not clean_prompt:
+                clean_prompt = MAINTENANCE_PROMPT if wip_empty else AUTO_WIP_PROMPT
+            priority_selected = tuple(selected_files or ())
 
         map_res = self.map_repo.load_map()
         map_text = map_res.unwrap() if map_res.is_ok else ""
@@ -232,7 +252,7 @@ class PackWorkflow:
             project_sections=_enabled_sections(profile.project_sections),
             wip_text=wip_txt,
             map_text=map_text,
-            manual_files=self._collect_candidates(selected_files or ()),
+            manual_files=self._collect_candidates(priority_selected),
             wip_priority_files=self._collect_candidates(_wip_priority_paths(engine_state)),
             need_files=self._collect_candidates(need_files or ()),
             maintenance_candidates=maint_candidates,
@@ -270,6 +290,7 @@ class PackWorkflow:
                 dropped_files=budgeted.dropped_files,
                 warnings=budgeted.warnings,
                 round_number=engine_state.current_round,
+                is_repair=pending_repair is not None,
             )
         )
 

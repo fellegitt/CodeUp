@@ -327,6 +327,25 @@ class WipCompactionRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class PendingRepair:
+    """Nemenný DTO záznam čakajúcej prioritnej opravy chyby patchu alebo testov."""
+
+    error_code: str
+    error_message: str
+    affected_files: tuple[str, ...] = ()
+    error_hash: str = ""
+    attempt_count: int = 1
+
+    def __post_init__(self) -> None:
+        if not self.error_code.strip():
+            raise ValueError("error_code nesmie byť prázdny.")
+        if not self.error_message.strip():
+            raise ValueError("error_message nesmie byť prázdny.")
+        if self.attempt_count < 1:
+            raise ValueError("attempt_count musí byť aspoň 1.")
+
+
+@dataclass(frozen=True, slots=True)
 class WipEngineState:
     active_session: str = ""
     current_round: int = 1
@@ -342,6 +361,7 @@ class WipEngineState:
     last_verify_exit_code: int | None = None
     last_verify_command: str = ""
     last_verify_error: str = ""
+    pending_repair: PendingRepair | None = None
     schema_version: int = SCHEMA_VERSION
 
     def __post_init__(self) -> None:

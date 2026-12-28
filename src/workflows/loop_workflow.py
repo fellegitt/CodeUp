@@ -20,6 +20,7 @@ from src.domain.constants import WIP_MAX_TOKENS
 from src.domain.enums import WipTaskStatus
 from src.domain.models_patch import ParsedBlockResponse, TestResult
 from src.domain.models_wip import (
+    PendingRepair,
     WipEngineState,
     WipEngineTask,
     WipFileNote,
@@ -36,6 +37,7 @@ from src.services.patch_planner import (
     encode_with_single_bom,
     plan_patch_bytes,
 )
+from src.services.repair_planner import plan_pending_repair
 from src.services.wip_compiler import compile_wip_txt
 from src.domain.models_wip import HIGH_PRIORITY, NORMAL_PRIORITY
 from src.services.wip_state_engine import apply_engine_round
@@ -64,8 +66,8 @@ class StartupTransactionStatus:
 class LoopResult:
     """Výsledok jednej pracovnej transakcie LoopWorkflow."""
 
-    parsed: ParsedBlockResponse
-    planned: PlannedPatch
+    parsed: ParsedBlockResponse | None
+    planned: PlannedPatch | None
     wip_state: WipEngineState
     iter_name: str
     next_round: int
@@ -76,6 +78,9 @@ class LoopResult:
     repeated_error_detected: bool = False
     repeated_error_hash: str | None = None
     error_output: str = ""
+    auto_repair_needed: bool = False
+    pending_repair: PendingRepair | None = None
+    error_code: str = ""
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -477,6 +482,66 @@ class LoopWorkflow:
             return False, failing[0].exit_code, results, cmd_str, err_txt
         return True, 0, results, cmd_str, ""
 
+    def _record_patch_failure(
+        self,
+        base_state: WipEngineState,
+        error_code: str,
+        error_message: str,
+        affected_files: Sequence[str] = (),
+        *,
+        session: str = "",
+        round_number: int | None = None,
+        iter_name: str = "",
+        parsed: ParsedBlockResponse | None = None,
+    ) -> Result[LoopResult]:
+        repair = plan_pending_repair(
+            error_code=error_code,
+            error_message=error_message,
+            affected_files=affected_files,
+            previous_repair=base_state.pending_repair,
+        )
+        eff_session = session or base_state.active_session
+        eff_round = round_number if round_number is not None else max(1, base_state.current_round)
+        next_round = max(base_state.current_round, eff_round) + 1
+        updated_state = replace(
+            base_state,
+            active_session=eff_session,
+            current_round=next_round,
+            pending_repair=repair,
+        )
+        save_res = self.wip_state_repo.save_state(updated_state)
+        if save_res.is_fail:
+            return Result.fail(save_res.error or "Uloženie wip_state.json zlyhalo.", "IO_ERROR")
+        self.wip_state_repo.save_wip_txt(compile_wip_txt(updated_state))
+        self.history_repo.append_round_audit(
+            session=eff_session,
+            round_number=eff_round,
+            status="patch_failed",
+            summary=f"Chyba patchu ({repair.error_code}): {repair.error_message[:120]}",
+            files_changed=repair.affected_files,
+            test_exit_code=1,
+            error_text=f"{repair.error_code}: {repair.error_message}",
+            validation_level="A",
+            stagnation_rounds=updated_state.stagnation_rounds,
+        )
+        rep_res = self.history_repo.detect_repeated_error()
+        repeated, rep_hash = (rep_res.unwrap()[0], rep_res.unwrap()[1]) if rep_res.is_ok else (False, None)
+        return Result.ok(LoopResult(
+            parsed=parsed,
+            planned=None,
+            wip_state=updated_state,
+            iter_name=iter_name,
+            next_round=next_round,
+            validation_level="A",
+            tests_passed=False,
+            repeated_error_detected=repeated,
+            repeated_error_hash=rep_hash,
+            error_output=repair.error_message,
+            auto_repair_needed=not repeated,
+            pending_repair=repair,
+            error_code=repair.error_code,
+        ))
+
     def execute_round(self, raw_response: str) -> Result[LoopResult]:
         """Vykoná kompletnú 11-krokovú pracovnú transakciu podľa kap. 5.4."""
         # Krok 1: načítanie stavu, parsovanie block_parser, kontrola session/round a validácia v pamäti
@@ -490,7 +555,11 @@ class LoopWorkflow:
             applied_rounds=(),
         )
         if parsed_res.is_fail:
-            return Result.fail(parsed_res.error or "Neplatná bloková odpoveď.", parsed_res.error_code or "PARSE_ERROR")
+            return self._record_patch_failure(
+                base_state,
+                parsed_res.error_code or "INVALID_BLOCK",
+                parsed_res.error or "Neplatná bloková odpoveď.",
+            )
         parsed = parsed_res.unwrap()
         round_key = f"{parsed.delta.session}:{parsed.delta.round}"
         if round_key in base_state.applied_rounds:
@@ -501,11 +570,27 @@ class LoopWorkflow:
         affected = tuple(dict.fromkeys(op.rel_path for op in parsed.operations))
         snap_res = self._read_raw_snapshot(affected)
         if snap_res.is_fail:
-            return Result.fail(snap_res.error or "Chyba čítania súborov.", "IO_ERROR")
+            return self._record_patch_failure(
+                base_state,
+                snap_res.error_code or "FILE_NOT_FOUND",
+                snap_res.error or "Chyba čítania súborov.",
+                affected_files=affected,
+                session=parsed.delta.session,
+                round_number=parsed.delta.round,
+                parsed=parsed,
+            )
         raw_snapshot = snap_res.unwrap()
         plan_res = plan_patch_bytes(parsed.operations, raw_snapshot, project_root=self.project_root)
         if plan_res.is_fail:
-            return Result.fail(plan_res.error or "Validácia patchu zlyhala.", plan_res.error_code or "PATCH_ERROR")
+            return self._record_patch_failure(
+                base_state,
+                plan_res.error_code or "PATCH_ERROR",
+                plan_res.error or "Validácia patchu zlyhala.",
+                affected_files=affected,
+                session=parsed.delta.session,
+                round_number=parsed.delta.round,
+                parsed=parsed,
+            )
         planned = plan_res.unwrap()
         test_warnings = _detect_test_file_warnings(planned)
 
@@ -523,7 +608,16 @@ class LoopWorkflow:
         if ast_res.is_fail:
             rb = self.rollback(iter_dir.name, reason="auto_rollback_ast_or_write")
             rb_note = "" if rb.is_ok else f" (rollback konflikt: {rb.error})"
-            return Result.fail(f"{ast_res.error}{rb_note}", ast_res.error_code or "POST_WRITE_AST_ERROR")
+            return self._record_patch_failure(
+                base_state,
+                ast_res.error_code or "POST_WRITE_AST_ERROR",
+                f"{ast_res.error}{rb_note}",
+                affected_files=affected,
+                session=parsed.delta.session,
+                round_number=parsed.delta.round,
+                iter_name=iter_dir.name,
+                parsed=parsed,
+            )
 
         # Krok 5: vyhodnotenie návrhov na uzatvorenie (všetky otvorené -> Úroveň C)
         proposed_tasks = _to_engine_tasks(parsed)
@@ -578,7 +672,16 @@ class LoopWorkflow:
                 comp.archived_task_ids,
             )
         next_round = max(outcome.state.current_round, parsed.delta.round) + 1
-        final_state = replace(outcome.state, current_round=next_round)
+        changed_files = (*planned.created_files, *planned.modified_files, *planned.deleted_files)
+        pending_repair: PendingRepair | None = None
+        if not tests_passed:
+            pending_repair = plan_pending_repair(
+                error_code="TEST_FAILED",
+                error_message=err_output or "Overovacie testy zlyhali.",
+                affected_files=changed_files,
+                previous_repair=base_state.pending_repair,
+            )
+        final_state = replace(outcome.state, current_round=next_round, pending_repair=pending_repair)
         save_res = self.wip_state_repo.save_state(final_state)
         if save_res.is_fail:
             return Result.fail(save_res.error or "Uloženie wip_state.json zlyhalo.", "IO_ERROR")
@@ -586,7 +689,6 @@ class LoopWorkflow:
         _write_manifest_atomic(iter_dir / _MANIFEST_NAME, manifest)
 
         # Krok 8: zápis round_audit (a prípadne wip_compaction) do append-only history.jsonl
-        changed_files = (*planned.created_files, *planned.modified_files, *planned.deleted_files)
         self.history_repo.append_round_audit(
             session=parsed.delta.session,
             round_number=parsed.delta.round,
@@ -610,6 +712,7 @@ class LoopWorkflow:
             )
         rep_res = self.history_repo.detect_repeated_error()
         repeated, rep_hash = (rep_res.unwrap()[0], rep_res.unwrap()[1]) if rep_res.is_ok else (False, None)
+        auto_repair_needed = (pending_repair is not None) and (not repeated)
 
         # Krok 9: inkrementálna obnova map.txt
         if self.refresh_map_callback is not None:
@@ -621,7 +724,7 @@ class LoopWorkflow:
         self.wip_state_repo.save_wip_txt(compile_wip_txt(final_state))
 
         # Krok 11: voliteľné vygenerovanie čerstvého balíka s round + 1
-        if self.pack_next_callback is not None:
+        if self.pack_next_callback is not None and not repeated:
             pack_res = self.pack_next_callback(parsed.delta.session, next_round)
             if pack_res.is_fail:
                 _LOG.warning("Generovanie ďalšieho balíka zlyhalo: %s", pack_res.error)
@@ -639,6 +742,9 @@ class LoopWorkflow:
             repeated_error_detected=repeated,
             repeated_error_hash=rep_hash,
             error_output=err_output,
+            auto_repair_needed=auto_repair_needed,
+            pending_repair=pending_repair,
+            error_code="TEST_FAILED" if not tests_passed else "",
         ))
 
     def rollback(self, iter_name: str | None = None, reason: str = "manual_rollback") -> Result[tuple[str, ...]]:

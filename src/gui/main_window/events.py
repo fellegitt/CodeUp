@@ -214,11 +214,11 @@ class MainWindowController:
         self.view.show_auto_continue_banner(self._auto_countdown_remaining)
 
     def _evaluate_auto_stop_reason(self, res: LoopResult) -> str:
-        if not res.tests_passed:
-            return "Testy zlyhali."
         if res.repeated_error_detected:
             return f"Detekované 2 zhodné error_hash chyby po sebe ({res.repeated_error_hash})."
-        if res.parsed.delta.questions:
+        if not res.tests_passed:
+            return "Testy zlyhali."
+        if res.parsed is not None and res.parsed.delta.questions:
             return "AI položila otázky vyžadujúce odpoveď."
         if not any(task.status != WipTaskStatus.DONE for task in res.wip_state.tasks):
             return "WIP je prázdny (žiadne otvorené úlohy)."
@@ -583,8 +583,22 @@ class MainWindowController:
             self.view.set_retry_paste_enabled(True)
             self._show_error("Otvorenie prehliadača", paste_res.error or "Vloženie balíka zlyhalo.")
 
+    def _trigger_auto_repair_pack(self, affected_files: tuple[str, ...]) -> None:
+        self._submit_bg(
+            "pack",
+            lambda _t: self.container.pack_workflow.pack_prompt(
+                "", affected_files, False, False, screenshot_paths=(), is_manual_round=False
+            ),
+            "Automatická oprava: balím opravný balík (round + 1)...",
+        )
+
     def _apply_loop_result(self, res: LoopResult) -> None:
-        self._last_test_targets = res.parsed.delta.tests
+        if res.parsed is not None:
+            self._last_test_targets = res.parsed.delta.tests
+        round_label = res.parsed.delta.round if res.parsed is not None else max(1, res.next_round - 1)
+        summary_text = res.parsed.delta.summary if res.parsed is not None else (
+            f"Chyba patchu ({res.error_code}): {res.error_output[:160]}"
+        )
         self._round_number = res.next_round
         self.view.set_undo_count(self.container.loop_workflow.backup_count())
         self._update_wip_badge(res.wip_state)
@@ -598,19 +612,28 @@ class MainWindowController:
                 f"Detekované 2 zhodné chyby po sebe (error_hash={res.repeated_error_hash}). Automatika zastavená.",
             )
         auto_stop_reason = self._evaluate_auto_stop_reason(res) if self._auto_mode_enabled else ""
-        if auto_stop_reason:
+        if auto_stop_reason and not res.auto_repair_needed:
             self._pause_auto_mode(f"Auto režim zastavený: {auto_stop_reason}")
         p = res.planned
-        status = "prešli" if res.tests_passed else "ZLYHALI (kód ostáva na disku, Rollback dostupný)"
-        self.view.set_status_text(
-            f"Kolo {res.parsed.delta.round}: +{len(p.created_files)}/~{len(p.modified_files)}/-{len(p.deleted_files)} | testy {status}."
-        )
+        if p is not None:
+            status = "prešli" if res.tests_passed else "ZLYHALI (kód ostáva na disku, Rollback dostupný)"
+            self.view.set_status_text(
+                f"Kolo {round_label}: +{len(p.created_files)}/~{len(p.modified_files)}/-{len(p.deleted_files)} | testy {status}."
+            )
+        else:
+            self.view.set_status_text(
+                f"Kolo {round_label}: patch zlyhal ({res.error_code or 'PATCH_ERROR'})."
+            )
         self.view.set_test_output(res.error_output or "Testy prešli.", failed=not res.tests_passed)
         if res.tests_passed:
             self.container.pack_workflow.clear_screenshots()
             self.view.prompt_edit.screenshot_strip.clear_screenshots()
             self.view.file_tree.clear_selection()
         self.handle_refresh_map()
+        if res.auto_repair_needed and not res.repeated_error_detected:
+            affected = res.pending_repair.affected_files if res.pending_repair is not None else ()
+            self._trigger_auto_repair_pack(affected)
+            return
         if self._auto_mode_enabled and not auto_stop_reason:
             self._start_auto_continue()
         should_review = (not self._auto_mode_enabled) or bool(auto_stop_reason) or (not res.tests_passed) or res.repeated_error_detected
@@ -618,10 +641,14 @@ class MainWindowController:
             diag = auto_stop_reason or (
                 f"Opakovaná chyba ({res.repeated_error_hash})" if res.repeated_error_detected else ""
             )
-            closed_tasks = tuple(
-                task.id
-                for task in res.parsed.delta.tasks
-                if task.status.strip().lower() == WipTaskStatus.DONE.value
+            closed_tasks = (
+                tuple(
+                    task.id
+                    for task in res.parsed.delta.tasks
+                    if task.status.strip().lower() == WipTaskStatus.DONE.value
+                )
+                if res.parsed is not None
+                else ()
             )
             review_questions = tuple(
                 ReviewQuestion(
@@ -645,7 +672,7 @@ class MainWindowController:
             )
             review_dlg = TurnReviewDialog(
                 TurnReviewInput(
-                    summary=res.parsed.delta.summary,
+                    summary=summary_text,
                     tests_passed=res.tests_passed,
                     test_details=res.error_output[:300] if res.error_output else "",
                     closed_tasks=closed_tasks,
