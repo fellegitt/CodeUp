@@ -236,10 +236,12 @@ class MainWindowView(QMainWindow):
         self.clipboard_scan_btn.toggled.connect(self._on_clipboard_scan_toggled)
 
         self.pack_btn = self._make_tool_btn(page, "pack", obj_name="primaryButton", icon_color="#FFFFFF")
+        self.retry_paste_btn = self._make_tool_btn(page, "refresh")
+        self.retry_paste_btn.setEnabled(False)
         self.audit_btn = self._make_tool_btn(page, "audit")
         self.apply_btn = self._make_tool_btn(page, "apply")
         self.undo_btn = self._make_tool_btn(page, "undo", obj_name="dangerButton", icon_color="#FFFFFF")
-        for btn in (self.clipboard_scan_btn, self.pack_btn, self.audit_btn, self.apply_btn, self.undo_btn):
+        for btn in (self.clipboard_scan_btn, self.pack_btn, self.retry_paste_btn, self.audit_btn, self.apply_btn, self.undo_btn):
             toolbar.addWidget(btn)
         layout.addLayout(toolbar)
 
@@ -315,6 +317,7 @@ class MainWindowView(QMainWindow):
         self.wip_panel.reject_proposal_requested.connect(self.signals.reject_proposal_requested.emit)
         self.questionnaire_panel.save_requested.connect(self.signals.save_questionnaire_requested.emit)
         self.pack_btn.clicked.connect(self.signals.pack_requested.emit)
+        self.retry_paste_btn.clicked.connect(self.signals.retry_paste_requested.emit)
         self.audit_btn.clicked.connect(self.signals.overview_audit_requested.emit)
         self.apply_btn.clicked.connect(self.signals.apply_clipboard_requested.emit)
         self.undo_btn.clicked.connect(self.signals.undo_requested.emit)
@@ -383,7 +386,8 @@ class MainWindowView(QMainWindow):
             self.copy_as_text_check: "Skopíruje prompt ako čistý text do schránky (vhodné pre webové chaty).",
             self.prompt_target_combo: "Výber cieľovej služby pre prilepenie promptu zo schránky (Gemini alebo AI Studio).",
             self.clipboard_scan_btn: "Zapne alebo vypne 1-sekundové automatické skenovanie schránky (vypnuté = sivé).",
-            self.pack_btn: "Zabalí zadanie, pravidlá, WIP, screenshoty a vybrané súbory do schránky (Ctrl+Shift+C).",
+            self.pack_btn: "Štart: zostaví čerstvý balík, otvorí zvolenú AI službu a bezpečne vloží cez Ctrl+V (Ctrl+Shift+C).",
+            self.retry_paste_btn: "Vložiť znova: zostaví čerstvý balík a znova sa pokúsi vložiť ho do prehliadača cez Ctrl+V.",
             self.audit_btn: "Pripraví Overview / Audit balenie projektu do schránky.",
             self.apply_btn: "Načíta AI odpoveď zo schránky, zvaliduje patch a uloží Undo snapshot (Ctrl+Shift+V).",
             self.undo_btn: "Obnoví pôvodný stav súborov z posledného Undo snapshotu.",
@@ -414,10 +418,16 @@ class MainWindowView(QMainWindow):
         tip = f"Obnoví pôvodný stav súborov z posledného Undo snapshotu (dostupné: {max(0, count)})."
         apply_tooltip(self.undo_btn, tip, self._tooltips_enabled)
 
+    def set_retry_paste_enabled(self, enabled: bool) -> None:
+        """Aktivuje alebo deaktivuje záložné tlačidlo Vložiť znova."""
+        self.retry_paste_btn.setEnabled(enabled)
+
     def set_busy(self, busy: bool, status_text: str = "") -> None:
         """Prepne zablokovanie akčných tlačidiel a povolí zrušenie počas behu úlohy."""
         for btn in (self.pack_btn, self.audit_btn, self.apply_btn, self.undo_btn, self.run_tests_btn):
             btn.setEnabled(not busy)
+        if busy:
+            self.retry_paste_btn.setEnabled(False)
         self.cancel_bg_btn.setEnabled(busy)
         if status_text:
             self.set_status_text(status_text)

@@ -5,6 +5,13 @@ from dataclasses import dataclass, field
 
 from src.domain.constants import (
     COMMAND_TIMEOUT_SEC,
+    DEFAULT_AI_STUDIO_TITLE_MATCH,
+    DEFAULT_AI_STUDIO_URL,
+    DEFAULT_GEMINI_TITLE_MATCH,
+    DEFAULT_GEMINI_URL,
+    DEFAULT_MAX_ATTACHMENTS,
+    DEFAULT_PASTE_DELAY_MS,
+    DEFAULT_PASTE_TIMEOUT_SEC,
     DEFAULT_PYTHON_VERSION,
     MAX_FILES,
     MAX_TOKENS_PER_FILE,
@@ -12,7 +19,7 @@ from src.domain.constants import (
     RULES_PATH,
     SCHEMA_VERSION,
 )
-from src.domain.enums import InstructionScope, PlatformType
+from src.domain.enums import InstructionScope, PlatformType, PromptTarget
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,3 +127,59 @@ class ProjectProfile:
             raise ValueError("python_version nesmie byť prázdna.")
         if self.schema_version < 1:
             raise ValueError("schema_version musí byť aspoň 1.")
+
+
+@dataclass(frozen=True, slots=True)
+class AiTargetProfile:
+    """Profil cieľovej AI služby pre bezpečné otvorenie a Ctrl+V."""
+
+    name: str
+    url: str
+    window_title_match: str
+    paste_delay_ms: int = DEFAULT_PASTE_DELAY_MS
+    timeout_sec: int = DEFAULT_PASTE_TIMEOUT_SEC
+    max_attachments: int = DEFAULT_MAX_ATTACHMENTS
+
+    def __post_init__(self) -> None:
+        if not self.name.strip():
+            raise ValueError("name profilu AI nesmie byť prázdny.")
+        if not self.url.strip().lower().startswith(("https://", "http://")):
+            raise ValueError("url profilu AI musí začínať na http:// alebo https://.")
+        if not self.window_title_match.strip():
+            raise ValueError("window_title_match nesmie byť prázdny.")
+        if self.paste_delay_ms < 0:
+            raise ValueError("paste_delay_ms nesmie byť záporné číslo.")
+        if self.timeout_sec <= 0:
+            raise ValueError("timeout_sec musí byť kladné číslo.")
+        if self.max_attachments <= 0:
+            raise ValueError("max_attachments musí byť kladné číslo.")
+
+
+def build_ai_target_profile(
+    target: PromptTarget,
+    gemini_url: str = DEFAULT_GEMINI_URL,
+    ai_studio_url: str = DEFAULT_AI_STUDIO_URL,
+    paste_delay_ms: int = DEFAULT_PASTE_DELAY_MS,
+    timeout_sec: int = DEFAULT_PASTE_TIMEOUT_SEC,
+    max_attachments: int = DEFAULT_MAX_ATTACHMENTS,
+) -> AiTargetProfile:
+    """Zostaví prednastavený profil cieľa AI podľa vybraného režimu."""
+    if target == PromptTarget.AI_STUDIO:
+        clean_url = ai_studio_url.strip() or DEFAULT_AI_STUDIO_URL
+        return AiTargetProfile(
+            name="AI Studio",
+            url=clean_url,
+            window_title_match=DEFAULT_AI_STUDIO_TITLE_MATCH,
+            paste_delay_ms=paste_delay_ms,
+            timeout_sec=timeout_sec,
+            max_attachments=max_attachments,
+        )
+    clean_url = gemini_url.strip() or DEFAULT_GEMINI_URL
+    return AiTargetProfile(
+        name="Gemini",
+        url=clean_url,
+        window_title_match=DEFAULT_GEMINI_TITLE_MATCH,
+        paste_delay_ms=paste_delay_ms,
+        timeout_sec=timeout_sec,
+        max_attachments=max_attachments,
+    )

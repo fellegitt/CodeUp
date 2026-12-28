@@ -12,14 +12,13 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from src.bootstrap import AppContainer, build_app_container
+from src.domain.models_project import AiTargetProfile, build_ai_target_profile
 from src.domain.models_wip import WipTask
 from src.domain.result import Result
+from src.gui.components.browser_paster import BrowserPaster
 from src.gui.components.clipboard_io import (
-    copy_prompt_files_to_clipboard,
-    copy_prompt_text_to_clipboard,
     extract_contract_summary,
     is_contract_payload,
-    open_ai_in_browser,
     read_ai_response_from_clipboard,
 )
 from src.gui.dialogs.instructions_dialog import InstructionsDialog
@@ -45,10 +44,23 @@ type _BgPayload = OpenProjectResult | MapAndOverviewResult | tuple[str, ...] | P
 class MainWindowController:
     """Radič udalostí 3-panelového hlavného okna bez priameho I/O a bez blokovania GUI."""
 
-    def __init__(self, container: AppContainer, view: MainWindowView, signals: MainWindowSignals) -> None:
+    def __init__(
+        self,
+        container: AppContainer,
+        view: MainWindowView,
+        signals: MainWindowSignals,
+        browser_paster: BrowserPaster | None = None,
+    ) -> None:
         self.container = container
         self.view = view
         self.signals = signals
+        self._browser_paster = browser_paster if browser_paster is not None else BrowserPaster(
+            ignored_hwnd_provider=lambda: int(self.view.winId()),
+            parent=self.view,
+        )
+        self._browser_paster.status_changed.connect(self.view.set_status_text)
+        self._browser_paster.manual_paste_required.connect(self._on_manual_paste_required)
+        self._browser_paster.paste_completed.connect(self._on_paste_completed)
         self._reset_session_state()
         self._wire_signals()
         self._wire_wip_signals()
@@ -80,6 +92,7 @@ class MainWindowController:
             lambda: self._submit_bg("git_select", lambda _t: self.container.project_workflow.get_git_modified_files(), "Načítavam zmeny z Gitu...")
         )
         s.pack_requested.connect(lambda: self.handle_pack(audit_mode=False))
+        s.retry_paste_requested.connect(self.handle_retry_paste)
         s.overview_audit_requested.connect(lambda: self.handle_pack(audit_mode=True))
         s.apply_clipboard_requested.connect(self.handle_apply_from_clipboard)
         s.undo_requested.connect(self.handle_undo)
@@ -213,8 +226,14 @@ class MainWindowController:
         self.view.prompt_edit.setPlainText(prompt)
         self.view.set_status_text("Opravný prompt a zlyhané súbory boli pripravené.")
 
+    def handle_retry_paste(self) -> None:
+        """Vždy zostaví čerstvý balík a znova spustí otvorenie prehliadača s Ctrl+V."""
+        self.view.set_retry_paste_enabled(False)
+        self.handle_pack(audit_mode=False)
+
     def handle_cancel_background(self) -> None:
-        """Zruší aktívnu background úlohu."""
+        """Zruší aktívnu background úlohu aj prebiehajúci automat vkladania."""
+        self._browser_paster.cancel()
         self.container.task_runner.cancel_all()
         self.view.set_busy(False, "Úloha na pozadí bola zrušená.")
 
@@ -373,27 +392,45 @@ class MainWindowController:
             (*blacklist.files, *blacklist.dirs, *blacklist.normalized_extensions())
         )
 
-    def _confirm_and_open_next_prompt(self, raw_payload: str) -> None:
+    def resolve_target_profile(self) -> AiTargetProfile:
+        """Vráti profil vybraného cieľa AI (Gemini alebo AI Studio)."""
+        target = self.view.selected_prompt_target()
+        cfg_res = self.container.project_workflow.load_config()
+        if cfg_res.is_ok:
+            stored = cfg_res.unwrap()
+            return build_ai_target_profile(
+                target,
+                gemini_url=stored.gemini_url,
+                ai_studio_url=stored.ai_studio_url,
+            )
+        return build_ai_target_profile(target)
+
+    def confirm_and_open_next_prompt(self, raw_payload: str) -> None:
+        """Po potvrdení vždy zostaví čerstvý balík a otvorí vybraný cieľ AI."""
         summary = extract_contract_summary(raw_payload)
         reply = QMessageBox.question(
             self.view,
             "Pokračovať v úlohe?",
-            f"Odpoveď bola spracovaná a uložená do WIP.\n\n{summary}\n\nSkopírovať prompt a otvoriť AI v prehliadači?",
+            f"Odpoveď bola spracovaná a uložená do WIP.\n\n{summary}\n\nZostaviť čerstvý balík a otvoriť AI v prehliadači?",
         )
         if reply != QMessageBox.StandardButton.Yes:
             return
-        cfg_res = self.container.project_workflow.load_config()
-        root_dir = Path(cfg_res.unwrap().profile.root_path) if cfg_res.is_ok else Path(".")
-        out_files = sorted((root_dir / ".codeup" / "out").glob("prompt_*.txt"))
-        if out_files:
-            copy_prompt_files_to_clipboard(out_files)
-        elif (root_dir / "prompt.txt").is_file():
-            copy_prompt_text_to_clipboard((root_dir / "prompt.txt").read_text(encoding="utf-8"))
-        ai_url = cfg_res.unwrap().gemini_url if cfg_res.is_ok else "https://gemini.google.com"
-        open_ai_in_browser(ai_url)
+        self.handle_pack(audit_mode=False)
+
+    def _confirm_and_open_next_prompt(self, raw_payload: str) -> None:
+        self.confirm_and_open_next_prompt(raw_payload)
+
+    def _on_manual_paste_required(self, message: str) -> None:
+        self.view.set_status_text(message)
+        self.view.set_retry_paste_enabled(True)
+
+    def _on_paste_completed(self, message: str) -> None:
+        self.view.set_status_text(message)
+        self.view.set_retry_paste_enabled(False)
 
     def shutdown(self) -> None:
-        """Čisto ukončí časovač, watcher a pracovné vlákno runnera."""
+        """Čisto ukončí automat vkladania, časovač, watcher a pracovné vlákno runnera."""
+        self._browser_paster.cancel()
         self._clipboard_timer.stop()
         self.view.file_tree.stop_watching()
         self.container.task_runner.shutdown(wait=True)
@@ -489,16 +526,16 @@ class MainWindowController:
         self.view.set_status_text("Mapa projektu a docs/OVERVIEW.md boli aktualizované.")
 
     def _apply_pack_result(self, res: PackResult) -> None:
+        profile = self.resolve_target_profile()
         if self.view.copy_as_text_check.isChecked():
-            clip_res = copy_prompt_text_to_clipboard("\n\n".join(part.content for part in res.bundle.parts))
-            msg = f"Skopírovaný text promptu ({clip_res.unwrap()} znakov) do schránky." if clip_res.is_ok else ""
+            payload_text = "\n\n".join(part.content for part in res.bundle.parts)
+            paste_res = self._browser_paster.start_paste(profile, text=payload_text)
         else:
-            clip_res = copy_prompt_files_to_clipboard(res.written_paths, extra_files=res.screenshot_paths)
-            msg = f"Skopírovaných {clip_res.unwrap()} súborov do schránky." if clip_res.is_ok else ""
-        if clip_res.is_fail:
-            self._show_error("Schránka", clip_res.error or "Kopírovanie do schránky zlyhalo.")
-            return
-        self.view.set_status_text(msg)
+            files = (*res.written_paths, *res.screenshot_paths)
+            paste_res = self._browser_paster.start_paste(profile, file_paths=files)
+        if paste_res.is_fail:
+            self.view.set_retry_paste_enabled(True)
+            self._show_error("Otvorenie prehliadača", paste_res.error or "Vloženie balíka zlyhalo.")
 
     def _apply_patch_result(self, res: ApplyResult) -> None:
         self._last_test_targets = res.test_targets

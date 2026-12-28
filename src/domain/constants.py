@@ -37,6 +37,11 @@ DEFAULT_RULES_PATH: Final[str] = "rules/default_coding_rules.md"
 OVERVIEW_DOC_PATH: Final[str] = ".codeup/docs/OVERVIEW.md"
 DEFAULT_GEMINI_URL: Final[str] = "https://gemini.google.com/app"
 DEFAULT_AI_STUDIO_URL: Final[str] = "https://aistudio.google.com/"
+DEFAULT_GEMINI_TITLE_MATCH: Final[str] = "Gemini"
+DEFAULT_AI_STUDIO_TITLE_MATCH: Final[str] = "AI Studio"
+DEFAULT_PASTE_DELAY_MS: Final[int] = 1500
+DEFAULT_PASTE_TIMEOUT_SEC: Final[int] = 20
+DEFAULT_MAX_ATTACHMENTS: Final[int] = 10
 
 SUPPORTED_MANIFEST_FILES: Final[tuple[str, ...]] = (
     "pyproject.toml",

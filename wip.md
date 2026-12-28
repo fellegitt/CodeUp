@@ -1,8 +1,8 @@
-# CodeUp WIP – Krok 2
+# CodeUp WIP – Krok 3
 
 ## Stav kroku
-- Krok 2: Bezpečnosť ciest a príkazov, transakčný manifest a stabilizačné opravy
-- Stav: Implementované zostávajúce časti Kroku 2 (čaká na používateľské potvrdenie a plnú verifikáciu).
+- Krok 3: Štart cyklu, profily prehliadača (Gemini/AI Studio) a bezpečné Ctrl+V
+- Stav: Implementované (čaká na ručný test v prehliadači a post-commit schválenie).
 
 ## Hotové zmeny
 - `src/utils/path_utils.py`: Ochrana chránených ciest (.git, .codeup, .venv, venv), normalizácia Windows segmentov, zákaz symlinkov, validácia testovacích cieľov.
@@ -27,10 +27,18 @@
 ## Schválené odchýlky voči plan.md
 - Kým nie je implementovaný Krok 3/4, `project_fs_repo.py` obsahuje samostatné `validate_manifest_payload` a `detect_rollback_conflicts`, aby sa zabránilo neovereným importom signatúr z `fs_atomic.py`.
 
-## Návrhy pre Krok 3
-- Implementovať `src/gui/components/browser_paster.py` s `QTimer` bez `time.sleep` a vymeniteľným Win32 adaptérom.
-- Opraviť prepínanie Gemini / AI Studio a `confirm_and_open_next_prompt` (vždy čerstvý balík).
-- Pridať tlačidlá Štart a Vložiť znova.
+## Hotové zmeny Kroku 3
+- `src/domain/constants.py` a `src/domain/models_project.py`: pridaný `AiTargetProfile` a `build_ai_target_profile` pre Gemini a AI Studio (`name`, `url`, `window_title_match`, `paste_delay_ms`, `timeout_sec`, `max_attachments`).
+- `src/gui/components/browser_paster.py`: neblokujúci `QTimer` stavový automat (200 ms polling bez `time.sleep`), SHA-256 registrácia pred zápisom do schránky, vymeniteľný `Win32AdapterProtocol`, `Win32BrowserAdapter` cez `ctypes` odosielajúci výhradne `Ctrl+V` bez `Enter`, bezpečný fallback mimo Windows.
+- `src/gui/main_window/signals.py`, `view.py`, `events.py`: tlačidlo `Vložiť znova` (SVG `QToolButton`), aktualizované slovenské tooltipy pre `Štart (Ctrl+Shift+C)` a `Vložiť znova`, opravené prepínanie Gemini / AI Studio a `confirm_and_open_next_prompt` tak, aby sa vždy zostavil čerstvý balík.
+- `tests/test_browser_paster.py`: deterministické unit testy s falošným Win32 adaptérom.
+
+## Presný postup ručného testovania (plan.md Krok 3)
+1. Spusti CodeUp, otvor projekt a vyber 2+ súbory (príp. prilož screenshot).
+2. Prepni cieľ AI na **Gemini** a spusti **Štart** klikom aj klávesovou skratkou `Ctrl+Shift+C`: over, že sa otvorí Gemini, balík sa vloží cez `Ctrl+V` a **nikdy** sa neodošle `Enter`.
+3. Prepni cieľ AI na **AI Studio** a spusti **Štart**: over, že sa otvorí AI Studio (nie Gemini).
+4. Zopakuj štart a počas čakania (`paste_delay_ms`) prepni do iného okna (napr. editor): over, že sa neodošle žiadny kláves, zobrazí sa `Vlož ručne cez Ctrl+V` a aktivuje sa tlačidlo `Vložiť znova`.
+5. Klikni `Vložiť znova`: over, že sa zostaví čerstvý balík a znova sa spustí bezpečné vloženie.
 
 ## Odpovede z post-commit dialógu
 - (čaká na vyplnenie)
@@ -42,3 +50,9 @@
   - Zaviesť browser_paster.py s QTimer bez time.sleep: Áno
   - Pridať tlačidlá Štart a Vložiť znova: Áno
   - Skontrolovať SLOC v events.py po odstránení z baseline: Áno
+
+### Post-commit odpovede (2026-12-28 09:30:36)
+- Gemini + AI Studio prepínanie: Nie
+- Ctrl+V bez Enter: Nie
+- Zrušenie pri zmene okna: Nie
+- Poznámka: -

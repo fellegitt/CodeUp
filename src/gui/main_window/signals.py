@@ -28,6 +28,7 @@ class MainWindowSignals(QObject):
     auto_select_wip_requested = Signal()
     git_select_requested = Signal()
     pack_requested = Signal()
+    retry_paste_requested = Signal()
     overview_audit_requested = Signal()
     apply_clipboard_requested = Signal()
     undo_requested = Signal()
