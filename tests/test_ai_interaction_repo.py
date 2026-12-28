@@ -19,13 +19,14 @@ from src.repositories.ai_interaction_repo import (
 )
 from src.bootstrap import build_app_container
 from src.domain.models_patch import TestResult
-from src.domain.models_prompt import PromptBundle, PromptPart
 from src.gui.main_window.events import MainWindowController
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.main_window.view import MainWindowView
 from src.repositories.config_repo import StoredProjectConfig
 from src.repositories.history_repo import HistoryRepository
 from src.repositories.wip_repo import WipStateRepository
+from src.services.context_budgeter import BudgetedPromptResult
+from src.services.prompt_splitter import PromptPart
 from src.workflows.loop_workflow import LoopWorkflow
 from src.workflows.pack_workflow import PackResult, PackWorkflow
 from src.workflows.verify_workflow import VerifyWorkflow
@@ -354,7 +355,24 @@ def test_events_controller_logs_send_and_receive_phases(tmp_path: Path, monkeypa
         secret_payload = "SECRET_PROMPT_CONTENT_NEVER_IN_LOG"
         out_file.write_text(secret_payload, encoding="utf-8")
         pack_res = PackResult(
-            bundle=PromptBundle(parts=(PromptPart(part_number=1, total_parts=1, content=secret_payload, estimated_tokens=10),)),
+            bundle=BudgetedPromptResult(
+                parts=(
+                    PromptPart(
+                        filename="prompt_01.txt",
+                        index=1,
+                        content=secret_payload,
+                        token_count=10,
+                        included_files=("src/app.py",),
+                    ),
+                ),
+                total_tokens=10,
+                included_files=("src/app.py",),
+                dropped_files=(),
+                attached_binary_files=(),
+                screenshot_paths=(),
+                maintenance_files=(),
+                total_attachments=1,
+            ),
             written_paths=(out_file,),
             prompt_text="Uprav modul",
             selected_files=("src/app.py",),
