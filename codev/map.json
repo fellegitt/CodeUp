@@ -4,9 +4,9 @@
   "stats": {
     "files_count": 144,
     "py_count": 113,
-    "total_loc": 24392,
+    "total_loc": 24394,
     "max_cc": 54,
-    "avg_cc": 10.17
+    "avg_cc": 9.81
   },
   "files": {
     ".gitignore": {
@@ -820,9 +820,9 @@
     },
     "src/gui/main_window/events.py": {
       "fp": "",
-      "loc": 821,
-      "cc": 39,
-      "updated_at": "2026-12-28T14:13:46",
+      "loc": 832,
+      "cc": 19,
+      "updated_at": "2026-12-28T14:53:02",
       "imports": [
         "src/background/task_runner.py",
         "src/bootstrap.py",
@@ -1410,9 +1410,9 @@
     },
     "src/services/wip_state_engine.py": {
       "fp": "",
-      "loc": 633,
-      "cc": 20,
-      "updated_at": "2026-12-28T12:37:03",
+      "loc": 608,
+      "cc": 14,
+      "updated_at": "2026-12-28T14:53:02",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -1549,9 +1549,9 @@
     },
     "src/workflows/pack_workflow.py": {
       "fp": "",
-      "loc": 444,
-      "cc": 37,
-      "updated_at": "2026-12-28T13:18:24",
+      "loc": 460,
+      "cc": 22,
+      "updated_at": "2026-12-28T14:53:02",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",

@@ -232,6 +232,18 @@ class PackWorkflow:
         )
         return Result.ok((updated, wip_txt, wip_empty))
 
+    def _read_single_candidate(self, norm: str) -> Result[AttachmentCandidate | None]:
+        if self.project_root is None:
+            read_res = self.fs_repo.read_file(norm)
+            return Result.ok(AttachmentCandidate(rel_path=norm, content=read_res.unwrap()) if read_res.is_ok else None)
+        target = self.project_root / norm
+        try:
+            if target.is_file():
+                return Result.ok(AttachmentCandidate(rel_path=norm, raw_bytes=target.read_bytes()))
+        except OSError as exc:
+            return Result.fail(f"Chyba čítania súboru {norm}: {exc}", "IO_ERROR")
+        return Result.ok(None)
+
     def _collect_candidates(self, rel_paths: Sequence[str]) -> Result[tuple[AttachmentCandidate, ...]]:
         items: list[AttachmentCandidate] = []
         seen: set[str] = set()
@@ -246,17 +258,12 @@ class PackWorkflow:
             if not norm or norm in seen:
                 continue
             seen.add(norm)
-            if self.project_root is not None:
-                target = self.project_root / norm
-                try:
-                    if target.is_file():
-                        items.append(AttachmentCandidate(rel_path=norm, raw_bytes=target.read_bytes()))
-                except OSError as exc:
-                    return Result.fail(f"Chyba čítania súboru {norm}: {exc}", "IO_ERROR")
-                continue
-            read_res = self.fs_repo.read_file(norm)
-            if read_res.is_ok:
-                items.append(AttachmentCandidate(rel_path=norm, content=read_res.unwrap()))
+            item_res = self._read_single_candidate(norm)
+            if item_res.is_fail:
+                return Result.fail(item_res.error or "Chyba čítania súboru.", item_res.error_code or "IO_ERROR")
+            candidate = item_res.unwrap()
+            if candidate is not None:
+                items.append(candidate)
         return Result.ok(tuple(items))
 
     def _filter_existing_binaries(self, rel_paths: Sequence[str]) -> tuple[str, ...]:
@@ -300,27 +307,13 @@ class PackWorkflow:
         listed = self.list_screenshots()
         return listed.unwrap() if listed.is_ok else ()
 
-    def pack_prompt(
+    def _resolve_prompt_and_files(
         self,
         user_prompt: str,
-        selected_files: Sequence[str] | None = None,
-        audit_mode: bool = False,
-        include_overview: bool = True,
-        screenshot_paths: Sequence[Path] | None = None,
-        need_files: Sequence[str] | None = None,
-        is_manual_round: bool = True,
-    ) -> Result[PackResult]:
-        """Zostaví kontextový balík v 7-krokovom poradí cez context_budgeter a zapíše ho na disk."""
-        _ = (audit_mode, include_overview)
-        cfg_res = self.config_repo.load_config()
-        if cfg_res.is_fail:
-            return Result.fail(cfg_res.error or "Chyba načítania konfigurácie.", cfg_res.error_code or "CONFIG_ERROR")
-        profile = cfg_res.unwrap().profile
-        global_cfg = self._load_global_config()
-        wip_res = self._prepare_wip_state()
-        if wip_res.is_fail:
-            return Result.fail(wip_res.error or "Chyba WIP stavu.", wip_res.error_code or "WIP_STATE_ERROR")
-        engine_state, wip_txt, wip_empty = wip_res.unwrap()
+        selected_files: Sequence[str] | None,
+        engine_state: WipEngineState,
+        wip_empty: bool,
+    ) -> tuple[str, tuple[str, ...], bool]:
         pending_repair = engine_state.pending_repair
         runtime_errors = self._load_runtime_errors()
         clean_prompt = user_prompt.strip()
@@ -339,17 +332,61 @@ class PackWorkflow:
             priority_selected = tuple(selected_files or ())
         if runtime_errors:
             rt_prompt = _format_runtime_errors_prompt(runtime_errors)
-            clean_prompt = (
-                rt_prompt
-                if not clean_prompt
-                else f"{rt_prompt}\n\n---\n{clean_prompt}"
+            clean_prompt = rt_prompt if not clean_prompt else f"{rt_prompt}\n\n---\n{clean_prompt}"
+        return clean_prompt, priority_selected, is_repair
+
+    def _persist_pack_result(
+        self,
+        budgeted: BudgetedPromptResult,
+        shots: tuple[Path, ...],
+        round_number: int,
+        is_repair: bool,
+    ) -> Result[PackResult]:
+        part_texts = [part.content for part in budgeted.parts]
+        write_res = self.fs_repo.write_prompt_pack(part_texts)
+        if write_res.is_fail:
+            return Result.fail(write_res.error or "Zápis promptov zlyhal.", write_res.error_code or "IO_ERROR")
+        txt_res = self.fs_repo.write_file(PROMPT_FILE_PATH, "\n\n".join(part_texts))
+        return Result.ok(
+            PackResult(
+                bundle=budgeted,
+                written_paths=write_res.unwrap(),
+                selected_files=budgeted.included_files,
+                screenshot_paths=shots,
+                prompt_txt_path=txt_res.unwrap() if txt_res.is_ok else None,
+                attached_binary_files=self._filter_existing_binaries(budgeted.attached_binary_files),
+                dropped_files=budgeted.dropped_files,
+                warnings=budgeted.warnings,
+                round_number=round_number,
+                is_repair=is_repair,
             )
+        )
 
-        map_res = self.map_repo.load_map()
-        map_text = map_res.unwrap() if map_res.is_ok else ""
+    def pack_prompt(
+        self,
+        user_prompt: str,
+        selected_files: Sequence[str] | None = None,
+        audit_mode: bool = False,
+        include_overview: bool = True,
+        screenshot_paths: Sequence[Path] | None = None,
+        need_files: Sequence[str] | None = None,
+        is_manual_round: bool = True,
+    ) -> Result[PackResult]:
+        """Zostaví kontextový balík v 7-krokovom poradí cez context_budgeter a zapíše ho na disk."""
+        _ = (audit_mode, include_overview)
+        cfg_res = self.config_repo.load_config()
+        if cfg_res.is_fail:
+            return Result.fail(cfg_res.error or "Chyba načítania konfigurácie.", cfg_res.error_code or "CONFIG_ERROR")
+        wip_res = self._prepare_wip_state()
+        if wip_res.is_fail:
+            return Result.fail(wip_res.error or "Chyba WIP stavu.", wip_res.error_code or "WIP_STATE_ERROR")
+        profile = cfg_res.unwrap().profile
+        global_cfg = self._load_global_config()
+        engine_state, wip_txt, wip_empty = wip_res.unwrap()
+        clean_prompt, priority_selected, is_repair = self._resolve_prompt_and_files(
+            user_prompt, selected_files, engine_state, wip_empty
+        )
         shots = self._resolve_screenshots(screenshot_paths)
-        maint_candidates = self._scan_maintenance_candidates() if (is_manual_round and wip_empty) else ()
-
         manual_res = self._collect_candidates(priority_selected)
         if manual_res.is_fail:
             return Result.fail(manual_res.error or "Neplatná cesta prílohy.", manual_res.error_code or "INVALID_PATH")
@@ -359,56 +396,35 @@ class PackWorkflow:
         need_res = self._collect_candidates(need_files or ())
         if need_res.is_fail:
             return Result.fail(need_res.error or "Neplatná need_files cesta.", need_res.error_code or "INVALID_PATH")
-
-        budget_input = ContextBudgetInput(
-            user_request=clean_prompt,
-            global_manifest=global_cfg.global_manifest,
-            global_sections=_enabled_sections(global_cfg.global_sections),
-            project_manifest=profile.project_manifest,
-            project_sections=_enabled_sections(profile.project_sections),
-            wip_text=wip_txt,
-            map_text=map_text,
-            manual_files=manual_res.unwrap(),
-            wip_priority_files=wip_files_res.unwrap(),
-            need_files=need_res.unwrap(),
-            maintenance_candidates=maint_candidates,
-            screenshot_paths=tuple(p.name for p in shots),
-            is_manual_round=is_manual_round,
-            wip_is_empty=wip_empty,
-            limits=BudgetLimits(
-                target_tokens_per_part=PROMPT_TARGET_TOKENS,
-                hard_max_tokens_per_part=PROMPT_HARD_MAX_TOKENS,
-                bundle_max_tokens=PROMPT_BUNDLE_MAX_TOKENS,
-                wip_max_tokens=WIP_MAX_TOKENS,
-                max_attachments=PROMPT_MAX_ATTACHMENTS,
-                chars_per_token=DEFAULT_TOKEN_COEFFICIENT,
-            ),
-        )
-        budget_res = build_budgeted_prompt(budget_input)
-        if budget_res.is_fail:
-            return Result.fail(budget_res.error or "Zostavenie balíka zlyhalo.", budget_res.error_code or "BUDGET_ERROR")
-        budgeted = budget_res.unwrap()
-        part_texts = [part.content for part in budgeted.parts]
-        write_res = self.fs_repo.write_prompt_pack(part_texts)
-        if write_res.is_fail:
-            return Result.fail(write_res.error or "Zápis promptov zlyhal.", write_res.error_code or "IO_ERROR")
-        written = write_res.unwrap()
-        txt_res = self.fs_repo.write_file(PROMPT_FILE_PATH, "\n\n".join(part_texts))
-        prompt_txt_path = txt_res.unwrap() if txt_res.is_ok else None
-        return Result.ok(
-            PackResult(
-                bundle=budgeted,
-                written_paths=written,
-                selected_files=budgeted.included_files,
-                screenshot_paths=shots,
-                prompt_txt_path=prompt_txt_path,
-                attached_binary_files=self._filter_existing_binaries(budgeted.attached_binary_files),
-                dropped_files=budgeted.dropped_files,
-                warnings=budgeted.warnings,
-                round_number=engine_state.current_round,
-                is_repair=is_repair,
+        budget_res = build_budgeted_prompt(
+            ContextBudgetInput(
+                user_request=clean_prompt,
+                global_manifest=global_cfg.global_manifest,
+                global_sections=_enabled_sections(global_cfg.global_sections),
+                project_manifest=profile.project_manifest,
+                project_sections=_enabled_sections(profile.project_sections),
+                wip_text=wip_txt,
+                map_text=self.map_repo.load_map().unwrap_or(""),
+                manual_files=manual_res.unwrap(),
+                wip_priority_files=wip_files_res.unwrap(),
+                need_files=need_res.unwrap(),
+                maintenance_candidates=self._scan_maintenance_candidates() if (is_manual_round and wip_empty) else (),
+                screenshot_paths=tuple(p.name for p in shots),
+                is_manual_round=is_manual_round,
+                wip_is_empty=wip_empty,
+                limits=BudgetLimits(
+                    target_tokens_per_part=PROMPT_TARGET_TOKENS,
+                    hard_max_tokens_per_part=PROMPT_HARD_MAX_TOKENS,
+                    bundle_max_tokens=PROMPT_BUNDLE_MAX_TOKENS,
+                    wip_max_tokens=WIP_MAX_TOKENS,
+                    max_attachments=PROMPT_MAX_ATTACHMENTS,
+                    chars_per_token=DEFAULT_TOKEN_COEFFICIENT,
+                ),
             )
         )
+        if budget_res.is_fail:
+            return Result.fail(budget_res.error or "Zostavenie balíka zlyhalo.", budget_res.error_code or "BUDGET_ERROR")
+        return self._persist_pack_result(budget_res.unwrap(), shots, engine_state.current_round, is_repair)
 
     def estimate_file_tokens(self, rel_paths: Sequence[str]) -> dict[str, int]:
         """Odhadne tokeny súborov s cache podľa mtime_ns a veľkosti."""

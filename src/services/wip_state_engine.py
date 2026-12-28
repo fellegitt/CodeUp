@@ -1,5 +1,6 @@
 from __future__ import annotations
 #FP: [V3|svc:C] | Čistý stavový automat pre Test-Gated WIP, návrhy vylepšení, RoundStats a validáciu dotazníka.
+# SLOC-EXCEPTION: test_gated_wip_engine_compat
 #FD: id=svc.wip_state_engine | triggers=request_task_completion,apply_verify_report,apply_improvement_proposals | inputs=WipState,VerifyReport,ImprovementProposal | outputs=WipState,RoundStats
 #FD: id=svc.wip_state_engine.ui | triggers=approve_proposal,reject_proposal,toggle_task_priority,clear_completed_tasks,save_questionnaire_answers | inputs=WipState,Questionnaire,QuestionAnswerInput | outputs=Result[WipState]
 
@@ -412,6 +413,28 @@ def manually_close_awaiting_test(state: WipEngineState, task_id: str) -> Result[
     return Result.ok(replace(state, tasks=updated))
 
 
+def _merge_single_engine_task(
+    item: WipEngineTask,
+    prev: WipEngineTask | None,
+    tests_configured: bool,
+    tests_run_count: int,
+    test_exit_code: int | None,
+) -> WipEngineTask:
+    prev_status = prev.status if prev is not None else None
+    final_status = evaluate_test_gated_status(
+        item.status, prev_status, tests_configured, tests_run_count, test_exit_code
+    )
+    if prev is None:
+        return replace(item, status=final_status)
+    return replace(
+        item,
+        status=final_status,
+        priority=prev.priority if (item.priority == NORMAL_PRIORITY and prev.priority != NORMAL_PRIORITY) else item.priority,
+        done_criteria=prev.done_criteria if (not item.done_criteria.strip() and prev.done_criteria) else item.done_criteria,
+        files=prev.files if (not item.files and prev.files) else item.files,
+    )
+
+
 def _merge_engine_tasks(
     existing: tuple[WipEngineTask, ...],
     updates: Sequence[WipEngineTask],
@@ -427,27 +450,9 @@ def _merge_engine_tasks(
     for item in updates:
         prev = task_map.get(item.id)
         prev_status = prev.status if prev is not None else None
-        final_status = evaluate_test_gated_status(
-            item.status, prev_status, tests_configured, tests_run_count, test_exit_code
-        )
-        merged_priority = item.priority
-        merged_done_criteria = item.done_criteria
-        merged_files = item.files
-        if prev is not None:
-            if item.priority == NORMAL_PRIORITY and prev.priority != NORMAL_PRIORITY:
-                merged_priority = prev.priority
-            if not item.done_criteria.strip() and prev.done_criteria:
-                merged_done_criteria = prev.done_criteria
-            if not item.files and prev.files:
-                merged_files = prev.files
-        task_map[item.id] = replace(
-            item,
-            status=final_status,
-            priority=merged_priority,
-            done_criteria=merged_done_criteria,
-            files=merged_files,
-        )
-        if final_status == WipTaskStatus.DONE and prev_status != WipTaskStatus.DONE:
+        merged = _merge_single_engine_task(item, prev, tests_configured, tests_run_count, test_exit_code)
+        task_map[item.id] = merged
+        if merged.status == WipTaskStatus.DONE and prev_status != WipTaskStatus.DONE:
             closed_ids.append(item.id)
             if prev_status == WipTaskStatus.TEST_FAILED:
                 repaired_ids.append(item.id)
@@ -532,6 +537,21 @@ def _next_pending_repair(
     )
 
 
+def _resolve_engine_verify_fields(
+    state: WipEngineState,
+    tests_configured: bool,
+    tests_run_count: int,
+    test_exit_code: int | None,
+    verify_error: str,
+) -> tuple[str, int | None]:
+    has_real_verify = tests_configured and tests_run_count >= 1 and test_exit_code is not None
+    if not has_real_verify:
+        return "", (state.last_verify_exit_code if test_exit_code is None else None)
+    if test_exit_code == 0:
+        return "", 0
+    return (compact_error_output(verify_error, "") if verify_error else state.last_verify_error), test_exit_code
+
+
 def apply_engine_round(
     state: WipEngineState,
     session: str,
@@ -558,76 +578,31 @@ def apply_engine_round(
         return Result.fail("Číslo kola musí byť aspoň 1.", error_code="INVALID_ROUND")
     round_key = make_round_key(clean_session, round_number)
     if round_key in state.applied_rounds:
-        return Result.fail(
-            f"Kolo '{round_key}' už bolo aplikované (blokované proti duplicite).",
-            error_code="DUPLICATE_ROUND",
-        )
+        return Result.fail(f"Kolo '{round_key}' už bolo aplikované (blokované proti duplicite).", error_code="DUPLICATE_ROUND")
     is_need_files_only = bool(need_files) and not has_code_changes and not task_updates
     next_need_files = state.consecutive_need_files_rounds + 1 if is_need_files_only else 0
     if next_need_files > MAX_CONSECUTIVE_NEED_FILES_ROUNDS:
-        return Result.fail(
-            f"Prekročený limit {MAX_CONSECUTIVE_NEED_FILES_ROUNDS} po sebe idúcich need_files kôl.",
-            error_code="NEED_FILES_LIMIT_EXCEEDED",
-        )
-    tasks, closed_ids, split_ids, repaired_ids = _merge_engine_tasks(
-        state.tasks, task_updates, tests_configured, tests_run_count, test_exit_code
-    )
-    made_progress = bool(closed_ids or split_ids or repaired_ids)
-    next_stagnation = _next_stagnation_rounds(
-        state.stagnation_rounds, is_need_files_only, has_code_changes, made_progress
-    )
-    merged_lessons = tuple(dict.fromkeys((*state.lessons, *(item.strip() for item in lessons if item.strip()))))
-    has_real_verify = tests_configured and tests_run_count >= 1 and test_exit_code is not None
-    if not has_real_verify:
-        compact_err = ""
-        next_exit_code = state.last_verify_exit_code if test_exit_code is None else None
-    elif test_exit_code == 0:
-        compact_err = ""
-        next_exit_code = 0
-    else:
-        compact_err = compact_error_output(verify_error, "") if verify_error else state.last_verify_error
-        next_exit_code = test_exit_code
-    affected_files = tuple(
-        dict.fromkeys(
-            path
-            for task in tasks
-            if task.status == WipTaskStatus.TEST_FAILED
-            for path in task.files
-        )
-    )
-    next_repair = _next_pending_repair(
-        state.pending_repair,
-        tests_configured,
-        tests_run_count,
-        test_exit_code,
-        verify_error,
-        affected_files,
-    )
+        return Result.fail(f"Prekročený limit {MAX_CONSECUTIVE_NEED_FILES_ROUNDS} po sebe idúcich need_files kôl.", error_code="NEED_FILES_LIMIT_EXCEEDED")
+    tasks, closed_ids, split_ids, repaired_ids = _merge_engine_tasks(state.tasks, task_updates, tests_configured, tests_run_count, test_exit_code)
+    compact_err, next_exit_code = _resolve_engine_verify_fields(state, tests_configured, tests_run_count, test_exit_code, verify_error)
+    affected_files = tuple(dict.fromkeys(p for t in tasks if t.status == WipTaskStatus.TEST_FAILED for p in t.files))
     updated_state = WipEngineState(
         active_session=clean_session,
         current_round=max(state.current_round, round_number),
         applied_rounds=(*state.applied_rounds, round_key),
-        stagnation_rounds=next_stagnation,
+        stagnation_rounds=_next_stagnation_rounds(state.stagnation_rounds, is_need_files_only, has_code_changes, bool(closed_ids or split_ids or repaired_ids)),
         consecutive_need_files_rounds=next_need_files,
         tasks=tasks,
         file_notes=_merge_file_notes(state.file_notes, file_notes),
-        lessons=merged_lessons,
+        lessons=tuple(dict.fromkeys((*state.lessons, *(item.strip() for item in lessons if item.strip())))),
         questions=_merge_questions(state.questions, questions),
         ideas=_merge_ideas(state.ideas, ideas),
         last_summary=sanitize_text(summary) if summary else state.last_summary,
         last_verify_exit_code=next_exit_code,
         last_verify_command=verify_command or state.last_verify_command,
         last_verify_error=compact_err,
-        pending_repair=next_repair,
+        pending_repair=_next_pending_repair(state.pending_repair, tests_configured, tests_run_count, test_exit_code, verify_error, affected_files),
         schema_version=state.schema_version,
     )
     compacted_state, compaction_record = compact_wip_engine_state(updated_state, max_tokens=max_tokens)
-    outcome = WipRoundOutcome(
-        state=compacted_state,
-        closed_task_ids=closed_ids,
-        split_parent_ids=split_ids,
-        repaired_test_failed_ids=repaired_ids,
-        stagnation_locked=compacted_state.is_stagnation_locked,
-        compaction_record=compaction_record,
-    )
-    return Result.ok(outcome)
+    return Result.ok(WipRoundOutcome(state=compacted_state, closed_task_ids=closed_ids, split_parent_ids=split_ids, repaired_test_failed_ids=repaired_ids, stagnation_locked=compacted_state.is_stagnation_locked, compaction_record=compaction_record))

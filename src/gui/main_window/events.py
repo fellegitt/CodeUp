@@ -45,7 +45,7 @@ from src.workflows.verify_workflow import VerifyResult
 
 if TYPE_CHECKING:
     from src.background.task_runner import CancelToken
-    from src.domain.models_project import BlacklistConfig
+    from src.domain.models_project import BlacklistConfig, StoredProjectConfig
 
 _LOG = logging.getLogger(__name__)
 _AUTO_MODE_WARNING = (
@@ -396,7 +396,9 @@ class MainWindowController:
         if save_res.is_fail:
             self._show_error("Nastavenia", save_res.error or "Uloženie nastavení zlyhalo.")
             return
-        saved_cfg = save_res.unwrap()
+        self._apply_saved_settings(save_res.unwrap(), payload.show_tooltips)
+
+    def _apply_saved_settings(self, saved_cfg: StoredProjectConfig, show_tooltips: bool) -> None:
         accent_color = saved_cfg.profile.accent_color
         if not accent_color:
             self.view.apply_accent_theme(accent_color)
@@ -407,7 +409,7 @@ class MainWindowController:
         )
         self._refresh_recent_projects_menu(saved_cfg.profile.root_path, accent_color)
         self._apply_blacklist_to_tree(saved_cfg.profile.blacklist)
-        self.view.set_tooltips_enabled(payload.show_tooltips)
+        self.view.set_tooltips_enabled(show_tooltips)
         self._update_budget_meter()
         self.view.set_status_text("Nastavenia projektu a blacklist boli uložené.")
         self.handle_refresh_map()
@@ -523,21 +525,23 @@ class MainWindowController:
             ),
         )
 
+    def _handle_bg_failure(self, op_name: str, err_msg: str) -> None:
+        if op_name in ("apply", "clipboard_apply", "pack", "verify"):
+            self._auto_consecutive_failures += 1
+            if self._auto_mode_enabled:
+                self._pause_auto_mode(f"Auto pokračovanie pozastavené: chyba {op_name} ({err_msg}).")
+        if op_name == "verify" and self._active_test_dialog is not None:
+            self._active_test_dialog.set_finished(None, error_message=err_msg)
+        self.view.set_status_text(err_msg)
+        self._show_error("Operácia zlyhala", err_msg)
+
     def _on_background_result(self, bg_result: BackgroundTaskResult) -> None:
         self._active_bg_ops = max(0, self._active_bg_ops - 1)
         op_name = bg_result.op_name
         result: Result[_BgPayload] = bg_result.result
         try:
             if result.is_fail:
-                err_msg = result.error or "Operácia zlyhala."
-                if op_name in ("apply", "clipboard_apply", "pack", "verify"):
-                    self._auto_consecutive_failures += 1
-                    if self._auto_mode_enabled:
-                        self._pause_auto_mode(f"Auto pokračovanie pozastavené: chyba {op_name} ({err_msg}).")
-                if op_name == "verify" and self._active_test_dialog is not None:
-                    self._active_test_dialog.set_finished(None, error_message=err_msg)
-                self.view.set_status_text(err_msg)
-                self._show_error("Operácia zlyhala", err_msg)
+                self._handle_bg_failure(op_name, result.error or "Operácia zlyhala.")
                 return
             match payload := result.unwrap():
                 case OpenProjectResult():
@@ -674,6 +678,91 @@ class MainWindowController:
         cfg_res = self.container.project_workflow.load_config()
         return cfg_res.unwrap().show_tooltips if cfg_res.is_ok else True
 
+    def _update_loop_ui_status(self, res: LoopResult, round_label: int) -> None:
+        p = res.planned
+        if p is not None:
+            status = "prešli" if res.tests_passed else "ZLYHALI (kód ostáva na disku, Rollback dostupný)"
+            self.view.set_status_text(
+                f"Kolo {round_label}: +{len(p.created_files)}/~{len(p.modified_files)}/-{len(p.deleted_files)} | testy {status}."
+            )
+        else:
+            self.view.set_status_text(
+                f"Kolo {round_label}: patch zlyhal ({res.error_code or 'PATCH_ERROR'})."
+            )
+        self.view.set_test_output(res.error_output or "Testy prešli.", failed=not res.tests_passed)
+        if res.tests_passed:
+            self.container.pack_workflow.clear_screenshots()
+            self.view.prompt_edit.screenshot_strip.clear_screenshots()
+            self.view.file_tree.clear_selection()
+        self.handle_refresh_map()
+
+    def _run_turn_review_dialog(self, res: LoopResult, summary_text: str, auto_stop_reason: str) -> None:
+        diag = auto_stop_reason or (
+            f"Opakovaná chyba ({res.repeated_error_hash})" if res.repeated_error_detected else ""
+        )
+        closed_tasks = (
+            tuple(
+                task.id
+                for task in res.parsed.delta.tasks
+                if task.status.strip().lower() == WipTaskStatus.DONE.value
+            )
+            if res.parsed is not None
+            else ()
+        )
+        review_questions = tuple(
+            ReviewQuestion(
+                question_id=q.question_id,
+                prompt=q.prompt,
+                question_type=q.question_type,
+                options=q.options,
+            )
+            for q in res.wip_state.questions
+            if not q.resolved
+        )
+        review_ideas = tuple(
+            ReviewIdea(
+                idea_id=idea.idea_id,
+                category=idea.category,
+                title=idea.title,
+                description=idea.description,
+            )
+            for idea in res.wip_state.ideas
+            if idea.status not in ("approved", "rejected")
+        )
+        review_dlg = TurnReviewDialog(
+            TurnReviewInput(
+                summary=summary_text,
+                tests_passed=res.tests_passed,
+                test_details=res.error_output[:300] if res.error_output else "",
+                closed_tasks=closed_tasks,
+                test_file_warnings=res.test_file_warnings,
+                stagnation_rounds=res.wip_state.stagnation_rounds,
+                diagnostics=diag,
+                questions=review_questions,
+                ideas=review_ideas,
+            ),
+            show_tooltips=self._resolve_show_tooltips(), parent=self.view,
+        )
+        review_dlg.exec()
+        decision = review_dlg.decision_payload()
+        if decision is None:
+            return
+        if decision.answers or decision.idea_decisions:
+            save_res = self.container.loop_workflow.apply_turn_review_decisions(
+                decision.answers,
+                decision.idea_decisions,
+            )
+            if save_res.is_ok:
+                self._update_wip_badge(save_res.unwrap())
+            else:
+                self._show_error("Chyba WIP", save_res.error or "Uloženie rozhodnutí z revízie zlyhalo.")
+        if decision.outcome == "rollback":
+            self.handle_undo()
+        elif decision.outcome == "continue":
+            if decision.new_prompt:
+                self.view.prompt_edit.setPlainText(decision.new_prompt)
+            self.handle_pack()
+
     def _apply_loop_result(self, res: LoopResult) -> bool:
         if res.parsed is not None:
             self._last_test_targets = res.parsed.delta.tests
@@ -696,22 +785,7 @@ class MainWindowController:
         auto_stop_reason = self._evaluate_auto_stop_reason(res) if self._auto_mode_enabled else ""
         if auto_stop_reason and not res.auto_repair_needed:
             self._pause_auto_mode(f"Auto režim zastavený: {auto_stop_reason}")
-        p = res.planned
-        if p is not None:
-            status = "prešli" if res.tests_passed else "ZLYHALI (kód ostáva na disku, Rollback dostupný)"
-            self.view.set_status_text(
-                f"Kolo {round_label}: +{len(p.created_files)}/~{len(p.modified_files)}/-{len(p.deleted_files)} | testy {status}."
-            )
-        else:
-            self.view.set_status_text(
-                f"Kolo {round_label}: patch zlyhal ({res.error_code or 'PATCH_ERROR'})."
-            )
-        self.view.set_test_output(res.error_output or "Testy prešli.", failed=not res.tests_passed)
-        if res.tests_passed:
-            self.container.pack_workflow.clear_screenshots()
-            self.view.prompt_edit.screenshot_strip.clear_screenshots()
-            self.view.file_tree.clear_selection()
-        self.handle_refresh_map()
+        self._update_loop_ui_status(res, round_label)
         if res.auto_repair_needed and not res.repeated_error_detected:
             affected = res.pending_repair.affected_files if res.pending_repair is not None else ()
             self._trigger_auto_repair_pack(affected)
@@ -720,70 +794,7 @@ class MainWindowController:
             self._start_auto_continue()
         should_review = (not self._auto_mode_enabled) or bool(auto_stop_reason) or (not res.tests_passed) or res.repeated_error_detected
         if should_review:
-            diag = auto_stop_reason or (
-                f"Opakovaná chyba ({res.repeated_error_hash})" if res.repeated_error_detected else ""
-            )
-            closed_tasks = (
-                tuple(
-                    task.id
-                    for task in res.parsed.delta.tasks
-                    if task.status.strip().lower() == WipTaskStatus.DONE.value
-                )
-                if res.parsed is not None
-                else ()
-            )
-            review_questions = tuple(
-                ReviewQuestion(
-                    question_id=q.question_id,
-                    prompt=q.prompt,
-                    question_type=q.question_type,
-                    options=q.options,
-                )
-                for q in res.wip_state.questions
-                if not q.resolved
-            )
-            review_ideas = tuple(
-                ReviewIdea(
-                    idea_id=idea.idea_id,
-                    category=idea.category,
-                    title=idea.title,
-                    description=idea.description,
-                )
-                for idea in res.wip_state.ideas
-                if idea.status not in ("approved", "rejected")
-            )
-            review_dlg = TurnReviewDialog(
-                TurnReviewInput(
-                    summary=summary_text,
-                    tests_passed=res.tests_passed,
-                    test_details=res.error_output[:300] if res.error_output else "",
-                    closed_tasks=closed_tasks,
-                    test_file_warnings=res.test_file_warnings,
-                    stagnation_rounds=res.wip_state.stagnation_rounds,
-                    diagnostics=diag,
-                    questions=review_questions,
-                    ideas=review_ideas,
-                ),
-                show_tooltips=self._resolve_show_tooltips(), parent=self.view,
-            )
-            review_dlg.exec()
-            decision = review_dlg.decision_payload()
-            if decision is not None:
-                if decision.answers or decision.idea_decisions:
-                    save_res = self.container.loop_workflow.apply_turn_review_decisions(
-                        decision.answers,
-                        decision.idea_decisions,
-                    )
-                    if save_res.is_ok:
-                        self._update_wip_badge(save_res.unwrap())
-                    else:
-                        self._show_error("Chyba WIP", save_res.error or "Uloženie rozhodnutí z revízie zlyhalo.")
-                if decision.outcome == "rollback":
-                    self.handle_undo()
-                elif decision.outcome == "continue":
-                    if decision.new_prompt:
-                        self.view.prompt_edit.setPlainText(decision.new_prompt)
-                    self.handle_pack()
+            self._run_turn_review_dialog(res, summary_text, auto_stop_reason)
         return should_review
 
     def _apply_verify_result(self, res: VerifyResult) -> None:
