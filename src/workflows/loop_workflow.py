@@ -598,11 +598,9 @@ class LoopWorkflow:
     def execute_round(self, raw_response: str) -> Result[LoopResult]:
         """Vykoná kompletnú 11-krokovú pracovnú transakciu podľa kap. 5.4."""
         # Krok 1: načítanie stavu, parsovanie block_parser, kontrola session/round a validácia v pamäti
-        pending_error_hashes: tuple[str, ...] = ()
-        if self.error_log_repo is not None:
-            entries_res = self.error_log_repo.load_entries()
-            if entries_res.is_ok:
-                pending_error_hashes = tuple(entry.error_hash for entry in entries_res.unwrap())
+        pending_error_hashes = (
+            self.error_log_repo.snapshot_hashes() if self.error_log_repo is not None else ()
+        )
         state_res = self._load_engine_state()
         if state_res.is_fail:
             return Result.fail(state_res.error or "Chyba čítania wip_state.json.", state_res.error_code or "WIP_ERROR")
@@ -685,11 +683,11 @@ class LoopWorkflow:
         tests_configured, tests_passed, exit_code, test_results, cmd_str, err_output = self._run_validation_tests(
             parsed.delta.tests, validation_level
         )
-        cleared_hashes: tuple[str, ...] = ()
-        if tests_configured and tests_passed and self.error_log_repo is not None and pending_error_hashes:
-            clear_res = self.error_log_repo.remove_by_hashes(pending_error_hashes)
-            if clear_res.is_ok:
-                cleared_hashes = pending_error_hashes
+        cleared_hashes = (
+            self.error_log_repo.clear_resolved_hashes(pending_error_hashes)
+            if tests_configured and tests_passed and self.error_log_repo is not None and pending_error_hashes
+            else ()
+        )
 
         # Krok 7: aktualizácia wip_state.json a uzavretie manifestu (committed)
         file_notes = tuple(WipFileNote(path=n.path, note=n.note) for n in parsed.delta.file_notes)

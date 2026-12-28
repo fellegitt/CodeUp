@@ -4,9 +4,9 @@
   "stats": {
     "files_count": 135,
     "py_count": 110,
-    "total_loc": 23500,
-    "max_cc": 56,
-    "avg_cc": 10.24
+    "total_loc": 23570,
+    "max_cc": 54,
+    "avg_cc": 10.21
   },
   "files": {
     ".gitignore": {
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T13:24:47"
+      "updated_at": "2026-12-28T13:27:04"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -193,9 +193,9 @@
     },
     "src/main.py": {
       "fp": "",
-      "loc": 146,
+      "loc": 195,
       "cc": 6,
-      "updated_at": "2026-12-28T13:24:45",
+      "updated_at": "2026-12-28T13:26:59",
       "imports": [
         "src/bootstrap.py",
         "src/domain/constants.py",
@@ -993,9 +993,9 @@
     },
     "src/repositories/error_log_repo.py": {
       "fp": "",
-      "loc": 205,
+      "loc": 230,
       "cc": 14,
-      "updated_at": "2026-12-28T13:18:24",
+      "updated_at": "2026-12-28T13:26:59",
       "imports": [
         "src/domain/constants.py",
         "src/domain/result.py",
@@ -1460,9 +1460,9 @@
     },
     "src/workflows/loop_workflow.py": {
       "fp": "",
-      "loc": 1037,
-      "cc": 56,
-      "updated_at": "2026-12-28T13:21:16",
+      "loc": 1035,
+      "cc": 54,
+      "updated_at": "2026-12-28T13:26:59",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -1568,9 +1568,9 @@
     },
     "src/workflows/verify_workflow.py": {
       "fp": "",
-      "loc": 217,
-      "cc": 14,
-      "updated_at": "2026-12-28T13:21:16",
+      "loc": 215,
+      "cc": 13,
+      "updated_at": "2026-12-28T13:26:59",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_patch.py",

@@ -174,6 +174,31 @@ class ErrorLogRepository:
             return Result.fail(save_res.error or "Zápis errors.json zlyhal.", save_res.error_code or "IO_ERROR")
         return Result.ok(removed)
 
+    def snapshot_hashes(self) -> tuple[str, ...]:
+        """Vráti aktuálnu snímku error_hash z errors.json; pri chybe vráti prázdnu n-ticu."""
+        loaded_res = self.load_entries()
+        if loaded_res.is_fail:
+            return ()
+        return tuple(entry.error_hash for entry in loaded_res.unwrap())
+
+    def clear_resolved_hashes(self, hashes: Collection[str]) -> tuple[str, ...]:
+        """Odstráni vyriešené chyby podľa snímky hashov a vráti n-ticu skutočne zmazaných hashov."""
+        targets = {h.strip() for h in hashes if h.strip()}
+        if not targets or not self.log_path.is_file():
+            return ()
+        loaded_res = self.load_entries()
+        if loaded_res.is_fail:
+            return ()
+        entries = loaded_res.unwrap()
+        removed = tuple(item.error_hash for item in entries if item.error_hash in targets)
+        if not removed:
+            return ()
+        kept = [item for item in entries if item.error_hash not in targets]
+        save_res = self._save_entries(kept)
+        if save_res.is_fail:
+            return ()
+        return removed
+
     def clear(self) -> Result[bool]:
         """Vyprázdni zoznam chýb v errors.json."""
         if not self.log_path.is_file():

@@ -91,16 +91,14 @@ class VerifyWorkflow:
         prof_res = self.config_repo.load_profile()
         if prof_res.is_fail:
             return Result.fail(prof_res.error or "Chýba profil projektu.", prof_res.error_code or "CONFIG_ERROR")
-        pending_hashes: tuple[str, ...] = ()
-        if self.error_log_repo is not None:
-            entries_res = self.error_log_repo.load_entries()
-            if entries_res.is_ok:
-                pending_hashes = tuple(entry.error_hash for entry in entries_res.unwrap())
+        pending_hashes = (
+            self.error_log_repo.snapshot_hashes() if self.error_log_repo is not None else ()
+        )
         profile = prof_res.unwrap()
         commands = _build_verify_commands(profile, test_targets)
         results, report = self._execute_verify_commands(commands, profile.commands.timeout_sec)
         if report.passed and bool(commands) and self.error_log_repo is not None and pending_hashes:
-            self.error_log_repo.remove_by_hashes(pending_hashes)
+            self.error_log_repo.clear_resolved_hashes(pending_hashes)
         wip_res = self._update_wip_state(report)
         if wip_res.is_fail:
             return Result.fail(wip_res.error or "Aktualizácia WIP zlyhala.", wip_res.error_code or "WIP_ERROR")
