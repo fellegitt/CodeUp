@@ -57,12 +57,14 @@ root/
     file_tree.py
     prompt_editor.py
     questionnaire_panel.py
+    screenshot_strip.py
     wip_card_panel.py
    dialogs/
     instructions_dialog.py
     overview_dialog.py
     rules_editor.py
     settings_dialog.py
+    wip_dialog.py
    icons/ (71 icons)
    main_window/
     events.py
@@ -119,6 +121,7 @@ root/
   test_gui_main_window_and_entry.py
   test_gui_smoke.py
   test_gui_step2_dialogs_and_controller.py
+  test_gui_step8.py
   test_gui_theme_and_clipboard.py
   test_imports.py
   test_loop_workflow.py

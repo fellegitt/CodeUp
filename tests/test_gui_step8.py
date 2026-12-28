@@ -4,8 +4,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QImage, QKeySequence
-from PySide6.QtWidgets import QApplication, QPushButton, QShortcut
+from PySide6.QtGui import QColor, QImage, QKeySequence, QShortcut
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from src.gui.components.file_tree import FileTreePanel
 from src.gui.components.prompt_editor import DEFAULT_PROMPT_PLACEHOLDER
