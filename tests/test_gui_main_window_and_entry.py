@@ -148,3 +148,25 @@ def test_prepare_fix_prompt_and_controls(tmp_path: Path) -> None:
     finally:
         controller.shutdown()
         container.task_runner.shutdown(wait=True)
+
+
+def test_install_error_hooks_ingests_dump_and_closes_idempotently(tmp_path: Path) -> None:
+    repo = ErrorLogRepository(tmp_path)
+    repo.crash_dump_path.parent.mkdir(parents=True, exist_ok=True)
+    repo.crash_dump_path.write_text("Fatal Python error: Segmentation fault\n", encoding="utf-8")
+    prev_sys_hook = sys.excepthook
+    prev_thread_hook = threading.excepthook
+
+    handle = install_error_hooks(repo, faulthandler_path=repo.crash_dump_path)
+    try:
+        assert isinstance(handle, ErrorHooksHandle)
+        entries = repo.load_entries().unwrap()
+        assert len(entries) == 1
+        assert entries[0].source == "faulthandler"
+        assert entries[0].error_type == "FatalCrash"
+    finally:
+        handle.close()
+        handle.close()
+
+    assert sys.excepthook is prev_sys_hook
+    assert threading.excepthook is prev_thread_hook

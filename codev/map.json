@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 135,
     "py_count": 110,
-    "total_loc": 23570,
+    "total_loc": 23615,
     "max_cc": 54,
     "avg_cc": 10.21
   },
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T13:27:04"
+      "updated_at": "2026-12-28T13:28:46"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -1007,6 +1007,7 @@
         "src/workflows/loop_workflow.py",
         "src/workflows/verify_workflow.py",
         "tests/test_error_log_repo.py",
+        "tests/test_gui_main_window_and_entry.py",
         "tests/test_loop_workflow.py"
       ]
     },
@@ -1767,9 +1768,9 @@
     },
     "tests/test_error_log_repo.py": {
       "fp": "",
-      "loc": 96,
+      "loc": 115,
       "cc": 14,
-      "updated_at": "2026-12-28T13:18:29",
+      "updated_at": "2026-12-28T13:28:46",
       "imports": [
         "src/domain/constants.py",
         "src/domain/models_project.py",
@@ -1812,14 +1813,15 @@
     },
     "tests/test_gui_main_window_and_entry.py": {
       "fp": "",
-      "loc": 146,
+      "loc": 172,
       "cc": 27,
-      "updated_at": "2026-12-24T21:38:43",
+      "updated_at": "2026-12-28T13:28:46",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_patch.py",
         "src/domain/models_wip.py",
         "src/main.py",
+        "src/repositories/error_log_repo.py",
         "src/workflows/verify_workflow.py"
       ],
       "imported_by": []
