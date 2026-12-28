@@ -20,6 +20,8 @@ from src.domain.constants import WIP_MAX_TOKENS
 from src.domain.enums import WipTaskStatus
 from src.domain.models_patch import ParsedBlockResponse, TestResult
 from src.domain.models_wip import (
+    HIGH_PRIORITY,
+    NORMAL_PRIORITY,
     PendingRepair,
     WipEngineState,
     WipEngineTask,
@@ -39,7 +41,6 @@ from src.services.patch_planner import (
 )
 from src.services.repair_planner import plan_pending_repair
 from src.services.wip_compiler import compile_wip_txt
-from src.domain.models_wip import HIGH_PRIORITY, NORMAL_PRIORITY
 from src.services.wip_state_engine import apply_engine_round
 from src.services.wip_state_engine import manually_close_awaiting_test as _engine_close_awaiting
 from src.workflows.protocols import CommandRunnerProtocol
@@ -800,6 +801,9 @@ class LoopWorkflow:
             restored.append(".codeup/wip_state.json")
         elif "wip_state_existed" in manifest and not bool(manifest.get("wip_state_existed")):
             self.wip_state_repo.state_path.unlink(missing_ok=True)
+        wip_state_res = self.load_wip_engine_state()
+        if wip_state_res.is_ok:
+            self.wip_state_repo.save_wip_txt(compile_wip_txt(wip_state_res.unwrap()))
 
         manifest["transaction_status"] = "rolled_back"
         _write_manifest_atomic(man_path, manifest)

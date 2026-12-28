@@ -15,6 +15,7 @@ from typing import Protocol
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtGui import QClipboard
+from PySide6.QtWidgets import QApplication
 
 from src.domain.models_project import AiTargetProfile
 from src.domain.result import Result
@@ -272,11 +273,12 @@ class BrowserPaster(QObject):
     def _read_clipboard_hash(self) -> str:
         if self._clipboard_hash_reader is not None:
             return self._clipboard_hash_reader()
-        if self._clipboard is None:
-            return self._expected_hash
+        target_clipboard = self._clipboard if self._clipboard is not None else QApplication.clipboard()
+        if target_clipboard is None:
+            return ""
         if self._is_text_mode:
-            return compute_bundle_sha256(text=self._clipboard.text() or "")
-        mime = self._clipboard.mimeData()
+            return compute_bundle_sha256(text=target_clipboard.text() or "")
+        mime = target_clipboard.mimeData()
         urls = mime.urls() if mime is not None else []
         local_paths = [Path(u.toLocalFile()) for u in urls if u.toLocalFile()]
         return compute_bundle_sha256(file_paths=local_paths)

@@ -90,7 +90,7 @@ class SectionListEditor(QWidget):
         row = QHBoxLayout()
         self.add_btn = QToolButton(self)
         self.add_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        self.add_btn.setIcon(get_icon("plus"))
+        self.add_btn.setIcon(get_icon("add"))
         self.add_btn.clicked.connect(self._add_section)
         self.remove_btn = QToolButton(self)
         self.remove_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)

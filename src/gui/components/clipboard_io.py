@@ -88,7 +88,7 @@ def _extract_json_dict(raw_text: str) -> dict[str, object] | None:
     text = raw_text.strip()
     if "#!!#" in text:
         tail = text.split("#!!#")[-1].strip()
-        tail = re.sub(r"```\s*(?:</details>)?.*$", "", tail, flags=re.DOTALL).strip()
+        tail = re.sub(r"(?:`{3,}|~{4,})\s*(?:</details>)?.*$", "", tail, flags=re.DOTALL).strip()
         try:
             parsed = json.loads(tail)
             if isinstance(parsed, dict):
@@ -134,6 +134,12 @@ def extract_contract_summary(raw_text: str) -> str:
     status = str(parsed.get("codev_task_status") or "").strip()
     cont = str(parsed.get("continuation_prompt") or parsed.get("plan_title") or "").strip()
     parts = [p for p in (task_id, status, cont) if p]
+    if not parts:
+        session = str(parsed.get("session") or "").strip()
+        raw_round = parsed.get("round")
+        round_label = f"kolo {raw_round}" if raw_round is not None and str(raw_round).strip() else ""
+        summary = str(parsed.get("summary") or "").strip()
+        parts = [p for p in (session, round_label, summary) if p]
     return " | ".join(parts) if parts else "Zachytená JSON odpoveď podľa kontraktu."
 
 

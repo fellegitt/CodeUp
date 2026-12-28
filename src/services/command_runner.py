@@ -12,14 +12,15 @@ from pathlib import Path
 from typing import Final, Protocol
 
 
-class _CancelTokenProtocol(Protocol):
-    @property
-    def is_cancelled(self) -> bool: ...
-
 from src.domain.constants import COMMAND_TIMEOUT_SEC, UTF8_ENCODING
 from src.domain.models_patch import TestResult
 from src.domain.result import Result
 from src.utils.text_utils import normalize_newlines
+
+
+class _CancelTokenProtocol(Protocol):
+    @property
+    def is_cancelled(self) -> bool: ...
 
 DEFAULT_ERROR_MAX_LINES: Final[int] = 12
 DEFAULT_ERROR_MAX_CHARS: Final[int] = 1200

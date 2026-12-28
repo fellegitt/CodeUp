@@ -45,3 +45,4 @@ class MainWindowSignals(QObject):
     screenshot_removed = Signal(str)
     sidebar_toggled = Signal(bool)
     background_result_ready = Signal(object)
+    budget_result_ready = Signal(object)

@@ -68,6 +68,7 @@ DEFAULT_UNIVERSAL_RULES_EN: Final[str] = (
 )
 
 DEFAULT_RULES_PATH: Final[str] = "rules/default_coding_rules.md"
+OVERVIEW_DOC_PATH: Final[str] = "docs/OVERVIEW.md"
 DEFAULT_GEMINI_URL: Final[str] = "https://gemini.google.com/app"
 DEFAULT_AI_STUDIO_URL: Final[str] = "https://aistudio.google.com/"
 DEFAULT_GEMINI_TITLE_MATCH: Final[str] = "Gemini"

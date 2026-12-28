@@ -102,7 +102,7 @@ class CommandRunnerProtocol(Protocol):
 
     def __call__(
         self,
-        commands: Sequence[str],
+        commands: Sequence[str | Sequence[str]],
         cwd: Path | str | None = None,
         timeout_sec: int | float = 120,
         env: Mapping[str, str] | None = None,

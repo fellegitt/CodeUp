@@ -8,7 +8,7 @@ from dataclasses import replace
 from typing import Final
 
 from src.domain.constants import MAX_CONSECUTIVE_NEED_FILES_ROUNDS, WIP_MAX_TOKENS
-from src.domain.enums import ImprovementCategory, QuestionType, WipStatus, WipTaskStatus
+from src.domain.enums import QuestionType, WipStatus, WipTaskStatus
 from src.domain.models_patch import TestResult
 from src.domain.models_wip import (
     HIGH_PRIORITY,

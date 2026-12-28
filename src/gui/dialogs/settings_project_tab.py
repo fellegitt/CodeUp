@@ -52,6 +52,7 @@ class SettingsProjectTab(QWidget):
     ) -> None:
         super().__init__(parent)
         self._on_tokens_changed = on_tokens_changed
+        self._original_command_timeout_sec = profile.overrides.command_timeout_sec
         self._build_ui(profile, global_config)
 
     def _build_ui(self, profile: ProjectProfile, global_cfg: GlobalConfig) -> None:
@@ -164,7 +165,7 @@ class SettingsProjectTab(QWidget):
         overrides = ProjectOverrides(
             max_tokens_per_file=int(self.override_tokens_spin.value()) if self.override_tokens_check.isChecked() else None,
             max_files=int(self.override_files_spin.value()) if self.override_files_check.isChecked() else None,
-            command_timeout_sec=None,
+            command_timeout_sec=self._original_command_timeout_sec,
             blacklist_patterns=bl_override,
         )
         return ProjectTabData(
