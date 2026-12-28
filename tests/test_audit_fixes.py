@@ -1,0 +1,269 @@
+from __future__ import annotations
+#FP: [V3|test:C] | Deterministické unit testy overujúce všetky opravy z auditu projektu (krok 1).
+
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+from PySide6.QtWidgets import QApplication
+
+from src.domain.constants import OVERVIEW_DOC_PATH
+from src.domain.enums import WipTaskStatus
+from src.domain.models_project import CommandOverrides, ProjectConfig, ProjectProfile
+from src.domain.models_wip import WipEngineState, WipTask
+from src.domain.result import Result
+
+
+def _ensure_qapp() -> QApplication:
+    app = QApplication.instance()
+    if isinstance(app, QApplication):
+        return app
+    return QApplication([])
+
+
+def test_overview_doc_path_and_prompt_renderer_import() -> None:
+    assert OVERVIEW_DOC_PATH == "docs/OVERVIEW.md"
+    import src.services.prompt_renderer as prompt_renderer
+
+    assert prompt_renderer is not None
+
+
+def test_clipboard_io_strips_tilde_fence_and_supports_block_protocol() -> None:
+    from src.gui.components.clipboard_io import _extract_json_dict, extract_contract_summary
+
+    raw = (
+        "kód\n"
+        "#!!#\n"
+        '{"session": "s1", "round": 3, "summary": "Oprava chýb"}\n'
+        "~~~~\n"
+    )
+    parsed = _extract_json_dict(raw)
+    assert isinstance(parsed, dict)
+    assert parsed["session"] == "s1"
+    assert parsed["round"] == 3
+    assert parsed["summary"] == "Oprava chýb"
+
+    summary = extract_contract_summary(raw)
+    assert "s1" in summary
+    assert "3" in summary
+    assert "Oprava chýb" in summary
+
+
+def test_browser_paster_read_clipboard_hash_uses_qapp_clipboard_when_none() -> None:
+    app = _ensure_qapp()
+    from src.gui.components.browser_paster import BrowserPaster
+
+    cb = app.clipboard()
+    assert cb is not None
+    cb.setText("ina_hodnota_v_schranke")
+    paster = BrowserPaster(clipboard=None)
+    paster._expected_hash = "ocakavany_hash_ktory_sa_nezhoduje"
+    current_hash = paster._read_clipboard_hash()
+    assert current_hash != paster._expected_hash
+
+
+def test_icons_copy_exists_and_settings_sections_uses_add_icon() -> None:
+    _ensure_qapp()
+    from src.gui.theme.icons import get_icon
+
+    copy_icon = get_icon("copy")
+    assert not copy_icon.isNull()
+
+    src_text = Path("src/gui/dialogs/settings_sections.py").read_text(encoding="utf-8")
+    assert 'get_icon("plus")' not in src_text
+    assert 'get_icon("add")' in src_text
+
+
+def test_settings_project_tab_preserves_command_timeout_sec() -> None:
+    _ensure_qapp()
+    from src.gui.dialogs.settings_project_tab import SettingsProjectTab
+
+    profile = ProjectProfile(
+        name="TestProjekt",
+        root_path=".",
+        overrides=CommandOverrides(command_timeout_sec=77),
+    )
+    tab = SettingsProjectTab(profile=profile)
+    built = tab.build_profile()
+    assert built.overrides.command_timeout_sec == 77
+
+
+def test_project_fs_repo_save_screenshot_uses_atomic_write_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import src.repositories.project_fs_repo as repo_mod
+    from src.repositories.project_fs_repo import ProjectFsRepository
+
+    called: list[tuple[Path, bytes]] = []
+    real_atomic = repo_mod.atomic_write_bytes
+
+    def _spy(path: Path, data: bytes) -> Result[Path]:
+        called.append((path, data))
+        return real_atomic(path, data)
+
+    monkeypatch.setattr(repo_mod, "atomic_write_bytes", _spy)
+    repo = ProjectFsRepository(tmp_path)
+    res = repo.save_screenshot("shot.png", b"\x89PNGtest")
+    assert res.is_ok
+    assert len(called) == 1
+    assert called[0][1] == b"\x89PNGtest"
+    assert res.unwrap().read_bytes() == b"\x89PNGtest"
+
+
+def test_loop_workflow_rollback_recompiles_wip_txt(tmp_path: Path) -> None:
+    from src.repositories.wip_repo import WipStateRepository
+    from src.services.wip_compiler import compile_wip_txt
+    from src.workflows.loop_workflow import LoopWorkflow
+
+    wip_repo = WipStateRepository(tmp_path)
+    initial_state = WipEngineState(
+        current_round=2,
+        tasks=(
+            WipTask(
+                id="T1",
+                title="Obnovená úloha",
+                status=WipTaskStatus.OPEN,
+                priority=1,
+            ),
+        ),
+    )
+    assert wip_repo.save_state(initial_state).is_ok
+    assert wip_repo.save_wip_txt("ZASTARALY_OBSAH_WIP_TXT").is_ok
+
+    class _DummyFsRepo:
+        def rollback_last_transaction(self) -> Result[str]:
+            return Result.ok("tx1")
+
+        def rollback_transaction(self, *_args: object, **_kwargs: object) -> Result[str]:
+            return Result.ok("tx1")
+
+    wf = LoopWorkflow(
+        fs_repo=_DummyFsRepo(),  # type: ignore[arg-type]
+        wip_state_repo=wip_repo,
+    )
+    res = wf.rollback()
+    assert res.is_ok
+    expected_txt = compile_wip_txt(initial_state)
+    assert wip_repo.wip_txt_path.read_text(encoding="utf-8") == expected_txt
+
+
+def test_main_window_controller_budget_timer_signal_and_turn_review(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _ensure_qapp()
+    import src.gui.main_window.events as events_mod
+    from src.gui.dialogs.turn_review_dialog import (
+        ReviewIdeaDecision,
+        ReviewQuestionAnswer,
+        TurnReviewDecision,
+    )
+    from src.gui.main_window.events import MainWindowController
+    from src.gui.main_window.signals import MainWindowSignals
+
+    signals = MainWindowSignals()
+    assert hasattr(signals, "budget_result_ready")
+
+    submitted_callbacks: list[object] = []
+
+    class _SyncTaskRunner:
+        def submit(self, fn, on_done=None, **_kwargs):
+            submitted_callbacks.append(on_done)
+            val = fn()
+            if on_done is not None:
+                on_done(Result.ok(val))
+            return "task-1"
+
+        def cancel_all(self) -> None:
+            return None
+
+    class _StubPackWorkflow:
+        def estimate_budget(self, prompt_text: str, selected_files: object) -> tuple[int, int]:
+            return (1234, 8000)
+
+    applied_decisions: list[tuple[object, object]] = []
+
+    class _StubLoopWorkflow:
+        def apply_turn_review_decisions(self, answers, idea_decisions):
+            applied_decisions.append((answers, idea_decisions))
+            return Result.ok(None)
+
+    class _StubProjectWorkflow:
+        def load_config(self) -> Result[ProjectConfig]:
+            return Result.ok(ProjectConfig(profile=ProjectProfile(name="Demo", root_path=".")))
+
+    view = MagicMock()
+    view.prompt_editor.toPlainText.return_value = "test prompt"
+    view.file_tree.selected_files.return_value = ["a.py"]
+    container = SimpleNamespace(
+        task_runner=_SyncTaskRunner(),
+        pack_workflow=_StubPackWorkflow(),
+        loop_workflow=_StubLoopWorkflow(),
+        project_workflow=_StubProjectWorkflow(),
+    )
+
+    controller = MainWindowController(view=view, signals=signals, container=container)
+    timer_before = controller._budget_debounce_timer
+    timer_before.start(5000)
+    assert timer_before.isActive()
+
+    controller._reset_session_state()
+    assert controller._budget_debounce_timer is timer_before
+    assert not timer_before.isActive()
+
+    timer_before.start(5000)
+    controller.shutdown()
+    assert not timer_before.isActive()
+
+    controller._update_budget_meter()
+    assert submitted_callbacks
+    assert submitted_callbacks[-1] == signals.budget_result_ready.emit
+
+    captured_tooltips: list[bool] = []
+
+    class _FakeTurnReviewDialog:
+        def __init__(self, data, show_tooltips: bool = True, parent=None) -> None:
+            captured_tooltips.append(show_tooltips)
+
+        def exec(self) -> int:
+            return 1
+
+        def decision_payload(self) -> TurnReviewDecision:
+            return TurnReviewDecision(
+                outcome="stop",
+                new_prompt="",
+                answers=(ReviewQuestionAnswer("q1", ("Áno",), "komentár"),),
+                idea_decisions=(ReviewIdeaDecision("i1", "approve", "dobrý nápad"),),
+            )
+
+    monkeypatch.setattr(events_mod, "TurnReviewDialog", _FakeTurnReviewDialog)
+    loop_res = SimpleNamespace(
+        summary="Hotovo",
+        tests_passed=True,
+        test_details="",
+        closed_tasks=(),
+        test_file_warnings=(),
+        stagnation_rounds=0,
+        diagnostics="",
+        questions=(),
+        ideas=(),
+        need_files=(),
+        requires_review=True,
+    )
+    controller._apply_loop_result(loop_res)
+    assert len(captured_tooltips) == 1
+    assert applied_decisions == [
+        ((("q1", ("Áno",), "komentár"),), (("i1", "approve", "dobrý nápad"),))
+    ]
+
+
+def test_protocols_and_cleaned_services_import_cleanly() -> None:
+    import src.services.command_runner as command_runner
+    import src.services.project_mapper as project_mapper
+    import src.services.wip_state_engine as wip_state_engine
+    import src.workflows.protocols as protocols
+
+    assert protocols.CommandRunnerProtocol is not None
+    assert command_runner is not None
+    assert project_mapper is not None
+    assert wip_state_engine is not None

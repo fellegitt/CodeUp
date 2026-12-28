@@ -85,6 +85,10 @@ class MainWindowController:
         self._auto_continue_timer = QTimer(self.view)
         self._auto_continue_timer.setInterval(1000)
         self._auto_continue_timer.timeout.connect(self._on_auto_continue_tick)
+        self._budget_debounce_timer = QTimer(self.view)
+        self._budget_debounce_timer.setSingleShot(True)
+        self._budget_debounce_timer.setInterval(300)
+        self._budget_debounce_timer.timeout.connect(self._update_budget_meter)
         self._reset_session_state()
         self._wire_signals()
 
@@ -98,10 +102,7 @@ class MainWindowController:
         self._auto_countdown_remaining = 0
         self._auto_continue_timer.stop()
         self._budget_generation = 0
-        self._budget_debounce_timer = QTimer(self.view)
-        self._budget_debounce_timer.setSingleShot(True)
-        self._budget_debounce_timer.setInterval(300)
-        self._budget_debounce_timer.timeout.connect(self._update_budget_meter)
+        self._budget_debounce_timer.stop()
 
     def _wire_signals(self) -> None:
         s = self.signals
@@ -130,6 +131,7 @@ class MainWindowController:
         s.screenshot_pasted.connect(self.handle_screenshot_pasted)
         s.screenshot_removed.connect(self.handle_screenshot_removed)
         s.background_result_ready.connect(self._on_background_result)
+        s.budget_result_ready.connect(self._on_budget_result)
         self.view.file_tree.selection_changed.connect(lambda _f: self._schedule_budget_update())
         self.view.prompt_edit.textChanged.connect(self._schedule_budget_update)
 
@@ -463,6 +465,7 @@ class MainWindowController:
 
     def shutdown(self) -> None:
         """Čisto ukončí automat vkladania, skener, časovače, watcher a pracovné vlákno runnera."""
+        self._budget_debounce_timer.stop()
         self._browser_paster.cancel()
         self._clipboard_scanner.stop()
         self._auto_continue_timer.stop()
@@ -522,13 +525,13 @@ class MainWindowController:
         def _calc(token: CancelToken) -> Result[tuple[int, int, str, str]]:
             if token.is_cancelled:
                 return Result.fail("Výpočet tokenov zrušený.", "CANCELLED")
-            budget = self.container.pack_workflow.estimate_budget(prompt_text, selected)
+            _used_tokens, _limit_tokens = self.container.pack_workflow.estimate_budget(prompt_text, selected)
             near_limit = budget.estimated_parts >= max(1, budget.max_files - 1) and budget.estimated_parts > 1
             level = "danger" if budget.exceeds_limits else ("warning" if near_limit else "normal")
-            summary = f"Vybrané: {len(selected)} súborov | ~{budget.total_tokens} tokenov | {budget.estimated_parts} častí"
-            return Result.ok((gen, budget.total_tokens, summary, level))
+            summary = f"Vybrané: {len(selected)} súborov | ~{_used_tokens} tokenov | {budget.estimated_parts} častí"
+            return Result.ok((gen, _used_tokens, summary, level))
 
-        self.container.task_runner.submit(_calc, on_done=self._on_budget_result)
+        self.container.task_runner.submit(_calc, on_done=self.signals.budget_result_ready.emit)
 
     def _on_budget_result(self, res: Result[tuple[int, int, str, str]]) -> None:
         if res.is_fail:
@@ -682,7 +685,7 @@ class MainWindowController:
                     questions=review_questions,
                     ideas=review_ideas,
                 ),
-                parent=self.view,
+                show_tooltips=(self.container.project_workflow.load_config().unwrap().profile.show_tooltips if self.container.project_workflow.load_config().is_ok else True), parent=self.view,
             )
             review_dlg.exec()
             decision = review_dlg.decision_payload()

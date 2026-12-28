@@ -14,6 +14,7 @@ from typing import Any, Final
 from src.domain.constants import ALLOWED_SCREENSHOT_EXTS, HISTORY_DIR, SCREENSHOTS_DIR
 from src.domain.result import Result
 from src.repositories.fs_atomic import (
+    atomic_write_bytes,
     atomic_write_json,
     atomic_write_text,
     delete_file_safe,
@@ -348,16 +349,7 @@ class ProjectFsRepository:
         if path_res.is_fail:
             return path_res
         target = path_res.unwrap()
-        dir_res = ensure_dir(target.parent)
-        if dir_res.is_fail:
-            return Result.fail(dir_res.error or "Chyba vytvorenia priečinka", "IO_ERROR")
-        tmp = target.with_suffix(target.suffix + ".tmp")
-        try:
-            tmp.write_bytes(data)
-            tmp.replace(target)
-        except OSError as exc:
-            return Result.fail(f"Zápis screenshotu zlyhal: {exc}", "IO_ERROR")
-        return Result.ok(target)
+        return atomic_write_bytes(target, data)
 
     def list_screenshots(self) -> Result[tuple[Path, ...]]:
         """Vráti zoradený zoznam dočasných screenshotov v .codeup/screenshots."""
