@@ -56,14 +56,16 @@ root/
     collapsible_sidebar.py
     file_tree.py
     prompt_editor.py
-    questionnaire_panel.py
     screenshot_strip.py
     wip_card_panel.py
    dialogs/
-    instructions_dialog.py
     overview_dialog.py
-    rules_editor.py
     settings_dialog.py
+    settings_global_tab.py
+    settings_project_tab.py
+    settings_sections.py
+    settings_system_tab.py
+    turn_review_dialog.py
     wip_dialog.py
    icons/ (71 icons)
    main_window/
@@ -78,6 +80,7 @@ root/
    app_state_repo.py
    config_repo.py
    fs_atomic.py
+   global_config_repo.py
    history_repo.py
    map_repo.py
    project_fs_repo.py
@@ -117,6 +120,7 @@ root/
   test_browser_paster.py
   test_context_budgeter.py
   test_domain.py
+  test_global_config_repo.py
   test_gui_components_and_dialogs.py
   test_gui_main_window_and_entry.py
   test_gui_smoke.py
@@ -129,6 +133,7 @@ root/
   test_prompt_splitter_and_renderer.py
   test_repositories.py
   test_response_and_patch.py
+  test_settings_and_turn_review.py
   test_step2_security_and_manifest.py
   test_utils.py
   test_wip_engine_v2.py

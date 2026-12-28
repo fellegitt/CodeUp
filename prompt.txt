@@ -3,9 +3,150 @@
 Pri kontrole importov boli zistené nasledujúce chyby:
 
 ## AST chyby importov:
+- Súbor `tests/test_gui_components_and_dialogs.py:23`: Lokálny modul 'src.gui.components.questionnaire_panel' neexistuje na disku. (modul `src.gui.components.questionnaire_panel`)
+- Súbor `tests/test_gui_components_and_dialogs.py:25`: Lokálny modul 'src.gui.dialogs.instructions_dialog' neexistuje na disku. (modul `src.gui.dialogs.instructions_dialog`)
+- Súbor `tests/test_gui_components_and_dialogs.py:27`: Lokálny modul 'src.gui.dialogs.rules_editor' neexistuje na disku. (modul `src.gui.dialogs.rules_editor`)
+- Súbor `tests/test_gui_smoke.py:22`: Lokálny modul 'src.gui.components.questionnaire_panel' neexistuje na disku. (modul `src.gui.components.questionnaire_panel`)
+- Súbor `tests/test_gui_smoke.py:24`: Lokálny modul 'src.gui.dialogs.rules_editor' neexistuje na disku. (modul `src.gui.dialogs.rules_editor`)
+- Súbor `tests/test_gui_step2_dialogs_and_controller.py:13`: Lokálny modul 'src.gui.components.questionnaire_panel' neexistuje na disku. (modul `src.gui.components.questionnaire_panel`)
+- Súbor `tests/test_gui_step2_dialogs_and_controller.py:15`: Lokálny modul 'src.gui.dialogs.instructions_dialog' neexistuje na disku. (modul `src.gui.dialogs.instructions_dialog`)
+- Súbor `tests/test_gui_step2_dialogs_and_controller.py:17`: Lokálny modul 'src.gui.dialogs.rules_editor' neexistuje na disku. (modul `src.gui.dialogs.rules_editor`)
 - Súbor `tests/test_response_and_patch.py:10`: Lokálny modul 'src.services.response_parser' neexistuje na disku. (modul `src.services.response_parser`)
 
 ## Skeletony dotknutých súborov (importy a signatúry):
+
+### tests/test_gui_components_and_dialogs.py (skeleton)
+```python
+from __future__ import annotations
+from pathlib import Path
+from PySide6.QtCore import QMimeData, Qt, QUrl
+from PySide6.QtGui import QImage
+from PySide6.QtWidgets import QApplication, QLabel, QSplitter
+from src.domain.enums import QuestionType, WipStatus
+from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
+from src.domain.models_wip import QuestionItem, QuestionOption, Questionnaire, StoredQuestionAnswer, WipTask
+from src.domain.result import Result
+from src.gui.components.collapsible_sidebar import CollapsibleSidebar
+from src.gui.components.file_tree import FileTreePanel
+from src.gui.components.prompt_editor import PromptEditor
+from src.gui.components.questionnaire_panel import QuestionnairePanel
+from src.gui.components.wip_card_panel import WipCardPanel
+from src.gui.dialogs.instructions_dialog import InstructionsDialog
+from src.gui.dialogs.overview_dialog import OverviewDialog
+from src.gui.dialogs.rules_editor import RulesEditorDialog
+from src.gui.dialogs.settings_dialog import SettingsDialog
+from src.repositories.config_repo import ConfigRepository, StoredProjectConfig
+
+def _ensure_qapp() -> QApplication:
+    pass
+
+def test_file_tree_preserve_checked_tooltips_and_budget() -> None:
+    pass
+
+def test_wip_card_panel_sorting_prefix_delete_and_tooltip() -> None:
+    pass
+
+def test_questionnaire_panel_prefills_answers_and_disables_save_when_empty() -> None:
+    pass
+
+def test_rules_editor_dialog_saves_payload_and_validates_errors() -> None:
+    pass
+
+def test_overview_dialog_audit_flag() -> None:
+    pass
+
+def test_file_tree_multicolumn_and_folder_propagation(tmp_path: Path) -> None:
+    pass
+
+def test_collapsible_sidebar_toggle_preserves_splitter() -> None:
+    pass
+
+def test_prompt_editor_ctrl_v_image_and_urls(tmp_path: Path) -> None:
+    pass
+
+def test_settings_dialog_and_config_repo_persistence(tmp_path: Path) -> None:
+    pass
+
+def test_instructions_dialog_has_two_tabs_and_saves_rules() -> None:
+    pass
+```
+
+
+### tests/test_gui_smoke.py (skeleton)
+```python
+from __future__ import annotations
+import os
+from pathlib import Path
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QCheckBox, QPushButton, QRadioButton
+from src.bootstrap import build_app_container
+from src.domain.enums import ImprovementCategory, PlatformType, QuestionType, WipStatus
+from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
+from src.domain.models_wip import ImprovementProposal, QuestionItem, QuestionOption, Questionnaire, WipTask
+from src.gui.components.questionnaire_panel import QuestionnairePanel
+from src.gui.components.wip_card_panel import WipCardPanel
+from src.gui.dialogs.rules_editor import RulesEditorDialog
+from src.gui.main_window.events import MainWindowController
+from src.gui.main_window.signals import MainWindowSignals
+from src.gui.main_window.view import MainWindowView
+from src.services.wip_state_engine import RoundStats
+_APP = QApplication.instance() or QApplication([])
+
+def test_wip_card_panel_stats_priority_add_and_clear() -> None:
+    pass
+
+def test_wip_card_panel_proposals_approve_and_reject() -> None:
+    pass
+
+def test_questionnaire_panel_all_types_and_comments() -> None:
+    pass
+
+def test_main_window_controller_sync_workflows_without_qthread(tmp_path: Path) -> None:
+    pass
+
+def test_rules_editor_dialog_save(tmp_path: Path) -> None:
+    pass
+```
+
+
+### tests/test_gui_step2_dialogs_and_controller.py (skeleton)
+```python
+from __future__ import annotations
+from pathlib import Path
+from unittest.mock import MagicMock
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QMessageBox
+from src.bootstrap import build_app_container
+from src.domain.enums import InstructionScope
+from src.domain.models_project import BlacklistConfig, InstructionItem, InstructionsBundle, ProjectProfile
+from src.gui.components.questionnaire_panel import QuestionnairePanel
+from src.gui.components.wip_card_panel import WipCardPanel
+from src.gui.dialogs.instructions_dialog import InstructionsDialog
+from src.gui.dialogs.overview_dialog import OverviewDialog
+from src.gui.dialogs.rules_editor import RulesEditorDialog
+from src.gui.dialogs.settings_dialog import SettingsDialog
+from src.gui.main_window.events import MainWindowController
+from src.gui.main_window.signals import MainWindowSignals
+from src.gui.main_window.view import MainWindowView
+from src.repositories.config_repo import StoredProjectConfig
+
+def _app() -> QApplication:
+    pass
+
+def test_instructions_dialog_categories_and_system_lock() -> None:
+    pass
+
+def test_settings_dialog_search_and_blacklist_editor(tmp_path: Path) -> None:
+    pass
+
+def test_icon_only_buttons_across_dialogs_and_panels(tmp_path: Path) -> None:
+    pass
+
+def test_controller_clipboard_scan_and_create_project(tmp_path: Path, monkeypatch) -> None:
+    pass
+```
+
 
 ### tests/test_response_and_patch.py (skeleton)
 ```python

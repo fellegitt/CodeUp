@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 121,
-    "py_count": 100,
-    "total_loc": 19127,
+    "files_count": 126,
+    "py_count": 105,
+    "total_loc": 20136,
     "max_cc": 37,
-    "avg_cc": 8.89
+    "avg_cc": 8.95
   },
   "files": {
     ".gitignore": {
@@ -27,7 +27,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T10:01:57"
+      "updated_at": "2026-12-28T10:08:42"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -44,7 +44,7 @@
       "imported_by": []
     },
     "wip.md": {
-      "updated_at": "2026-12-28T09:56:26"
+      "updated_at": "2026-12-28T10:08:42"
     },
     ".codeup/.gitignore": {
       "updated_at": "2026-12-28T09:23:47"
@@ -148,13 +148,14 @@
     },
     "src/bootstrap.py": {
       "fp": "",
-      "loc": 89,
+      "loc": 100,
       "cc": 3,
-      "updated_at": "2026-12-28T09:56:26",
+      "updated_at": "2026-12-28T10:08:42",
       "imports": [
         "src/background/task_runner.py",
         "src/repositories/app_state_repo.py",
         "src/repositories/config_repo.py",
+        "src/repositories/global_config_repo.py",
         "src/repositories/history_repo.py",
         "src/repositories/map_repo.py",
         "src/repositories/project_fs_repo.py",
@@ -227,18 +228,20 @@
     },
     "src/domain/constants.py": {
       "fp": "",
-      "loc": 127,
+      "loc": 155,
       "cc": 1,
-      "updated_at": "2026-12-28T09:48:21",
+      "updated_at": "2026-12-28T10:08:42",
       "imports": [],
       "imported_by": [
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
         "src/gui/components/prompt_editor.py",
-        "src/gui/dialogs/rules_editor.py",
         "src/gui/dialogs/settings_dialog.py",
+        "src/gui/dialogs/settings_global_tab.py",
+        "src/gui/dialogs/settings_system_tab.py",
         "src/repositories/config_repo.py",
         "src/repositories/fs_atomic.py",
+        "src/repositories/global_config_repo.py",
         "src/repositories/map_repo.py",
         "src/repositories/project_fs_repo.py",
         "src/repositories/rules_repo.py",
@@ -257,6 +260,7 @@
         "tests/test_browser_paster.py",
         "tests/test_context_budgeter.py",
         "tests/test_domain.py",
+        "tests/test_global_config_repo.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_utils.py",
         "tests/test_wip_engine_v2.py"
@@ -272,10 +276,13 @@
         "src/domain/models_patch.py",
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
-        "src/gui/components/questionnaire_panel.py",
         "src/gui/components/wip_card_panel.py",
+        "src/gui/dialogs/settings_dialog.py",
+        "src/gui/dialogs/settings_global_tab.py",
+        "src/gui/dialogs/settings_project_tab.py",
         "src/gui/main_window/view.py",
         "src/repositories/config_repo.py",
+        "src/repositories/global_config_repo.py",
         "src/repositories/rules_repo.py",
         "src/repositories/wip_repo.py",
         "src/services/block_parser.py",
@@ -286,6 +293,7 @@
         "src/services/wip_state_engine.py",
         "src/workflows/loop_workflow.py",
         "src/workflows/pack_workflow.py",
+        "src/workflows/project_workflow.py",
         "src/workflows/verify_workflow.py",
         "src/workflows/wip_workflow.py",
         "tests/conftest.py",
@@ -339,20 +347,23 @@
     },
     "src/domain/models_project.py": {
       "fp": "",
-      "loc": 185,
+      "loc": 284,
       "cc": 7,
-      "updated_at": "2026-12-28T09:31:43",
+      "updated_at": "2026-12-28T10:08:42",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py"
       ],
       "imported_by": [
         "src/gui/components/browser_paster.py",
-        "src/gui/dialogs/instructions_dialog.py",
-        "src/gui/dialogs/rules_editor.py",
         "src/gui/dialogs/settings_dialog.py",
+        "src/gui/dialogs/settings_global_tab.py",
+        "src/gui/dialogs/settings_project_tab.py",
+        "src/gui/dialogs/settings_sections.py",
+        "src/gui/dialogs/settings_system_tab.py",
         "src/gui/main_window/events.py",
         "src/repositories/config_repo.py",
+        "src/repositories/global_config_repo.py",
         "src/repositories/rules_repo.py",
         "src/services/project_detector.py",
         "src/services/project_mapper.py",
@@ -364,12 +375,14 @@
         "tests/conftest.py",
         "tests/test_browser_paster.py",
         "tests/test_domain.py",
+        "tests/test_global_config_repo.py",
         "tests/test_gui_components_and_dialogs.py",
         "tests/test_gui_smoke.py",
         "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_project_detector_and_mapper.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py",
+        "tests/test_settings_and_turn_review.py",
         "tests/test_workflows_integration.py"
       ]
     },
@@ -385,7 +398,6 @@
       ],
       "imported_by": [
         "src/domain/models_patch.py",
-        "src/gui/components/questionnaire_panel.py",
         "src/gui/components/wip_card_panel.py",
         "src/gui/main_window/events.py",
         "src/repositories/wip_repo.py",
@@ -421,13 +433,12 @@
         "src/background/task_runner.py",
         "src/gui/components/browser_paster.py",
         "src/gui/components/clipboard_io.py",
-        "src/gui/dialogs/instructions_dialog.py",
-        "src/gui/dialogs/rules_editor.py",
         "src/gui/main_window/events.py",
         "src/gui/main_window/signals.py",
         "src/repositories/app_state_repo.py",
         "src/repositories/config_repo.py",
         "src/repositories/fs_atomic.py",
+        "src/repositories/global_config_repo.py",
         "src/repositories/history_repo.py",
         "src/repositories/map_repo.py",
         "src/repositories/project_fs_repo.py",
@@ -549,23 +560,6 @@
         "tests/test_gui_step8.py"
       ]
     },
-    "src/gui/components/questionnaire_panel.py": {
-      "fp": "",
-      "loc": 181,
-      "cc": 8,
-      "updated_at": "2026-12-24T20:42:39",
-      "imports": [
-        "src/domain/enums.py",
-        "src/domain/models_wip.py",
-        "src/gui/theme/icons.py",
-        "src/gui/theme/stylesheet.py"
-      ],
-      "imported_by": [
-        "tests/test_gui_components_and_dialogs.py",
-        "tests/test_gui_smoke.py",
-        "tests/test_gui_step2_dialogs_and_controller.py"
-      ]
-    },
     "src/gui/components/screenshot_strip.py": {
       "fp": "",
       "loc": 197,
@@ -606,22 +600,6 @@
       "imports": [],
       "imported_by": []
     },
-    "src/gui/dialogs/instructions_dialog.py": {
-      "fp": "",
-      "loc": 210,
-      "cc": 6,
-      "updated_at": "2026-12-24T20:42:39",
-      "imports": [
-        "src/domain/models_project.py",
-        "src/domain/result.py",
-        "src/gui/theme/icons.py",
-        "src/gui/theme/stylesheet.py"
-      ],
-      "imported_by": [
-        "tests/test_gui_components_and_dialogs.py",
-        "tests/test_gui_step2_dialogs_and_controller.py"
-      ]
-    },
     "src/gui/dialogs/overview_dialog.py": {
       "fp": "",
       "loc": 67,
@@ -636,39 +614,105 @@
         "tests/test_gui_step2_dialogs_and_controller.py"
       ]
     },
-    "src/gui/dialogs/rules_editor.py": {
-      "fp": "",
-      "loc": 172,
-      "cc": 4,
-      "updated_at": "2026-12-24T20:42:39",
-      "imports": [
-        "src/domain/constants.py",
-        "src/domain/models_project.py",
-        "src/domain/result.py",
-        "src/gui/theme/icons.py",
-        "src/gui/theme/stylesheet.py"
-      ],
-      "imported_by": [
-        "tests/test_gui_components_and_dialogs.py",
-        "tests/test_gui_smoke.py",
-        "tests/test_gui_step2_dialogs_and_controller.py"
-      ]
-    },
     "src/gui/dialogs/settings_dialog.py": {
       "fp": "",
-      "loc": 259,
-      "cc": 7,
-      "updated_at": "2026-12-28T09:23:47",
+      "loc": 206,
+      "cc": 6,
+      "updated_at": "2026-12-28T10:08:42",
       "imports": [
         "src/domain/constants.py",
+        "src/domain/enums.py",
         "src/domain/models_project.py",
+        "src/gui/dialogs/settings_global_tab.py",
+        "src/gui/dialogs/settings_project_tab.py",
+        "src/gui/dialogs/settings_system_tab.py",
         "src/gui/theme/icons.py",
         "src/gui/theme/stylesheet.py"
       ],
       "imported_by": [
         "src/gui/main_window/events.py",
         "tests/test_gui_components_and_dialogs.py",
-        "tests/test_gui_step2_dialogs_and_controller.py"
+        "tests/test_gui_step2_dialogs_and_controller.py",
+        "tests/test_settings_and_turn_review.py"
+      ]
+    },
+    "src/gui/dialogs/settings_global_tab.py": {
+      "fp": "",
+      "loc": 149,
+      "cc": 4,
+      "updated_at": "2026-12-28T10:08:42",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/enums.py",
+        "src/domain/models_project.py",
+        "src/gui/dialogs/settings_sections.py",
+        "src/gui/theme/stylesheet.py",
+        "src/utils/token_utils.py"
+      ],
+      "imported_by": [
+        "src/gui/dialogs/settings_dialog.py"
+      ]
+    },
+    "src/gui/dialogs/settings_project_tab.py": {
+      "fp": "",
+      "loc": 177,
+      "cc": 5,
+      "updated_at": "2026-12-28T10:08:42",
+      "imports": [
+        "src/domain/enums.py",
+        "src/domain/models_project.py",
+        "src/gui/dialogs/settings_sections.py",
+        "src/gui/theme/stylesheet.py",
+        "src/utils/token_utils.py"
+      ],
+      "imported_by": [
+        "src/gui/dialogs/settings_dialog.py"
+      ]
+    },
+    "src/gui/dialogs/settings_sections.py": {
+      "fp": "",
+      "loc": 211,
+      "cc": 8,
+      "updated_at": "2026-12-28T10:08:42",
+      "imports": [
+        "src/domain/models_project.py",
+        "src/gui/theme/icons.py",
+        "src/gui/theme/stylesheet.py",
+        "src/utils/token_utils.py"
+      ],
+      "imported_by": [
+        "src/gui/dialogs/settings_global_tab.py",
+        "src/gui/dialogs/settings_project_tab.py"
+      ]
+    },
+    "src/gui/dialogs/settings_system_tab.py": {
+      "fp": "",
+      "loc": 95,
+      "cc": 6,
+      "updated_at": "2026-12-28T10:08:42",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/models_project.py",
+        "src/gui/theme/icons.py",
+        "src/gui/theme/stylesheet.py",
+        "src/utils/token_utils.py"
+      ],
+      "imported_by": [
+        "src/gui/dialogs/settings_dialog.py"
+      ]
+    },
+    "src/gui/dialogs/turn_review_dialog.py": {
+      "fp": "",
+      "loc": 288,
+      "cc": 9,
+      "updated_at": "2026-12-28T10:08:42",
+      "imports": [
+        "src/gui/theme/icons.py",
+        "src/gui/theme/stylesheet.py"
+      ],
+      "imported_by": [
+        "src/gui/main_window/events.py",
+        "tests/test_settings_and_turn_review.py"
       ]
     },
     "src/gui/dialogs/wip_dialog.py": {
@@ -695,9 +739,9 @@
     },
     "src/gui/main_window/events.py": {
       "fp": "",
-      "loc": 522,
-      "cc": 12,
-      "updated_at": "2026-12-28T10:01:57",
+      "loc": 549,
+      "cc": 15,
+      "updated_at": "2026-12-28T10:08:42",
       "imports": [
         "src/background/task_runner.py",
         "src/bootstrap.py",
@@ -708,6 +752,7 @@
         "src/gui/components/clipboard_io.py",
         "src/gui/components/screenshot_strip.py",
         "src/gui/dialogs/settings_dialog.py",
+        "src/gui/dialogs/turn_review_dialog.py",
         "src/gui/dialogs/wip_dialog.py",
         "src/gui/main_window/signals.py",
         "src/gui/main_window/view.py",
@@ -795,13 +840,13 @@
       "imported_by": [
         "src/gui/components/collapsible_sidebar.py",
         "src/gui/components/file_tree.py",
-        "src/gui/components/questionnaire_panel.py",
         "src/gui/components/screenshot_strip.py",
         "src/gui/components/wip_card_panel.py",
-        "src/gui/dialogs/instructions_dialog.py",
         "src/gui/dialogs/overview_dialog.py",
-        "src/gui/dialogs/rules_editor.py",
         "src/gui/dialogs/settings_dialog.py",
+        "src/gui/dialogs/settings_sections.py",
+        "src/gui/dialogs/settings_system_tab.py",
+        "src/gui/dialogs/turn_review_dialog.py",
         "src/gui/dialogs/wip_dialog.py",
         "src/gui/main_window/view.py",
         "tests/test_gui_theme_and_clipboard.py"
@@ -817,13 +862,15 @@
         "src/gui/components/collapsible_sidebar.py",
         "src/gui/components/file_tree.py",
         "src/gui/components/prompt_editor.py",
-        "src/gui/components/questionnaire_panel.py",
         "src/gui/components/screenshot_strip.py",
         "src/gui/components/wip_card_panel.py",
-        "src/gui/dialogs/instructions_dialog.py",
         "src/gui/dialogs/overview_dialog.py",
-        "src/gui/dialogs/rules_editor.py",
         "src/gui/dialogs/settings_dialog.py",
+        "src/gui/dialogs/settings_global_tab.py",
+        "src/gui/dialogs/settings_project_tab.py",
+        "src/gui/dialogs/settings_sections.py",
+        "src/gui/dialogs/settings_system_tab.py",
+        "src/gui/dialogs/turn_review_dialog.py",
         "src/gui/dialogs/wip_dialog.py",
         "src/gui/main_window/view.py",
         "src/main.py",
@@ -858,9 +905,9 @@
     },
     "src/repositories/config_repo.py": {
       "fp": "",
-      "loc": 206,
-      "cc": 5,
-      "updated_at": "2026-12-24T20:47:36",
+      "loc": 285,
+      "cc": 7,
+      "updated_at": "2026-12-28T10:08:42",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -872,9 +919,11 @@
         "src/bootstrap.py",
         "src/workflows/project_workflow.py",
         "src/workflows/protocols.py",
+        "tests/test_global_config_repo.py",
         "tests/test_gui_components_and_dialogs.py",
         "tests/test_gui_step2_dialogs_and_controller.py",
-        "tests/test_repositories.py"
+        "tests/test_repositories.py",
+        "tests/test_settings_and_turn_review.py"
       ]
     },
     "src/repositories/fs_atomic.py": {
@@ -889,12 +938,33 @@
       "imported_by": [
         "src/repositories/app_state_repo.py",
         "src/repositories/config_repo.py",
+        "src/repositories/global_config_repo.py",
         "src/repositories/map_repo.py",
         "src/repositories/project_fs_repo.py",
         "src/repositories/rules_repo.py",
         "src/repositories/wip_repo.py",
         "tests/test_block_parser.py",
         "tests/test_repositories.py"
+      ]
+    },
+    "src/repositories/global_config_repo.py": {
+      "fp": "",
+      "loc": 233,
+      "cc": 9,
+      "updated_at": "2026-12-28T10:08:42",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/enums.py",
+        "src/domain/models_project.py",
+        "src/domain/result.py",
+        "src/repositories/fs_atomic.py"
+      ],
+      "imported_by": [
+        "src/bootstrap.py",
+        "src/workflows/pack_workflow.py",
+        "src/workflows/project_workflow.py",
+        "tests/test_global_config_repo.py",
+        "tests/test_settings_and_turn_review.py"
       ]
     },
     "src/repositories/history_repo.py": {
@@ -1260,6 +1330,10 @@
       ],
       "imported_by": [
         "src/gui/components/prompt_editor.py",
+        "src/gui/dialogs/settings_global_tab.py",
+        "src/gui/dialogs/settings_project_tab.py",
+        "src/gui/dialogs/settings_sections.py",
+        "src/gui/dialogs/settings_system_tab.py",
         "src/services/context_budgeter.py",
         "src/services/prompt_renderer.py",
         "src/services/prompt_splitter.py",
@@ -1305,15 +1379,16 @@
     },
     "src/workflows/pack_workflow.py": {
       "fp": "",
-      "loc": 238,
-      "cc": 14,
-      "updated_at": "2026-12-28T09:56:26",
+      "loc": 262,
+      "cc": 16,
+      "updated_at": "2026-12-28T10:08:42",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
         "src/domain/result.py",
+        "src/repositories/global_config_repo.py",
         "src/services/prompt_renderer.py",
         "src/services/prompt_splitter.py",
         "src/utils/token_utils.py",
@@ -1328,14 +1403,16 @@
     },
     "src/workflows/project_workflow.py": {
       "fp": "",
-      "loc": 315,
-      "cc": 12,
-      "updated_at": "2026-12-24T20:47:36",
+      "loc": 351,
+      "cc": 13,
+      "updated_at": "2026-12-28T10:08:42",
       "imports": [
+        "src/domain/enums.py",
         "src/domain/models_project.py",
         "src/domain/result.py",
         "src/repositories/app_state_repo.py",
         "src/repositories/config_repo.py",
+        "src/repositories/global_config_repo.py",
         "src/services/overview_generator.py",
         "src/services/project_detector.py",
         "src/services/project_mapper.py",
@@ -1511,6 +1588,19 @@
       ],
       "imported_by": []
     },
+    "tests/test_global_config_repo.py": {
+      "fp": "",
+      "loc": 78,
+      "cc": 12,
+      "updated_at": "2026-12-28T10:08:42",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/models_project.py",
+        "src/repositories/config_repo.py",
+        "src/repositories/global_config_repo.py"
+      ],
+      "imported_by": []
+    },
     "tests/test_gui_components_and_dialogs.py": {
       "fp": "",
       "loc": 273,
@@ -1524,11 +1614,8 @@
         "src/gui/components/collapsible_sidebar.py",
         "src/gui/components/file_tree.py",
         "src/gui/components/prompt_editor.py",
-        "src/gui/components/questionnaire_panel.py",
         "src/gui/components/wip_card_panel.py",
-        "src/gui/dialogs/instructions_dialog.py",
         "src/gui/dialogs/overview_dialog.py",
-        "src/gui/dialogs/rules_editor.py",
         "src/gui/dialogs/settings_dialog.py",
         "src/repositories/config_repo.py"
       ],
@@ -1558,9 +1645,7 @@
         "src/domain/enums.py",
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
-        "src/gui/components/questionnaire_panel.py",
         "src/gui/components/wip_card_panel.py",
-        "src/gui/dialogs/rules_editor.py",
         "src/gui/main_window/events.py",
         "src/gui/main_window/signals.py",
         "src/gui/main_window/view.py",
@@ -1577,11 +1662,8 @@
         "src/bootstrap.py",
         "src/domain/enums.py",
         "src/domain/models_project.py",
-        "src/gui/components/questionnaire_panel.py",
         "src/gui/components/wip_card_panel.py",
-        "src/gui/dialogs/instructions_dialog.py",
         "src/gui/dialogs/overview_dialog.py",
-        "src/gui/dialogs/rules_editor.py",
         "src/gui/dialogs/settings_dialog.py",
         "src/gui/main_window/events.py",
         "src/gui/main_window/signals.py",
@@ -1703,6 +1785,20 @@
         "src/domain/enums.py",
         "src/domain/models_patch.py",
         "src/services/patch_planner.py"
+      ],
+      "imported_by": []
+    },
+    "tests/test_settings_and_turn_review.py": {
+      "fp": "",
+      "loc": 90,
+      "cc": 9,
+      "updated_at": "2026-12-28T10:08:42",
+      "imports": [
+        "src/domain/models_project.py",
+        "src/gui/dialogs/settings_dialog.py",
+        "src/gui/dialogs/turn_review_dialog.py",
+        "src/repositories/config_repo.py",
+        "src/repositories/global_config_repo.py"
       ],
       "imported_by": []
     },

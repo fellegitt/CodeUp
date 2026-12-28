@@ -85,11 +85,13 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("Nastavenia")
         self.resize(860, 620)
         self._result: SettingsDialogResult | None = None
+        self._ui_ready = False
         self._config = config
         self._global_config = global_config if global_config is not None else GlobalConfig(
             show_tooltips=config.show_tooltips,
         )
         self._build_ui()
+        self._ui_ready = True
         self._apply_tooltips(self._global_config.show_tooltips)
         self._refresh_total_tokens()
 
@@ -154,7 +156,7 @@ class SettingsDialog(QDialog):
         self.project_tab.apply_filter(query)
 
     def _refresh_total_tokens(self) -> None:
-        if not hasattr(self, "total_tokens_label"):
+        if not self._ui_ready:
             return
         total = self.system_tab.total_tokens() + self.global_tab.total_tokens() + self.project_tab.total_tokens()
         self.total_tokens_label.setText(f"Odhad spolu: ~{total} tokenov")
