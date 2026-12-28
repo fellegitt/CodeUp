@@ -59,6 +59,7 @@ def test_config_repo_roundtrip_and_corrupted_json(tmp_path: Path) -> None:
         platform=PlatformType.PYTHON,
         limits=ContextLimits(max_tokens_per_file=12000, max_files=8, command_timeout_sec=45),
         commands=CommandConfig(test_command=("pytest", "-q"), lint_command=("ruff", "check"), timeout_sec=45),
+        show_tooltips=False,
     )
     cfg = StoredProjectConfig(profile=profile, show_tooltips=False)
     assert repo.save_config(cfg).is_ok

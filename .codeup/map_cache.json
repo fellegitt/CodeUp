@@ -111,8 +111,8 @@
   },
   "src/domain/constants.py": {
     "rel_path": "src/domain/constants.py",
-    "mtime_ns": 1798451132185077400,
-    "size_bytes": 7092,
+    "mtime_ns": 1798459283704924700,
+    "size_bytes": 7373,
     "fp_header": "[V3|dom:C] | Predvolené systémové limity, verzie a kanonické relatívne cesty aplikácie bez I/O.",
     "symbols": []
   },
@@ -155,8 +155,8 @@
   },
   "src/domain/models_project.py": {
     "rel_path": "src/domain/models_project.py",
-    "mtime_ns": 1798450660780535700,
-    "size_bytes": 10715,
+    "mtime_ns": 1798459283714098500,
+    "size_bytes": 12151,
     "fp_header": "[V3|dom:C] | Nemenné DTO modely pre konfiguráciu projektu, príkazy a limity kontextu.",
     "symbols": [
       "class AiTargetProfile",
@@ -171,9 +171,12 @@
       "class ProjectProfile",
       "def build_ai_target_profile",
       "def build_system_contract_json",
+      "def deterministic_project_accent",
       "def format_enabled_sections",
+      "def normalize_hex_color",
       "def resolve_effective_blacklist",
-      "def resolve_effective_limits"
+      "def resolve_effective_limits",
+      "def resolve_project_accent"
     ]
   },
   "src/domain/models_wip.py": {
@@ -329,8 +332,8 @@
   },
   "src/gui/dialogs/settings_dialog.py": {
     "rel_path": "src/gui/dialogs/settings_dialog.py",
-    "mtime_ns": 1798457208624138400,
-    "size_bytes": 8592,
+    "mtime_ns": 1798459361172622800,
+    "size_bytes": 8665,
     "fp_header": "[V3|ui:C] | 3-kartový dialóg Nastavenia (Systém, Globálne, Projekt) s vyhľadávaním a živým odhadom tokenov.",
     "symbols": [
       "class SettingsDialog",
@@ -351,8 +354,8 @@
   },
   "src/gui/dialogs/settings_project_tab.py": {
     "rel_path": "src/gui/dialogs/settings_project_tab.py",
-    "mtime_ns": 1798457208579296600,
-    "size_bytes": 10533,
+    "mtime_ns": 1798459283797997300,
+    "size_bytes": 13389,
     "fp_header": "[V3|ui:C] | Karta Projekt v Nastaveniach s manifestom, sekciami, platformou, príkazmi a null-inherit prepísaniami.",
     "symbols": [
       "class ProjectTabData",
@@ -419,8 +422,8 @@
   },
   "src/gui/main_window/events.py": {
     "rel_path": "src/gui/main_window/events.py",
-    "mtime_ns": 1798457650663424000,
-    "size_bytes": 38403,
+    "mtime_ns": 1798459283789008400,
+    "size_bytes": 38963,
     "fp_header": "[V3|ui:C] | Radič udalostí minimalistického hlavného okna prepájajúci GUI signály s workflow vrstvou.",
     "symbols": [
       "class MainWindowController",
@@ -439,8 +442,8 @@
   },
   "src/gui/main_window/view.py": {
     "rel_path": "src/gui/main_window/view.py",
-    "mtime_ns": 1798448445047029400,
-    "size_bytes": 20907,
+    "mtime_ns": 1798459283752466200,
+    "size_bytes": 22788,
     "fp_header": "[V3|ui:C] | Minimalistické hlavné okno CodeUp (Sophisticated Simple) bez Activity Baru a OVERVIEW subsystému.",
     "symbols": [
       "class MainWindowView"
@@ -466,29 +469,37 @@
   },
   "src/gui/theme/icons.py": {
     "rel_path": "src/gui/theme/icons.py",
-    "mtime_ns": 1798451132473709400,
-    "size_bytes": 6753,
-    "fp_header": "[V3|ui:C] | Generátor jednotných MS/VS Code SVG ikon pre QToolButton a QAction bez externých závislostí.",
+    "mtime_ns": 1798459283729472400,
+    "size_bytes": 8373,
+    "fp_header": "[V3|ui:C] | Generátor minimalistických SVG ikon v štýle coDev a farebných guličiek projektov.",
     "symbols": [
+      "def _render_svg_icon",
+      "def get_color_dot_icon",
       "def get_icon",
-      "def get_switch_icon"
+      "def get_switch_icon",
+      "def resolve_icon_color"
     ]
   },
   "src/gui/theme/stylesheet.py": {
     "rel_path": "src/gui/theme/stylesheet.py",
-    "mtime_ns": 1798449973911741900,
-    "size_bytes": 9009,
-    "fp_header": "[V3|ui:C] | Profesionálna tmavá téma PySide6 v štýle VS Code bez čierneho textu a s podporou QToolButton.",
+    "mtime_ns": 1798459283722097200,
+    "size_bytes": 10957,
+    "fp_header": "[V3|ui:C] | Tmavá téma PySide6 v štýle coDev s dynamickým akcentom aktívneho projektu a garantovaným kontrastom.",
     "symbols": [
+      "def _blend_hex",
+      "def _hex_to_rgb",
       "def _qss_base_and_menus",
       "def _qss_buttons",
       "def _qss_chrome",
       "def _qss_frames_and_cards",
       "def _qss_inputs_and_views",
       "def _qss_labels_and_badges",
+      "def _rgb_to_hex",
       "def apply_theme",
       "def apply_tooltip",
-      "def build_stylesheet"
+      "def build_palette",
+      "def build_stylesheet",
+      "def readable_text_on_color"
     ]
   },
   "src/main.py": {
@@ -525,8 +536,8 @@
   },
   "src/repositories/config_repo.py": {
     "rel_path": "src/repositories/config_repo.py",
-    "mtime_ns": 1798450660784531000,
-    "size_bytes": 11256,
+    "mtime_ns": 1798459361166453900,
+    "size_bytes": 11591,
     "fp_header": "[V3|repo:C] | Perzistencia a typová validácia konfigurácie projektu (.codeup/project.json).",
     "symbols": [
       "class ConfigRepository",
@@ -1084,8 +1095,8 @@
   },
   "src/workflows/project_workflow.py": {
     "rel_path": "src/workflows/project_workflow.py",
-    "mtime_ns": 1798457650418244500,
-    "size_bytes": 14175,
+    "mtime_ns": 1798459361195430700,
+    "size_bytes": 14309,
     "fp_header": "[V3|wf:C] | Orchestrátor otvorenia projektu, auto-detekcie profilu, inkrementálnej map.txt a pravidiel.",
     "symbols": [
       "class OpenProjectResult",
@@ -1415,8 +1426,8 @@
   },
   "tests/test_gui_theme_and_clipboard.py": {
     "rel_path": "tests/test_gui_theme_and_clipboard.py",
-    "mtime_ns": 1798450360137313400,
-    "size_bytes": 4344,
+    "mtime_ns": 1798459283801995800,
+    "size_bytes": 7053,
     "fp_header": "[V3|test:C] | Unit testy kontrastnej témy, globálnych tooltipov a schránkových operácií (QMimeData.setUrls).",
     "symbols": [
       "def _ensure_qapp",
@@ -1424,6 +1435,9 @@
       "def test_apply_tooltip_respects_global_setting",
       "def test_clipboard_copy_urls_and_read_text",
       "def test_clipboard_scanner_detects_contract_once",
+      "def test_color_dot_icons_and_dynamic_accent_stylesheet",
+      "def test_project_accent_palette_and_fallback",
+      "def test_settings_project_tab_color_selector_and_tooltips",
       "def test_stylesheet_has_high_contrast_and_no_black_on_black",
       "def test_svg_icons_render_non_null_pixmap"
     ]
@@ -1510,8 +1524,8 @@
   },
   "tests/test_repositories.py": {
     "rel_path": "tests/test_repositories.py",
-    "mtime_ns": 1798452385654686500,
-    "size_bytes": 13117,
+    "mtime_ns": 1798459453321636900,
+    "size_bytes": 13146,
     "fp_header": "[V3|test:C] | Deterministické jednotkové testy perzistenčnej vrstvy src/repositories s tmp_path.",
     "symbols": [
       "def test_app_state_repo_roundtrip_and_recent_projects",

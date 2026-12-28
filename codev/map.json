@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 129,
     "py_count": 108,
-    "total_loc": 22859,
+    "total_loc": 22860,
     "max_cc": 49,
     "avg_cc": 9.96
   },
@@ -1892,9 +1892,9 @@
     },
     "tests/test_repositories.py": {
       "fp": "",
-      "loc": 304,
+      "loc": 305,
       "cc": 16,
-      "updated_at": "2026-12-28T11:07:13",
+      "updated_at": "2026-12-28T13:04:21",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_patch.py",
