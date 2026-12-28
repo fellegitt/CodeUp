@@ -24,23 +24,24 @@ class _CancelTokenProtocol(Protocol):
     def is_cancelled(self) -> bool: ...
 
 
+def _resolve_venv_executable(cmd: str, work_dir: Path | None) -> str:
+    if "/" in cmd or "\\" in cmd or work_dir is None:
+        return cmd
+    sub_dir = "Scripts" if os.name == "nt" else "bin"
+    candidates = [f"{cmd}.exe", cmd] if (os.name == "nt" and not cmd.lower().endswith(".exe")) else [cmd]
+    for venv_name in (".venv", "venv"):
+        for exe_name in candidates:
+            candidate = work_dir / venv_name / sub_dir / exe_name
+            if candidate.is_file():
+                return str(candidate)
+    return cmd
+
+
 def _prepare_streaming_args(command: Sequence[str], work_dir: Path | None) -> list[str]:
     args = [str(part) for part in command if str(part).strip()]
     if not args:
         return []
-    cmd = args[0]
-    if "/" not in cmd and "\\" not in cmd and work_dir is not None:
-        sub_dir = "Scripts" if os.name == "nt" else "bin"
-        candidates = [f"{cmd}.exe", cmd] if (os.name == "nt" and not cmd.lower().endswith(".exe")) else [cmd]
-        for venv_name in (".venv", "venv"):
-            for exe_name in candidates:
-                candidate = work_dir / venv_name / sub_dir / exe_name
-                if candidate.is_file():
-                    args = [str(candidate), *args[1:]]
-                    break
-            else:
-                continue
-            break
+    args = [_resolve_venv_executable(args[0], work_dir), *args[1:]]
     is_pytest = any("pytest" in part.lower() for part in args[:2])
     if is_pytest:
         filtered = [part for part in args if part not in ("-q", "--quiet")]

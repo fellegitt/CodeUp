@@ -5,6 +5,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import hashlib
+import logging
 from pathlib import Path
 from typing import Any, Final
 
@@ -12,6 +13,7 @@ from src.domain.constants import CODEUP_DIR, ERRORS_LOG_PATH, SCHEMA_VERSION
 from src.domain.result import Result
 from src.repositories.fs_atomic import atomic_write_json, read_json_object, read_text_safe
 
+_LOG = logging.getLogger(__name__)
 MAX_ERROR_LOG_ENTRIES: Final[int] = 50
 FAULTHANDLER_LOG_REL_PATH: Final[str] = f"{CODEUP_DIR}/faulthandler.log"
 
@@ -225,6 +227,6 @@ class ErrorLogRepository:
             return Result.fail(rec_res.error or "Zápis crash dumpu zlyhal.", rec_res.error_code or "IO_ERROR")
         try:
             dump_path.unlink(missing_ok=True)
-        except OSError:
-            pass
+        except OSError as exc:
+            _LOG.debug("Nepodarilo sa odstrániť faulthandler.log: %s", exc)
         return Result.ok(rec_res.unwrap())

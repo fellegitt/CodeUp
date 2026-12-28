@@ -112,31 +112,28 @@ def read_ai_response_from_clipboard(clipboard: QClipboard | None = None) -> Resu
     return Result.ok(cleaned)
 
 
+def _try_parse_json_dict(raw: str) -> dict[str, object] | None:
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        _LOG.debug("Neplatný JSON blok v schránke: %s", exc)
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
 def _extract_json_dict(raw_text: str) -> dict[str, object] | None:
     text = raw_text.strip()
     if "#!!#" in text:
         tail = text.split("#!!#")[-1].strip()
         tail = re.sub(r"(?:`{3,}|~{4,})\s*(?:</details>)?.*$", "", tail, flags=re.DOTALL).strip()
-        try:
-            parsed = json.loads(tail)
-            if isinstance(parsed, dict):
-                return parsed
-        except json.JSONDecodeError:
-            pass
+        if (parsed := _try_parse_json_dict(tail)) is not None:
+            return parsed
     if text.startswith("{"):
-        try:
-            parsed = json.loads(text)
-            if isinstance(parsed, dict):
-                return parsed
-        except json.JSONDecodeError:
-            pass
+        if (parsed := _try_parse_json_dict(text)) is not None:
+            return parsed
     for match in _JSON_FENCE_RE.finditer(text):
-        try:
-            parsed = json.loads(match.group(1))
-            if isinstance(parsed, dict):
-                return parsed
-        except json.JSONDecodeError:
-            continue
+        if (parsed := _try_parse_json_dict(match.group(1))) is not None:
+            return parsed
     return None
 
 

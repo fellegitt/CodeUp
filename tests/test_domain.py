@@ -58,11 +58,11 @@ def test_constants_and_default_paths() -> None:
     assert COMMAND_TIMEOUT_SEC == 120
     assert CODING_RULES_COUNT == 18
     assert CODEUP_DIR == ".codeup"
-    assert OVERVIEW_DOC_PATH == ".codeup/docs/OVERVIEW.md"
+    assert OVERVIEW_DOC_PATH == "docs/OVERVIEW.md"
     assert RULES_PATH == ".codeup/coding_rules.md"
     assert PROMPT_FILE_PATH == ".codeup/prompt.txt"
     assert len(SYSTEM_LOCKED_INSTRUCTIONS) >= 1
-    assert any("sys_ui_vscode_icons" in repr(item) for item in SYSTEM_LOCKED_INSTRUCTIONS)
+    assert any("sys_block_protocol" in repr(item) for item in SYSTEM_LOCKED_INSTRUCTIONS)
 
 
 def test_enums_values() -> None:

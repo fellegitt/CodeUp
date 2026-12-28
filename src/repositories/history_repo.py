@@ -83,6 +83,25 @@ def compute_error_hash(raw_error: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
 
 
+def _parse_history_lines(raw_lines: Sequence[str]) -> Result[tuple[HistoryRecord, ...]]:
+    records: list[HistoryRecord] = []
+    for line_no, line in enumerate(raw_lines, start=1):
+        clean = line.strip()
+        if not clean:
+            continue
+        try:
+            parsed = json.loads(clean)
+        except json.JSONDecodeError as exc:
+            return Result.fail(f"Chyba čítania history.jsonl: {exc}", error_code="HISTORY_CORRUPTED")
+        if not isinstance(parsed, dict):
+            return Result.fail(
+                f"Neplatný záznam v history.jsonl na riadku {line_no}.",
+                error_code="HISTORY_CORRUPTED",
+            )
+        records.append(_deserialize_record(parsed))
+    return Result.ok(tuple(records))
+
+
 def _deserialize_record(raw: dict[str, Any]) -> HistoryRecord:
     files_raw = raw.get("files_changed", [])
     files = tuple(str(item) for item in files_raw) if isinstance(files_raw, list) else ()
@@ -216,23 +235,11 @@ class HistoryRepository:
         """Načíta všetky záznamy z .codeup/history.jsonl v poradí zápisu."""
         if not self.history_path.exists():
             return Result.ok(())
-        records: list[HistoryRecord] = []
         try:
-            with self.history_path.open("r", encoding="utf-8") as handle:
-                for line_no, line in enumerate(handle, start=1):
-                    clean = line.strip()
-                    if not clean:
-                        continue
-                    parsed = json.loads(clean)
-                    if not isinstance(parsed, dict):
-                        return Result.fail(
-                            f"Neplatný záznam v history.jsonl na riadku {line_no}.",
-                            error_code="HISTORY_CORRUPTED",
-                        )
-                    records.append(_deserialize_record(parsed))
-        except (OSError, json.JSONDecodeError) as exc:
+            raw_lines = self.history_path.read_text(encoding="utf-8").splitlines()
+        except OSError as exc:
             return Result.fail(f"Chyba čítania history.jsonl: {exc}", error_code="HISTORY_CORRUPTED")
-        return Result.ok(tuple(records))
+        return _parse_history_lines(raw_lines)
 
     def detect_repeated_error(self) -> Result[tuple[bool, str | None, tuple[HistoryRecord, ...]]]:
         """Zistí, či posledné 2 zlyhania v history.jsonl majú zhodný normalizovaný error_hash."""

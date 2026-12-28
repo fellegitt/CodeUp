@@ -278,7 +278,7 @@ def test_config_blacklist_and_rules_instruction_scopes(tmp_path: Path) -> None:
     assert bundle.project_rules == "# Projektové pravidlá\n"
     assert bundle.project_design_rules == "# Projektový dizajn\n"
     assert all(item.scope == InstructionScope.SYSTEM and item.read_only for item in bundle.system_instructions)
-    assert any("VS Code ikonky" in item.content and "sivá" in item.content for item in bundle.system_instructions)
+    assert any("block protocol" in item.content.lower() for item in bundle.system_instructions)
 
 
 def test_explicit_repository_json_mappers() -> None:

@@ -1,7 +1,6 @@
 from __future__ import annotations
 #FP: [V3|util:C] | Čistá normalizácia relatívnych ciest a ochrana proti path traversal bez I/O.
 
-import os
 import posixpath
 import re
 from pathlib import Path
@@ -81,17 +80,17 @@ def validate_patch_relative_path(raw_path: str) -> str:
 
 def validate_no_symlinks(project_root: Path, rel_path: str) -> Path:
     """Overí, že koreň projektu, žiadny nadradený komponent ani cieľ nie sú symlink a cieľ neuniká mimo koreňa."""
-    abs_root = Path(os.path.abspath(str(project_root)))
-    if os.path.islink(abs_root):
+    abs_root = Path(project_root).absolute()
+    if abs_root.is_symlink():
         raise ValueError(f"Koreň projektu nesmie byť symlink: {project_root}")
     for parent in abs_root.parents:
-        if os.path.islink(parent):
+        if parent.is_symlink():
             raise ValueError(f"Nadradená cesta projektu obsahuje symlink: {parent}")
     safe_rel = validate_relative_path(rel_path)
     current = abs_root
     for part in safe_rel.split("/"):
         current = current / part
-        if os.path.islink(current):
+        if current.is_symlink():
             raise ValueError(f"Symlink komponent nie je povolený: {rel_path}")
     resolved_root = abs_root.resolve()
     resolved_target = current.resolve()
