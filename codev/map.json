@@ -4,9 +4,9 @@
   "stats": {
     "files_count": 129,
     "py_count": 107,
-    "total_loc": 21168,
+    "total_loc": 21358,
     "max_cc": 44,
-    "avg_cc": 9.55
+    "avg_cc": 9.59
   },
   "files": {
     ".gitignore": {
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T12:06:38"
+      "updated_at": "2026-12-28T12:09:35"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -1276,9 +1276,9 @@
     },
     "src/services/wip_state_engine.py": {
       "fp": "",
-      "loc": 487,
-      "cc": 16,
-      "updated_at": "2026-12-28T11:05:18",
+      "loc": 555,
+      "cc": 20,
+      "updated_at": "2026-12-28T12:09:30",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -1941,9 +1941,9 @@
     },
     "tests/test_wip_state_and_questionnaire.py": {
       "fp": "",
-      "loc": 320,
+      "loc": 442,
       "cc": 29,
-      "updated_at": "2026-12-24T21:38:43",
+      "updated_at": "2026-12-28T12:09:35",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_wip.py",

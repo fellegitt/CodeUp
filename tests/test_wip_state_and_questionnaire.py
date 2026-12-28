@@ -7,14 +7,18 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.domain.enums import ImprovementCategory, QuestionType, WipStatus
+from src.domain.enums import ImprovementCategory, QuestionType, WipStatus, WipTaskStatus
 from src.domain.models_wip import (
+    HIGH_PRIORITY,
+    NORMAL_PRIORITY,
     ImprovementProposal,
     QuestionAnswerInput as QuestionAnswer,
     QuestionItem,
     QuestionOption,
     Questionnaire,
     VerifyReport,
+    WipEngineState,
+    WipEngineTask,
     WipState,
     WipTask,
 )
@@ -23,6 +27,7 @@ from src.services.wip_state_engine import (
     add_task,
     advance_round,
     apply_ai_task_action,
+    apply_engine_round,
     apply_improvement_proposals,
     apply_verify_report,
     approve_proposal,
@@ -129,7 +134,7 @@ def test_apply_verify_report_success_and_failure() -> None:
     assert passed_state.last_verify.passed is True
 
 
-def test_improvement_proposals_auto_approve_only_technical() -> None:
+def test_improvement_proposals_keep_all_pending_until_approved() -> None:
     proposals = (
         ImprovementProposal("p1", "Pridať cache", "Optimalizovať lookup", ImprovementCategory.TECHNICAL, ("src/a.py",)),
         ImprovementProposal("p2", "Zlepšiť farby", "Vyšší kontrast", ImprovementCategory.UI_UX),
@@ -137,18 +142,17 @@ def test_improvement_proposals_auto_approve_only_technical() -> None:
         ImprovementProposal("p4", "Zjednodušiť API", "Menej parametrov", ImprovementCategory.SIMPLICITY),
     )
     state = apply_improvement_proposals(WipState(), proposals)
-    assert len(state.tasks) == 1
-    assert state.tasks[0].title == "[tech] Pridať cache"
-    assert state.tasks[0].status == WipStatus.TODO
-    assert [p.proposal_id for p in state.pending_proposals] == ["p2", "p3", "p4"]
+    assert state.tasks == ()
+    assert [p.proposal_id for p in state.pending_proposals] == ["p1", "p2", "p3", "p4"]
 
     approved = approve_proposal(state, "p2").unwrap()
-    assert len(approved.tasks) == 2
-    assert approved.tasks[1].title == "Zlepšiť farby"
-    assert [p.proposal_id for p in approved.pending_proposals] == ["p3", "p4"]
+    assert len(approved.tasks) == 1
+    assert approved.tasks[0].title == "Zlepšiť farby"
+    assert approved.tasks[0].status == WipStatus.TODO
+    assert [p.proposal_id for p in approved.pending_proposals] == ["p1", "p3", "p4"]
 
     rejected = reject_proposal(approved, "p3").unwrap()
-    assert [p.proposal_id for p in rejected.pending_proposals] == ["p4"]
+    assert [p.proposal_id for p in rejected.pending_proposals] == ["p1", "p4"]
     assert [p.proposal_id for p in rejected.rejected_proposals] == ["p3"]
     assert approve_proposal(rejected, "unknown").error_code == "PROPOSAL_NOT_FOUND"
     assert reject_proposal(rejected, "unknown").error_code == "PROPOSAL_NOT_FOUND"
@@ -183,13 +187,14 @@ def test_priority_toggle_clear_completed_and_round_stats() -> None:
     assert stats.round_number == 2
     assert stats.done_count == 2
     assert stats.failed_count == 0
-    assert stats.added_count == 2
-    assert stats.auto_tech_count == 1
-    assert stats.active_count == 3
+    assert stats.added_count == 1
+    assert stats.auto_tech_count == 0
+    assert stats.active_count == 2
+    assert [p.proposal_id for p in next_round.pending_proposals] == ["pt1"]
 
     cleared = clear_completed_tasks(next_round)
     assert all(task.status != WipStatus.DONE for task in cleared.tasks)
-    assert len(cleared.tasks) == 3
+    assert len(cleared.tasks) == 2
 
 
 def test_questionnaire_validation_and_saving_with_comments() -> None:
@@ -318,3 +323,120 @@ def test_command_runner_success_failure_timeout_and_missing(monkeypatch: pytest.
     compacted = compact_error_output("\n".join(f"L{i}" for i in range(25)), "", max_lines=6, max_chars=200)
     assert len(compacted) <= 200
     assert "skrátených" in compacted
+
+
+def test_engine_merge_preserves_user_metadata_unless_explicitly_overwritten() -> None:
+    initial = WipEngineState(
+        tasks=(
+            WipEngineTask(
+                id="T1",
+                title="Pôvodná úloha",
+                status=WipTaskStatus.IN_PROGRESS,
+                done_criteria="Prejdú unit testy",
+                files=("src/a.py",),
+                priority=HIGH_PRIORITY,
+            ),
+        )
+    )
+    delta_keep = (
+        WipEngineTask(
+            id="T1",
+            title="Aktualizovaná úloha",
+            status=WipTaskStatus.IN_PROGRESS,
+            done_criteria="",
+            files=(),
+            priority=NORMAL_PRIORITY,
+        ),
+    )
+    kept = apply_engine_round(initial, "sess-1", 1, task_updates=delta_keep).unwrap().state
+    task = kept.tasks[0]
+    assert task.title == "Aktualizovaná úloha"
+    assert task.priority == HIGH_PRIORITY
+    assert task.done_criteria == "Prejdú unit testy"
+    assert task.files == ("src/a.py",)
+
+    delta_overwrite = (
+        WipEngineTask(
+            id="T1",
+            title="Prepísaná úloha",
+            status=WipTaskStatus.IN_PROGRESS,
+            done_criteria="Nové kritérium",
+            files=("src/b.py",),
+            priority=HIGH_PRIORITY,
+        ),
+    )
+    overwritten = apply_engine_round(kept, "sess-1", 2, task_updates=delta_overwrite).unwrap().state
+    assert overwritten.tasks[0].done_criteria == "Nové kritérium"
+    assert overwritten.tasks[0].files == ("src/b.py",)
+    assert overwritten.tasks[0].priority == HIGH_PRIORITY
+
+
+def test_engine_verify_report_distinguishes_unconfigured_failed_and_passed() -> None:
+    base = WipEngineState(
+        tasks=(
+            WipEngineTask(
+                id="T1",
+                title="Overiť WIP",
+                status=WipTaskStatus.IN_PROGRESS,
+                files=("src/services/wip_state_engine.py",),
+            ),
+        )
+    )
+    no_tests = apply_engine_round(
+        base,
+        "sess-v",
+        1,
+        task_updates=(WipEngineTask(id="T1", title="Overiť WIP", status=WipTaskStatus.DONE),),
+        tests_configured=False,
+        tests_run_count=0,
+        test_exit_code=None,
+    ).unwrap().state
+    assert no_tests.tasks[0].status == WipTaskStatus.AWAITING_TEST
+    assert no_tests.pending_repair is None
+    assert no_tests.last_verify_error == ""
+
+    failed_1 = apply_engine_round(
+        no_tests,
+        "sess-v",
+        2,
+        task_updates=(WipEngineTask(id="T1", title="Overiť WIP", status=WipTaskStatus.DONE),),
+        tests_configured=True,
+        tests_run_count=1,
+        test_exit_code=1,
+        verify_command="pytest -q",
+        verify_error="FAILED tests/test_x.py::test_a",
+    ).unwrap().state
+    assert failed_1.tasks[0].status == WipTaskStatus.TEST_FAILED
+    assert failed_1.pending_repair is not None
+    assert failed_1.pending_repair.error_code == "TEST_FAILED"
+    assert failed_1.pending_repair.affected_files == ("src/services/wip_state_engine.py",)
+    assert failed_1.pending_repair.attempt_count == 1
+
+    failed_2 = apply_engine_round(
+        failed_1,
+        "sess-v",
+        3,
+        task_updates=(WipEngineTask(id="T1", title="Overiť WIP", status=WipTaskStatus.DONE),),
+        tests_configured=True,
+        tests_run_count=1,
+        test_exit_code=1,
+        verify_command="pytest -q",
+        verify_error="FAILED tests/test_x.py::test_a",
+    ).unwrap().state
+    assert failed_2.pending_repair is not None
+    assert failed_2.pending_repair.attempt_count == 2
+
+    passed_outcome = apply_engine_round(
+        failed_2,
+        "sess-v",
+        4,
+        task_updates=(WipEngineTask(id="T1", title="Overiť WIP", status=WipTaskStatus.DONE),),
+        tests_configured=True,
+        tests_run_count=1,
+        test_exit_code=0,
+        verify_command="pytest -q",
+    ).unwrap()
+    assert passed_outcome.state.tasks[0].status == WipTaskStatus.DONE
+    assert passed_outcome.state.pending_repair is None
+    assert passed_outcome.repaired_test_failed_ids == ("T1",)
+    assert is_high_priority(WipTask(task_id="hp", title="[!] Priorita")) is True

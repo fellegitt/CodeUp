@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
+import hashlib
 from typing import Final
 
 from src.domain.constants import MAX_CONSECUTIVE_NEED_FILES_ROUNDS, WIP_MAX_TOKENS
@@ -16,6 +17,7 @@ from src.domain.models_wip import (
     PRIORITY_PREFIX,
     TECH_TASK_PREFIX,
     ImprovementProposal,
+    PendingRepair,
     QuestionAnswerInput,
     QuestionItem,
     Questionnaire,
@@ -347,7 +349,23 @@ def _merge_engine_tasks(
         final_status = evaluate_test_gated_status(
             item.status, prev_status, tests_configured, tests_run_count, test_exit_code
         )
-        task_map[item.id] = replace(item, status=final_status)
+        merged_priority = item.priority
+        merged_done_criteria = item.done_criteria
+        merged_files = item.files
+        if prev is not None:
+            if item.priority == NORMAL_PRIORITY and prev.priority != NORMAL_PRIORITY:
+                merged_priority = prev.priority
+            if not item.done_criteria.strip() and prev.done_criteria:
+                merged_done_criteria = prev.done_criteria
+            if not item.files and prev.files:
+                merged_files = prev.files
+        task_map[item.id] = replace(
+            item,
+            status=final_status,
+            priority=merged_priority,
+            done_criteria=merged_done_criteria,
+            files=merged_files,
+        )
         if final_status == WipTaskStatus.DONE and prev_status != WipTaskStatus.DONE:
             closed_ids.append(item.id)
             if prev_status == WipTaskStatus.TEST_FAILED:
@@ -412,6 +430,30 @@ def _next_stagnation_rounds(
     return current
 
 
+def _next_pending_repair(
+    current: PendingRepair | None,
+    tests_configured: bool,
+    tests_run_count: int,
+    test_exit_code: int | None,
+    verify_error: str,
+    affected_files: tuple[str, ...],
+) -> PendingRepair | None:
+    if not tests_configured or tests_run_count < 1 or test_exit_code is None:
+        return None
+    if test_exit_code == 0:
+        return None
+    message = compact_error_output(verify_error, "") if verify_error else "Verifikačné testy zlyhali."
+    error_hash = hashlib.sha256(message.encode("utf-8")).hexdigest()[:12]
+    attempt = current.attempt_count + 1 if current is not None and current.error_hash == error_hash else 1
+    return PendingRepair(
+        error_code="TEST_FAILED",
+        error_message=message,
+        affected_files=affected_files,
+        error_hash=error_hash,
+        attempt_count=attempt,
+    )
+
+
 def apply_engine_round(
     state: WipEngineState,
     session: str,
@@ -457,7 +499,32 @@ def apply_engine_round(
         state.stagnation_rounds, is_need_files_only, has_code_changes, made_progress
     )
     merged_lessons = tuple(dict.fromkeys((*state.lessons, *(item.strip() for item in lessons if item.strip()))))
-    compact_err = "" if test_exit_code == 0 else compact_error_output(verify_error, "") if verify_error else state.last_verify_error
+    has_real_verify = tests_configured and tests_run_count >= 1 and test_exit_code is not None
+    if not has_real_verify:
+        compact_err = ""
+        next_exit_code = state.last_verify_exit_code if test_exit_code is None else None
+    elif test_exit_code == 0:
+        compact_err = ""
+        next_exit_code = 0
+    else:
+        compact_err = compact_error_output(verify_error, "") if verify_error else state.last_verify_error
+        next_exit_code = test_exit_code
+    affected_files = tuple(
+        dict.fromkeys(
+            path
+            for task in tasks
+            if task.status == WipTaskStatus.TEST_FAILED
+            for path in task.files
+        )
+    )
+    next_repair = _next_pending_repair(
+        state.pending_repair,
+        tests_configured,
+        tests_run_count,
+        test_exit_code,
+        verify_error,
+        affected_files,
+    )
     updated_state = WipEngineState(
         active_session=clean_session,
         current_round=max(state.current_round, round_number),
@@ -470,9 +537,10 @@ def apply_engine_round(
         questions=_merge_questions(state.questions, questions),
         ideas=_merge_ideas(state.ideas, ideas),
         last_summary=sanitize_text(summary) if summary else state.last_summary,
-        last_verify_exit_code=test_exit_code if test_exit_code is not None else state.last_verify_exit_code,
+        last_verify_exit_code=next_exit_code,
         last_verify_command=verify_command or state.last_verify_command,
         last_verify_error=compact_err,
+        pending_repair=next_repair,
         schema_version=state.schema_version,
     )
     compacted_state, compaction_record = compact_wip_engine_state(updated_state, max_tokens=max_tokens)
