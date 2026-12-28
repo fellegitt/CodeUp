@@ -12,9 +12,13 @@ root/
  start.pyw
  .codeup/
   .gitignore
+  history.jsonl
   map.txt
   map_cache.json
   project.json
+  prompt.txt
+  wip.txt
+  wip_state.json
   docs/
    OVERVIEW.md
   out/

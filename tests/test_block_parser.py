@@ -14,6 +14,7 @@ from src.repositories.fs_atomic import (
     read_manifest_safe,
     sha256_bytes,
 )
+from src.gui.components.clipboard_io import clean_clipboard_response_text
 from src.services.block_parser import parse_block_response
 from src.services.patch_planner import decode_utf8_strict, encode_with_single_bom, plan_patch, plan_patch_bytes
 
@@ -351,3 +352,48 @@ def test_rejects_empty_options_for_choice_questions(qtype: str, options_json: st
     res = parse_block_response(_make_response(body, delta))
     assert res.is_fail
     assert res.error_code == "INVALID_DELTA"
+
+
+def test_parse_ignores_stray_backtick_fences_outside_blocks() -> None:
+    raw = (
+        "~~~~text\n"
+        "```python\n"
+        "#@@ HEADER session=s1 round=1 mode=WORK\n"
+        "```\n"
+        "#@@ WRITE docs/snippet.md\n"
+        "```python\n"
+        "print('vnútri')\n"
+        "```\n"
+        "#@@ END\n"
+        "```\n"
+        "#!!#\n"
+        "```json\n"
+        '{"session": "s1", "round": 1, "summary": "OK"}\n'
+        "```\n"
+        "~~~~\n"
+    )
+    res = parse_block_response(raw)
+    assert res.is_ok, res.error
+    content = res.unwrap().operations[0].content
+    assert "```python\nprint('vnútri')\n```" in content
+
+
+def test_clean_clipboard_response_text_preserves_inner_fences() -> None:
+    raw = (
+        "```text\n"
+        "#@@ HEADER session=s1 round=1 mode=WORK\n"
+        "#@@ WRITE docs/a.md\n"
+        "```python\n"
+        "x = 1\n"
+        "```\n"
+        "#@@ END\n"
+        "```\n"
+        "#!!#\n"
+        '{"session": "s1", "round": 1, "summary": "OK"}\n'
+        "```\n"
+    )
+    cleaned = clean_clipboard_response_text(raw)
+    assert not cleaned.startswith("```")
+    assert "```python\nx = 1\n```" in cleaned
+    parsed = parse_block_response(cleaned)
+    assert parsed.is_ok, parsed.error

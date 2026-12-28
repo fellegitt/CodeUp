@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 import json
+import re
 from typing import Final
 
 from src.domain.enums import DeltaQuestionType, IdeaCategory, PatchAction
@@ -23,6 +24,7 @@ _MAX_IDEAS_PER_ROUND: Final[int] = 2
 _FENCE_PREFIX: Final[str] = "~~~~"
 _DELTA_MARKER: Final[str] = "#!!#"
 _TAG_PREFIX: Final[str] = "#@@ "
+_BACKTICK_FENCE_RE: Final[re.Pattern[str]] = re.compile(r"^`{3,}[^`]*$")
 
 
 def _strip_outer_fence(raw_text: str) -> Result[list[str]]:
@@ -124,7 +126,7 @@ def _parse_blocks(lines: list[str]) -> Result[tuple[BlockHeader, tuple[PatchOper
     idx = 0
     while idx < len(lines):
         stripped = lines[idx].strip()
-        if not stripped:
+        if not stripped or _BACKTICK_FENCE_RE.match(stripped):
             idx += 1
             continue
         if stripped == _DELTA_MARKER:
@@ -257,7 +259,12 @@ def _parse_ideas(raw: object) -> Result[tuple[DeltaIdea, ...]]:
 
 
 def _parse_json_delta(raw_json: str) -> Result[BlockDelta]:
-    stripped = raw_json.strip()
+    delta_lines = raw_json.splitlines()
+    while delta_lines and (not delta_lines[0].strip() or _BACKTICK_FENCE_RE.match(delta_lines[0].strip())):
+        delta_lines.pop(0)
+    while delta_lines and (not delta_lines[-1].strip() or _BACKTICK_FENCE_RE.match(delta_lines[-1].strip())):
+        delta_lines.pop()
+    stripped = "\n".join(delta_lines).strip()
     if not stripped:
         return Result.fail("Prázdna JSON delta za '#!!#'.", "TRUNCATED_RESPONSE")
     try:

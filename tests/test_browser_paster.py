@@ -107,8 +107,8 @@ def test_browser_paster_success_flow() -> None:
     paster.tick()
     assert paster.state == PasteState.WAIT_DELAY
 
-    # Pred uplynutím paste_delay_ms ešte neposiela kláves
-    clock.advance(1.0)
+    # Pred uplynutím paste_delay_ms (4.0 s) ešte neposiela kláves
+    clock.advance(3.5)
     paster.tick()
     assert adapter.sent_count == 0
 
@@ -139,7 +139,7 @@ def test_browser_paster_aborts_on_window_change() -> None:
 
     # Používateľ prepol do iného okna
     adapter.hwnd, adapter.title = 99, "Iné okno"
-    clock.advance(2.0)
+    clock.advance(4.1)
     paster.tick()
     assert paster.state == PasteState.FAILED
     assert adapter.sent_count == 0
@@ -159,7 +159,7 @@ def test_browser_paster_waits_for_released_modifier_key() -> None:
     adapter.hwnd, adapter.title = 55, "Google AI Studio"
     adapter.modifiers_pressed = True
     paster.tick()
-    clock.advance(2.0)
+    clock.advance(4.1)
     paster.tick()
     assert paster.state == PasteState.WAIT_MODIFIERS
     assert adapter.sent_count == 0
@@ -184,7 +184,7 @@ def test_browser_paster_aborts_on_clipboard_change() -> None:
     adapter.hwnd, adapter.title = 42, "Gemini"
     paster.tick()
     clip_state["hash"] = "zmeneny-hash"
-    clock.advance(2.0)
+    clock.advance(4.1)
     paster.tick()
     assert paster.state == PasteState.FAILED
     assert adapter.sent_count == 0
@@ -251,13 +251,13 @@ def test_ai_target_profiles_switch_gemini_vs_ai_studio() -> None:
     assert gemini.name == "Gemini"
     assert gemini.url == "https://gemini.example/app"
     assert gemini.window_title_match == "Gemini"
-    assert gemini.paste_delay_ms == 1500
+    assert gemini.paste_delay_ms == 4000
     assert gemini.timeout_sec == 20
     assert gemini.max_attachments == 10
     assert studio.name == "AI Studio"
     assert studio.url == "https://studio.example/"
     assert studio.window_title_match == "AI Studio"
-    assert studio.paste_delay_ms == 1500
+    assert studio.paste_delay_ms == 4000
     assert studio.timeout_sec == 20
     assert studio.max_attachments == 10
 

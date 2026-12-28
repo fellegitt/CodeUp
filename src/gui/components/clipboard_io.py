@@ -21,6 +21,7 @@ DEBOUNCE_MS = 150
 MAX_CLIPBOARD_BYTES = 2 * 1024 * 1024
 _CONTRACT_KEYS = ("codev_task_status", "edits", "wip_updates", "response_type")
 _JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
+_BACKTICK_FENCE_RE = re.compile(r"^`{3,}[^`]*$")
 
 
 def compute_payload_sha256(text: str) -> str:
@@ -73,15 +74,42 @@ def copy_prompt_text_to_clipboard(
     return Result.ok(len(text))
 
 
+def clean_clipboard_response_text(raw_text: str) -> str:
+    """Odstráni osamelé a okolité Markdown fence riadky (napr. ``` alebo ```python) mimo blokov."""
+    if "```" not in raw_text:
+        return raw_text
+    lines = raw_text.splitlines()
+    cleaned: list[str] = []
+    in_body_block = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("#@@ WRITE") or stripped.startswith("#@@ REPLACE"):
+            in_body_block = True
+            cleaned.append(line)
+            continue
+        if in_body_block and stripped.startswith("#@@ END"):
+            in_body_block = False
+            cleaned.append(line)
+            continue
+        if not in_body_block and _BACKTICK_FENCE_RE.match(stripped):
+            continue
+        cleaned.append(line)
+    result = "\n".join(cleaned)
+    if raw_text.endswith("\n") and result:
+        result += "\n"
+    return result
+
+
 def read_ai_response_from_clipboard(clipboard: QClipboard | None = None) -> Result[str]:
-    """Bezpečne načíta text AI odpovede zo systémovej schránky."""
+    """Bezpečne načíta a vyčistí text AI odpovede zo systémovej schránky."""
     target_clipboard = _resolve_clipboard(clipboard)
     if target_clipboard is None:
         return Result.fail("Systémová schránka nie je dostupná.", "CLIPBOARD_UNAVAILABLE")
     raw_text = target_clipboard.text() or ""
-    if not raw_text.strip():
+    cleaned = clean_clipboard_response_text(raw_text)
+    if not cleaned.strip():
         return Result.fail("Schránka neobsahuje žiadny text AI odpovede.", "EMPTY_CLIPBOARD")
-    return Result.ok(raw_text)
+    return Result.ok(cleaned)
 
 
 def _extract_json_dict(raw_text: str) -> dict[str, object] | None:
