@@ -67,16 +67,27 @@ _DENSITY_PADDINGS: Final[dict[str, tuple[str, str, str]]] = {
 }
 
 
-def build_palette(accent_color: str | None = None, *, surface_tint: str = "neutral") -> dict[str, str]:
+def build_palette(
+    accent_color: str | None = None,
+    *,
+    surface_tint: str = "neutral",
+    bg_color: str = "#1E1E1E",
+    surface_color: str = "#252526",
+) -> dict[str, str]:
     resolved = normalize_hex_color(accent_color) or DEFAULT_PROJECT_ACCENT
+    base_bg = normalize_hex_color(bg_color) or PALETTE["bg_main"]
+    base_surface = normalize_hex_color(surface_color) or PALETTE["bg_panel"]
+    base_input = _blend_hex(base_surface, "#FFFFFF", 0.05)
+    base_hover = _blend_hex(base_surface, "#FFFFFF", 0.10)
+    base_border = _blend_hex(base_surface, "#FFFFFF", 0.16)
     scale = _TINT_SCALES.get(surface_tint, 0.0)
     p = dict(PALETTE)
-    p["bg_main"] = _blend_hex(PALETTE["bg_main"], resolved, 0.06 * scale)
-    p["bg_nav"] = _blend_hex(PALETTE["bg_nav"], resolved, 0.08 * scale)
-    p["bg_panel"] = _blend_hex(PALETTE["bg_panel"], resolved, 0.10 * scale)
-    p["bg_input"] = _blend_hex(PALETTE["bg_input"], resolved, 0.08 * scale)
-    p["bg_hover"] = _blend_hex(PALETTE["bg_hover"], resolved, 0.14 * scale)
-    p["border"] = _blend_hex(PALETTE["border"], resolved, 0.22 * scale)
+    p["bg_main"] = _blend_hex(base_bg, resolved, 0.06 * scale)
+    p["bg_nav"] = _blend_hex(base_surface, resolved, 0.08 * scale)
+    p["bg_panel"] = _blend_hex(base_surface, resolved, 0.10 * scale)
+    p["bg_input"] = _blend_hex(base_input, resolved, 0.08 * scale)
+    p["bg_hover"] = _blend_hex(base_hover, resolved, 0.14 * scale)
+    p["border"] = _blend_hex(base_border, resolved, 0.22 * scale)
     p["accent"] = resolved
     p["accent_hover"] = _blend_hex(resolved, "#FFFFFF", 0.14)
     p["accent_text"] = readable_text_on_color(resolved)
@@ -157,7 +168,7 @@ def build_stylesheet(accent_color: str | None = None, *, appearance: AppearanceC
     """Vráti moderný plochý tmavý QSS štýl s globálnym nastavením vzhľadu."""
     # FUNCTION-EXCEPTION: declarative_qss_template
     app_cfg = appearance if appearance is not None else AppearanceConfig(accent_color=accent_color or DEFAULT_PROJECT_ACCENT)
-    p = build_palette(app_cfg.accent_color, surface_tint=app_cfg.surface_tint)
+    p = build_palette(app_cfg.accent_color, surface_tint=app_cfg.surface_tint, bg_color=app_cfg.bg_color, surface_color=app_cfg.surface_color)
     r = app_cfg.border_radius
     _ctrl_pad, _tab_pad, menu_pad = _DENSITY_PADDINGS.get(app_cfg.density, _DENSITY_PADDINGS["normal"])
     ui_size = app_cfg.ui_font_size
@@ -190,6 +201,9 @@ def build_stylesheet(accent_color: str | None = None, *, appearance: AppearanceC
         f'QLabel#tokenBadge {{ background-color: {p["badge_bg"]}; color: {p["accent_teal"]}; border: 1px solid {p["badge_border"]}; border-radius: 10px; padding: 1px 8px; font-size: 11px; font-weight: 600; }}\n'
         f'QLabel#wipBadge {{ background: transparent; color: {p["text_muted"]}; border: none; padding: 0px 2px; font-size: 10px; font-weight: 600; }}\n'
         f'QLabel#wipBadge[failed="true"] {{ color: {p["danger_text"]}; }}\n'
+        f'QToolButton#cmdActionBtn {{ background: transparent; border: 1px solid transparent; border-radius: {max(0, r - 1)}px; padding: 2px; min-width: 20px; min-height: 20px; }}\n'
+        f'QToolButton#cmdActionBtn:hover {{ background-color: {p["bg_hover"]}; border-color: transparent; }}\n'
+        f'QToolButton#cmdActionBtn:checked {{ background-color: {p["badge_bg"]}; border: 1px solid {p["accent"]}; }}\n'
     )
     return base + _build_controls_qss(p, app_cfg)
 

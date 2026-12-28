@@ -2,15 +2,18 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QApplication
 
-from src.domain.models_project import GlobalConfig
+from src.domain.models_project import AppearanceConfig, GlobalConfig
 from src.gui.components.file_tree import FileTreePanel
 from src.gui.components.round_log_table import RoundLogTable
 from src.gui.dialogs.new_project_dialog import NewProjectDialog
+from src.gui.dialogs.settings_appearance_tab import SettingsAppearanceTab
 from src.gui.dialogs.settings_global_tab import SettingsGlobalTab
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.main_window.view import MainWindowView
+from src.gui.theme.stylesheet import build_palette
 from src.repositories.global_config_repo import deserialize_global_config, serialize_global_config
 from src.services.github_service import create_github_repo
 from src.services.project_creator import create_new_project
@@ -115,3 +118,26 @@ def test_github_publish_action_button_and_missing_token() -> None:
     res = create_github_repo("", "demo-repo")
     assert res.is_fail
     assert res.error_code == "GITHUB_TOKEN_MISSING"
+
+
+def test_appearance_bg_and_surface_colors_and_left_splitter() -> None:
+    _ensure_qapp()
+    app_cfg = AppearanceConfig(accent_color="#4EC9B0", bg_color="#121316", surface_color="#2A2D34")
+    pal = build_palette(app_cfg.accent_color, surface_tint="neutral", bg_color=app_cfg.bg_color, surface_color=app_cfg.surface_color)
+    assert pal["bg_main"] == "#121316"
+    assert pal["bg_panel"] == "#2A2D34"
+
+    tab = SettingsAppearanceTab(app_cfg)
+    assert tab.bg_color_btn.text() == "#121316"
+    assert tab.surface_color_btn.text() == "#2A2D34"
+    tab.reset_defaults()
+    assert tab.bg_color_btn.text() == "#1E1E1E"
+    assert tab.surface_color_btn.text() == "#252526"
+
+    view = MainWindowView(MainWindowSignals())
+    assert view.splitter.count() == 3
+    assert view.splitter.widget(0) is view.left_nav_bar
+    assert view.left_nav_bar.minimumWidth() >= 72
+    assert view.wip_badge_label.wordWrap() is False
+    assert view.apply_btn.iconSize() == QSize(14, 14)
+    assert view.github_publish_btn.objectName() == "cmdActionBtn"

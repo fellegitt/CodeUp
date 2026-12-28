@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QPushButton,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -63,6 +64,8 @@ class SettingsAppearanceTab(QWidget):
     def __init__(self, appearance: AppearanceConfig, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._selected_accent = normalize_hex_color(appearance.accent_color) or DEFAULT_PROJECT_ACCENT
+        self._selected_bg = normalize_hex_color(appearance.bg_color) or "#1E1E1E"
+        self._selected_surface = normalize_hex_color(appearance.surface_color) or "#252526"
         self._previous_accent_index = 0
         root = QVBoxLayout(self)
         root.setSpacing(10)
@@ -84,15 +87,12 @@ class SettingsAppearanceTab(QWidget):
         form = QFormLayout()
         form.setSpacing(8)
         self.accent_color_combo = self._build_accent_combo()
+        self.bg_color_btn = self._make_color_btn(self._selected_bg, "bg")
+        self.surface_color_btn = self._make_color_btn(self._selected_surface, "surface")
         self.surface_tint_combo = self._make_combo(_TINT_OPTIONS, cfg.surface_tint)
         self.density_combo = self._make_combo(_DENSITY_OPTIONS, cfg.density)
         self.radius_combo = self._make_combo(_RADIUS_OPTIONS, cfg.border_radius)
-        self.editor_font_combo = QComboBox(self)
-        for font_name in _FONT_OPTIONS:
-            self.editor_font_combo.addItem(font_name, font_name)
-        if self.editor_font_combo.findData(cfg.editor_font_family) < 0:
-            self.editor_font_combo.addItem(cfg.editor_font_family, cfg.editor_font_family)
-        _select_combo_data(self.editor_font_combo, cfg.editor_font_family)
+        self.editor_font_combo = self._build_font_combo(cfg.editor_font_family)
         self.ui_font_spin = QSpinBox(self)
         self.ui_font_spin.setRange(11, 16)
         self.ui_font_spin.setSuffix(" px")
@@ -105,6 +105,8 @@ class SettingsAppearanceTab(QWidget):
         self.title_bar_tint_check.setChecked(cfg.title_bar_tint)
         for lbl, w in (
             ("Farebný akcent (globálny):", self.accent_color_combo),
+            ("Farba pozadia (tmavšia sivá):", self.bg_color_btn),
+            ("Farba panelov (svetlejšia sivá):", self.surface_color_btn),
             ("Tónovanie tmavého pozadia:", self.surface_tint_combo),
             ("Hustota ovládacích prvkov:", self.density_combo),
             ("Zaoblenie rohov:", self.radius_combo),
@@ -119,6 +121,37 @@ class SettingsAppearanceTab(QWidget):
         self.ui_font_spin.valueChanged.connect(self._refresh_preview)
         self.editor_font_spin.valueChanged.connect(self._refresh_preview)
         return form
+
+    def _build_font_combo(self, current: str) -> QComboBox:
+        combo = QComboBox(self)
+        for font_name in _FONT_OPTIONS:
+            combo.addItem(font_name, font_name)
+        if combo.findData(current) < 0:
+            combo.addItem(current, current)
+        _select_combo_data(combo, current)
+        return combo
+
+    def _make_color_btn(self, hex_color: str, target: str) -> QPushButton:
+        btn = QPushButton(hex_color, self)
+        btn.setIcon(get_color_dot_icon(hex_color))
+        btn.clicked.connect(lambda: self._pick_base_color(target))
+        return btn
+
+    def _pick_base_color(self, target: str) -> None:
+        current = self._selected_bg if target == "bg" else self._selected_surface
+        title = "Vybrať farbu pozadia (tmavšia sivá)" if target == "bg" else "Vybrať farbu panelov (svetlejšia sivá)"
+        chosen = QColorDialog.getColor(QColor(current), self, title)
+        if not chosen.isValid():
+            return
+        resolved = normalize_hex_color(chosen.name()) or current
+        btn = self.bg_color_btn if target == "bg" else self.surface_color_btn
+        if target == "bg":
+            self._selected_bg = resolved
+        else:
+            self._selected_surface = resolved
+        btn.setText(resolved)
+        btn.setIcon(get_color_dot_icon(resolved))
+        self._refresh_preview()
 
     def _make_combo(self, items: tuple[tuple[object, str], ...], current: object) -> QComboBox:
         combo = QComboBox(self)
@@ -169,7 +202,7 @@ class SettingsAppearanceTab(QWidget):
 
     def _refresh_preview(self) -> None:
         cfg = self.collect_appearance()
-        p = build_palette(cfg.accent_color, surface_tint=cfg.surface_tint)
+        p = build_palette(cfg.accent_color, surface_tint=cfg.surface_tint, bg_color=cfg.bg_color, surface_color=cfg.surface_color)
         fg = readable_text_on_color(cfg.accent_color)
         self.preview_card.setStyleSheet(
             f"QFrame#appearancePreviewCard {{ background-color: {p['bg_panel']}; "
@@ -187,6 +220,12 @@ class SettingsAppearanceTab(QWidget):
     def reset_defaults(self) -> None:
         defaults = AppearanceConfig()
         self._selected_accent = defaults.accent_color
+        self._selected_bg = defaults.bg_color
+        self._selected_surface = defaults.surface_color
+        self.bg_color_btn.setText(defaults.bg_color)
+        self.bg_color_btn.setIcon(get_color_dot_icon(defaults.bg_color))
+        self.surface_color_btn.setText(defaults.surface_color)
+        self.surface_color_btn.setIcon(get_color_dot_icon(defaults.surface_color))
         if (idx := self.accent_color_combo.findData(defaults.accent_color)) >= 0:
             self.accent_color_combo.setCurrentIndex(idx)
             self._previous_accent_index = idx
@@ -205,6 +244,8 @@ class SettingsAppearanceTab(QWidget):
     def collect_appearance(self) -> AppearanceConfig:
         return AppearanceConfig(
             accent_color=self._selected_accent,
+            bg_color=self._selected_bg,
+            surface_color=self._selected_surface,
             surface_tint=str(self.surface_tint_combo.currentData() or "subtle"),
             ui_font_size=int(self.ui_font_spin.value()),
             editor_font_family=str(self.editor_font_combo.currentData() or "Cascadia Code"),
@@ -217,6 +258,8 @@ class SettingsAppearanceTab(QWidget):
     def set_tooltips_enabled(self, enabled: bool) -> None:
         for w, tip in (
             (self.accent_color_combo, "Globálna farba akcentu pre celú aplikáciu (nemení sa podľa projektu)."),
+            (self.bg_color_btn, "Hlavná farba pozadia aplikácie (tmavšia sivá)."),
+            (self.surface_color_btn, "Farba panelov, líšt a bočných menu (svetlejšia sivá)."),
             (self.surface_tint_combo, "Určuje, ako výrazne sú tmavé panely tónované farbou akcentu."),
             (self.density_combo, "Odstupy a veľkosť ovládacích prvkov."),
             (self.radius_combo, "Zaoblenie rohov polí, tlačidiel a panelov."),

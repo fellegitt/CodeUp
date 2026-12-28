@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QProgressBar,
+    QSizePolicy,
     QSplitter,
     QStackedWidget,
     QVBoxLayout,
@@ -139,9 +140,11 @@ class MainWindowView(QMainWindow):
         body = QHBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(0)
-        body.addWidget(self._build_left_nav(central))
 
         self.splitter = QSplitter(Qt.Orientation.Horizontal, central)
+        self.left_nav_bar = self._build_left_nav(self.splitter)
+        self.splitter.addWidget(self.left_nav_bar)
+
         self.center_stack = QStackedWidget(self.splitter)
         self.center_stack.addWidget(self._build_center_workspace())
         self.wip_panel = WipPanel(show_tooltips=True, parent=self.center_stack)
@@ -154,7 +157,10 @@ class MainWindowView(QMainWindow):
         self.right_sidebar = CollapsibleSidebar("Súbory projektu", self.file_tree, parent=self.splitter)
         self.right_sidebar.set_expanded(False)
         self.splitter.addWidget(self.right_sidebar)
-        self.splitter.setSizes([1160, 34])
+        self.splitter.setStretchFactor(0, 0)
+        self.splitter.setStretchFactor(1, 1)
+        self.splitter.setStretchFactor(2, 0)
+        self.splitter.setSizes([78, 1082, 34])
         body.addWidget(self.splitter, 1)
 
         root.addLayout(body, 1)
@@ -163,9 +169,10 @@ class MainWindowView(QMainWindow):
     def _build_left_nav(self, parent: QWidget) -> QFrame:
         rail = QFrame(parent)
         rail.setObjectName("leftNavBar")
-        rail.setFixedWidth(64)
+        rail.setMinimumWidth(72)
+        rail.setMaximumWidth(260)
         col = QVBoxLayout(rail)
-        col.setContentsMargins(0, 6, 2, 6)
+        col.setContentsMargins(4, 6, 4, 6)
         col.setSpacing(6)
         col.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
 
@@ -179,15 +186,17 @@ class MainWindowView(QMainWindow):
 
         wip_row = QHBoxLayout()
         wip_row.setContentsMargins(0, 0, 0, 0)
-        wip_row.setSpacing(1)
+        wip_row.setSpacing(2)
         self.nav_wip_btn = make_icon_button(rail, "wip", obj_name="navRailBtn", icon_size=16, checkable=True)
         self.nav_group.addButton(self.nav_wip_btn, 1)
         self.wip_badge_label = QLabel("(0)", rail)
         self.wip_badge_label.setObjectName("wipBadge")
         self.wip_badge_label.setProperty("failed", "false")
+        self.wip_badge_label.setWordWrap(False)
+        self.wip_badge_label.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
         self.wip_badge_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-        wip_row.addWidget(self.nav_wip_btn)
-        wip_row.addWidget(self.wip_badge_label)
+        wip_row.addWidget(self.nav_wip_btn, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        wip_row.addWidget(self.wip_badge_label, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         wip_row.addStretch(1)
         col.addLayout(wip_row)
 
@@ -271,17 +280,18 @@ class MainWindowView(QMainWindow):
         cmd_bar = QFrame(panel)
         cmd_bar.setObjectName("commandBar")
         action_row = QHBoxLayout(cmd_bar)
-        action_row.setContentsMargins(8, 5, 10, 5)
-        action_row.setSpacing(6)
-        self.pack_btn = make_icon_button(cmd_bar, "play", obj_name="primaryButton", icon_color="#FFFFFF", icon_size=16)
-        self.retry_paste_btn = make_icon_button(cmd_bar, "refresh")
+        action_row.setContentsMargins(8, 3, 10, 3)
+        action_row.setSpacing(4)
+        muted_icon = "#9AA4B2"
+        self.pack_btn = make_icon_button(cmd_bar, "play", obj_name="primaryButton", icon_color="#FFFFFF", icon_size=14)
+        self.retry_paste_btn = make_icon_button(cmd_bar, "refresh", obj_name="cmdActionBtn", icon_color=muted_icon, icon_size=14)
         self.retry_paste_btn.setEnabled(False)
-        self.apply_btn = make_icon_button(cmd_bar, "apply", icon_size=16)
-        self.copy_as_text_check = make_icon_button(cmd_bar, "copy", checkable=True)
+        self.apply_btn = make_icon_button(cmd_bar, "apply", obj_name="cmdActionBtn", icon_color=muted_icon, icon_size=14)
+        self.copy_as_text_check = make_icon_button(cmd_bar, "copy", obj_name="cmdActionBtn", icon_color=muted_icon, icon_size=14, checkable=True)
         self.copy_as_text_check.setChecked(False)
-        self.prepare_fix_btn = make_icon_button(cmd_bar, "fix")
+        self.prepare_fix_btn = make_icon_button(cmd_bar, "fix", obj_name="cmdActionBtn", icon_color=muted_icon, icon_size=14)
         self.prepare_fix_btn.setEnabled(False)
-        self.github_publish_btn = make_icon_button(cmd_bar, "git", icon_size=16)
+        self.github_publish_btn = make_icon_button(cmd_bar, "git", obj_name="cmdActionBtn", icon_color=muted_icon, icon_size=14)
         self.token_badge = QLabel("0 tok", cmd_bar)
         self.token_badge.setObjectName("tokenBadge")
 
@@ -351,8 +361,10 @@ class MainWindowView(QMainWindow):
         self.right_sidebar.blockSignals(True)
         self.right_sidebar.set_expanded(prefs.right_sidebar_expanded)
         self.right_sidebar.blockSignals(False)
-        if len(prefs.main_splitter_sizes) == 2 and sum(prefs.main_splitter_sizes) > 0:
+        if len(prefs.main_splitter_sizes) == 3 and sum(prefs.main_splitter_sizes) > 0:
             self.splitter.setSizes(list(prefs.main_splitter_sizes))
+        elif len(prefs.main_splitter_sizes) == 2 and sum(prefs.main_splitter_sizes) > 0:
+            self.splitter.setSizes([78, int(prefs.main_splitter_sizes[0]), int(prefs.main_splitter_sizes[1])])
         if len(prefs.center_splitter_sizes) == 2 and sum(prefs.center_splitter_sizes) > 0:
             self.center_splitter.setSizes(list(prefs.center_splitter_sizes))
         nav_idx = max(0, min(2, prefs.active_nav_index))
@@ -368,18 +380,20 @@ class MainWindowView(QMainWindow):
             apply_theme(app, appearance=appearance)
         fg = readable_text_on_color(resolved)
         self.refresh_map_action.setIcon(get_icon("refresh", accent_color=resolved))
-        self.retry_paste_btn.setIcon(get_icon("refresh", accent_color=resolved))
+        self.retry_paste_btn.setIcon(get_icon("refresh", color="#9AA4B2", size=14))
         self.right_sidebar.set_accent_color(resolved)
-        self.copy_as_text_check.setIcon(get_icon("copy", accent_color=resolved))
+        self.copy_as_text_check.setIcon(get_icon("copy", color="#9AA4B2", size=14))
         self.nav_prompt_btn.setIcon(get_icon("prompt", accent_color=resolved))
-        self.pack_btn.setIcon(get_icon("play", color=fg, size=16))
-        self.auto_continue_now_btn.setIcon(get_icon("play", color=fg, size=16))
+        self.pack_btn.setIcon(get_icon("play", color=fg, size=14))
+        self.auto_continue_now_btn.setIcon(get_icon("play", color=fg, size=14))
         apply_dark_title_bar(self, color_hex=self._title_bar_hex())
 
     def apply_accent_theme(self, accent_color: str) -> None:
         resolved = normalize_hex_color(accent_color) or DEFAULT_PROJECT_ACCENT
         self.apply_appearance(AppearanceConfig(
             accent_color=resolved,
+            bg_color=self._appearance.bg_color,
+            surface_color=self._appearance.surface_color,
             surface_tint=self._appearance.surface_tint,
             ui_font_size=self._appearance.ui_font_size,
             editor_font_family=self._appearance.editor_font_family,

@@ -153,6 +153,8 @@ def _deserialize_target(raw: Any) -> AiTargetProfile:
 def _serialize_appearance(app: AppearanceConfig) -> dict[str, Any]:
     return {
         "accent_color": app.accent_color,
+        "bg_color": app.bg_color,
+        "surface_color": app.surface_color,
         "surface_tint": app.surface_tint,
         "ui_font_size": app.ui_font_size,
         "editor_font_family": app.editor_font_family,
@@ -168,6 +170,8 @@ def _deserialize_appearance(raw: Any) -> AppearanceConfig:
         return AppearanceConfig()
     return AppearanceConfig(
         accent_color=str(raw.get("accent_color", "")),
+        bg_color=str(raw.get("bg_color", "#1E1E1E")),
+        surface_color=str(raw.get("surface_color", "#252526")),
         surface_tint=str(raw.get("surface_tint", "neutral")),
         ui_font_size=int(raw.get("ui_font_size", 13)),
         editor_font_family=str(raw.get("editor_font_family", "Cascadia Code")),

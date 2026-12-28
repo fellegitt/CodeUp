@@ -289,6 +289,8 @@ class AppearanceConfig:
     """Globálne nastavenie tmavého vzhľadu aplikácie (nezávislé od projektu)."""
 
     accent_color: str = DEFAULT_PROJECT_ACCENT
+    bg_color: str = "#1E1E1E"
+    surface_color: str = "#252526"
     surface_tint: str = "neutral"
     ui_font_size: int = 13
     editor_font_family: str = "Cascadia Code"
@@ -300,6 +302,8 @@ class AppearanceConfig:
     def __post_init__(self) -> None:
         resolved = normalize_hex_color(self.accent_color) or DEFAULT_PROJECT_ACCENT
         object.__setattr__(self, "accent_color", resolved)
+        object.__setattr__(self, "bg_color", normalize_hex_color(self.bg_color) or "#1E1E1E")
+        object.__setattr__(self, "surface_color", normalize_hex_color(self.surface_color) or "#252526")
         if self.surface_tint not in ("neutral", "subtle", "tinted"):
             object.__setattr__(self, "surface_tint", "neutral")
         object.__setattr__(self, "ui_font_size", max(11, min(16, int(self.ui_font_size))))
