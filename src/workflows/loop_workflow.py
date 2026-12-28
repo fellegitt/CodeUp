@@ -206,6 +206,38 @@ def _write_pre_compact_backup(
     return backup_path
 
 
+def _write_pre_compact_backup(
+    backups_dir: Path,
+    state_path: Path,
+    session: str,
+    round_number: int,
+    tokens_before: int,
+    tokens_after: int,
+    archived_task_ids: Sequence[str],
+) -> Path:
+    backups_dir.mkdir(parents=True, exist_ok=True)
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    backup_path = backups_dir / f"wip_pre_compact_r{round_number}_{stamp}.json"
+    prev_state: object = None
+    if state_path.is_file():
+        try:
+            prev_state = json.loads(state_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            prev_state = None
+    payload: dict[str, Any] = {
+        "event_type": "wip_pre_compact",
+        "timestamp": stamp,
+        "session": session,
+        "round": round_number,
+        "tokens_before": tokens_before,
+        "tokens_after": tokens_after,
+        "archived_task_ids": list(archived_task_ids),
+        "previous_wip_state": prev_state,
+    }
+    _atomic_write_bytes(backup_path, json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8"))
+    return backup_path
+
+
 def _check_entry_conflict(project_root: Path, entry: dict[str, Any]) -> tuple[str | None, bool]:
     rel_path = str(entry["rel_path"])
     target = project_root / rel_path
@@ -252,6 +284,7 @@ class LoopWorkflow:
     refresh_map_callback: Callable[[], Result[object]] | None = None
     pack_next_callback: Callable[[str, int], Result[object]] | None = None
     timeout_sec: int = 120
+    wip_max_tokens: int = WIP_MAX_TOKENS
     wip_max_tokens: int = WIP_MAX_TOKENS
 
     @property

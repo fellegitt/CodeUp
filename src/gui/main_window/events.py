@@ -144,7 +144,9 @@ class MainWindowController:
         chosen = directory.strip() or QFileDialog.getExistingDirectory(self.view, "Vyberte koreňový priečinok projektu")
         if not chosen:
             return
-        self._clipboard_timer.stop()
+        self._clipboard_scanner.stop()
+        self._auto_continue_timer.stop()
+        self.view.hide_auto_continue_banner()
         self.view.file_tree.stop_watching()
         self.container.task_runner.shutdown(wait=True)
         self._reset_session_state()

@@ -2,6 +2,7 @@
 # Formát riadku: <medzery><názov>|<FP>. Legenda: predvolená verzia FP je [V2] (uvádza sa len iná/chýbajúca); [!SYS]=pri zmene aktualizovať src/registry/system_instructions.json; [DEP]=neaktívny stub.
 root/
  .gitignore
+ README.md
  config.json
  install.pyw
  plan.md
@@ -134,6 +135,7 @@ root/
   test_repositories.py
   test_response_and_patch.py
   test_settings_and_turn_review.py
+  test_step10_clipboard_auto_compact.py
   test_step2_security_and_manifest.py
   test_utils.py
   test_wip_engine_v2.py
