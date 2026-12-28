@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T10:55:52"
+      "updated_at": "2026-12-28T10:56:57"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -746,7 +746,7 @@
       "fp": "",
       "loc": 738,
       "cc": 38,
-      "updated_at": "2026-12-28T10:55:52",
+      "updated_at": "2026-12-28T10:56:52",
       "imports": [
         "src/background/task_runner.py",
         "src/bootstrap.py",

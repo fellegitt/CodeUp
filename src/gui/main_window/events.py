@@ -697,9 +697,9 @@ class MainWindowController:
             if decision is not None:
                 if decision.answers or decision.idea_decisions:
                     save_res = self.container.loop_workflow.apply_turn_review_decisions(
-                tuple((ans.question_id, tuple(ans.values), ans.comment) for ans in decision.answers),
-                tuple((item.idea_id, item.action, item.reason) for item in decision.idea_decisions),
-            )
+                        tuple((ans.question_id, tuple(ans.values), ans.comment) for ans in decision.answers),
+                        tuple((item.idea_id, item.action, item.reason) for item in decision.idea_decisions),
+                    )
                     if save_res.is_ok:
                         self._update_wip_badge(save_res.unwrap())
                     else:
