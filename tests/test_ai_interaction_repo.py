@@ -23,6 +23,7 @@ from src.domain.models_prompt import PromptBundle, PromptPart
 from src.gui.main_window.events import MainWindowController
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.main_window.view import MainWindowView
+from src.repositories.config_repo import StoredProjectConfig
 from src.repositories.history_repo import HistoryRepository
 from src.repositories.wip_repo import WipStateRepository
 from src.workflows.loop_workflow import LoopWorkflow
