@@ -119,6 +119,26 @@ def build_stylesheet() -> str:
         padding: 2px 8px;
         font-weight: 600;
     }}
+    QFrame#autoContinueBanner {{
+        background-color: {p['badge_bg']};
+        border: 1px solid {p['badge_border']};
+        border-radius: 4px;
+        padding: 4px 8px;
+    }}
+    QLabel#wipBadge {{
+        background-color: {p['badge_bg']};
+        color: {p['accent_teal']};
+        border: 1px solid {p['badge_border']};
+        border-radius: 8px;
+        padding: 1px 6px;
+        font-size: 11px;
+        font-weight: 600;
+    }}
+    QLabel#wipBadge[failed="true"] {{
+        background-color: #3B1F1F;
+        color: {p['danger_text']};
+        border: 1px solid {p['danger']};
+    }}
     QCheckBox {{
         background-color: transparent;
         color: {p['text_primary']};

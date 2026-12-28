@@ -1,6 +1,6 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | Viacstĺpcový strom súborov (Názov, Typ, Tokeny) s propagáciou priečinkov, filtrom a token metrom.
-#FD: id=ui.file_tree | triggers=set_files,set_checked_files,apply_filter | inputs=rel_paths,file_tokens,query | outputs=selection_changed,auto_select_requested,git_select_requested
+#FP: [V3|ui:C] | Opt-in strom súborov (Názov, Typ, Tokeny) bez WIP/Git výberu, s filtrom a token metrom.
+#FD: id=ui.file_tree | triggers=set_files,set_checked_files,apply_filter | inputs=rel_paths,file_tokens,query | outputs=selection_changed
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -80,46 +80,25 @@ class FileTreePanel(QWidget):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(6)
-
         top_row = QHBoxLayout()
         top_row.setSpacing(4)
         self.filter_edit = QLineEdit(self)
         self.filter_edit.setPlaceholderText("Filtrovať súbory...")
         self.filter_edit.textChanged.connect(self.apply_filter)
         top_row.addWidget(self.filter_edit, 1)
-
-        self.auto_wip_btn = QToolButton(self)
-        self.auto_wip_btn.setObjectName("iconActionBtn")
-        self.auto_wip_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        self.auto_wip_btn.setIcon(get_icon("wip"))
-        self.auto_wip_btn.setAutoRaise(True)
-        self.auto_wip_btn.clicked.connect(self.auto_select_requested.emit)
-
-        self.git_select_btn = QToolButton(self)
-        self.git_select_btn.setObjectName("iconActionBtn")
-        self.git_select_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        self.git_select_btn.setIcon(get_icon("git"))
-        self.git_select_btn.setAutoRaise(True)
-        self.git_select_btn.clicked.connect(self.git_select_requested.emit)
-
         self.clear_btn = QToolButton(self)
         self.clear_btn.setObjectName("iconActionBtn")
         self.clear_btn.setIcon(get_icon("close"))
         self.clear_btn.setAutoRaise(True)
         self.clear_btn.clicked.connect(self.clear_selection)
-
-        for btn in (self.auto_wip_btn, self.git_select_btn, self.clear_btn):
-            top_row.addWidget(btn)
+        top_row.addWidget(self.clear_btn)
         root.addLayout(top_row)
-
         self.budget_label = QLabel("Vybrané: 0 súborov | ~0 tokenov | 1 časť", self)
         self.budget_label.setObjectName("mutedLabel")
         root.addWidget(self.budget_label)
-
         self.tree = QTreeWidget(self)
         self.tree.setColumnCount(3)
         self.tree.setHeaderLabels(["Názov", "Typ", "Tokeny"])
-        self.tree.setHeaderHidden(False)
         hdr = self.tree.header()
         hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
@@ -128,14 +107,12 @@ class FileTreePanel(QWidget):
         root.addWidget(self.tree, 1)
 
     def set_tooltips_enabled(self, enabled: bool) -> None:
-        """Aktualizuje slovenské tooltipy pre všetky prvky komponentu."""
+        """Aktualizuje slovenské tooltipy pre všetky prvky opt-in stromu súborov."""
         self._tooltips_enabled = enabled
         apply_tooltip(self.filter_edit, "Rýchle filtrovanie súborov projektu podľa cesty alebo názvu (Ctrl+F).", enabled)
-        apply_tooltip(self.auto_wip_btn, "Automaticky zaškrtne súbory priradené k aktívnym WIP úlohám.", enabled)
-        apply_tooltip(self.git_select_btn, "Automaticky zaškrtne súbory zmenené podľa Git statusu.", enabled)
         apply_tooltip(self.clear_btn, "Zruší zaškrtnutie všetkých súborov v strome.", enabled)
         apply_tooltip(self.budget_label, "Živý odhad počtu vybraných súborov, tokenov a častí prompt_XX.txt.", enabled)
-        apply_tooltip(self.tree, "Strom súborov projektu (priečinky umožňujú hromadný výber podstromu).", enabled)
+        apply_tooltip(self.tree, "Opt-in strom súborov projektu (po úspešnom kole sa výber automaticky zruší).", enabled)
         self._refresh_item_tooltips()
 
     def set_budget_status(self, text: str, level: str = "normal") -> None:

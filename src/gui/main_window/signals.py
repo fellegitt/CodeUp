@@ -1,5 +1,5 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | Definícia Qt signálov hlavného okna a bezpečného prenosu výsledkov z background vlákna.
+#FP: [V3|ui:C] | Definícia Qt signálov minimalistického hlavného okna a prenosu výsledkov z pozadia.
 #FD: id=ui.main_window.signals | triggers=user_actions,background_result_ready | inputs=Qt_events | outputs=Signal
 
 from dataclasses import dataclass
@@ -24,30 +24,24 @@ class MainWindowSignals(QObject):
     create_project_requested = Signal()
     open_project_requested = Signal(str)
     refresh_map_requested = Signal()
+    auto_mode_toggled = Signal(bool)
+    auto_continue_cancelled = Signal()
+    auto_continue_now_requested = Signal()
     clipboard_scan_toggled = Signal(bool)
-    auto_select_wip_requested = Signal()
-    git_select_requested = Signal()
     pack_requested = Signal()
     retry_paste_requested = Signal()
-    overview_audit_requested = Signal()
     apply_clipboard_requested = Signal()
     undo_requested = Signal()
     run_tests_requested = Signal()
     prepare_fix_prompt_requested = Signal()
     cancel_background_requested = Signal()
-    open_rules_editor_requested = Signal()
-    open_overview_dialog_requested = Signal()
+    open_wip_dialog_requested = Signal()
     open_settings_dialog_requested = Signal()
-    open_instructions_dialog_requested = Signal()
-    add_wip_task_requested = Signal(str)
+    add_wip_task_requested = Signal(str, str)
+    manual_close_wip_requested = Signal(str)
     toggle_priority_requested = Signal(str)
     delete_wip_task_requested = Signal(str)
-    clear_completed_requested = Signal()
-    approve_proposal_requested = Signal(str)
-    reject_proposal_requested = Signal(str)
-    save_questionnaire_requested = Signal()
     screenshot_pasted = Signal(bytes, str)
     screenshot_removed = Signal(str)
-    navigation_changed = Signal(int)
     sidebar_toggled = Signal(bool)
     background_result_ready = Signal(object)

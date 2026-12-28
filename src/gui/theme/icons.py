@@ -42,6 +42,7 @@ _SVG_PATHS: Final[dict[str, str]] = {
     "browser": '<path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm5.9 6.5h-2.5a11 11 0 0 0-1-4 6 6 0 0 1 3.5 4zM8 2.1c.9 1.1 1.6 3 1.8 5.4H6.2c.2-2.4.9-4.3 1.8-5.4zM2.1 8.5h2.5c.1 1.5.5 2.9 1 4a6 6 0 0 1-3.5-4zm2.5-1H2.1a6 6 0 0 1 3.5-4c-.5 1.1-.9 2.5-1 4zm3.4 6.4c-.9-1.1-1.6-3-1.8-5.4h3.6c-.2 2.4-.9 4.3-1.8 5.4zm2.4-1.4c.5-1.1.9-2.5 1-4h2.5a6 6 0 0 1-3.5 4z"/>',
     "switch_on": '<path d="M5 4h6a4 4 0 0 1 0 8H5a4 4 0 0 1 0-8zm6 6.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/>',
     "switch_off": '<path d="M5 4h6a4 4 0 0 1 0 8H5a4 4 0 0 1 0-8zm0 1a3 3 0 0 0 0 6h6a3 3 0 0 0 0-6H5zm0 5a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/>',
+    "sidebar_right": '<path d="M2 2h12v12H2V2zm1 1v10h6.5V3H3zm7.5 0v10H13V3h-2.5z"/>',
 }
 
 SWITCH_OFF_COLOR: Final[str] = "#858585"
@@ -76,6 +77,7 @@ ICON_COLORS: Final[dict[str, str]] = {
     "search": "#4FC1FF",
     "save": "#4EC9B0",
     "browser": "#75BEFF",
+    "sidebar_right": "#4FC1FF",
 }
 
 
