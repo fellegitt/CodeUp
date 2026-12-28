@@ -171,7 +171,7 @@ def test_pack_workflow_logs_metadata_without_file_contents(tmp_path: Path) -> No
     secret_body = "SECRET_SOURCE_CONTENT_DO_NOT_LOG = 123456\n"
     src_file = tmp_path / "src" / "app.py"
     src_file.parent.mkdir(parents=True, exist_ok=True)
-    src_file.write_text(secret_body, encoding="utf-8")
+    src_file.write_text(secret_body, encoding="utf-8", newline="\n")
 
     interaction_repo = AiInteractionRepository(project_root=tmp_path)
     wf = PackWorkflow(
@@ -338,8 +338,8 @@ def test_events_controller_logs_send_and_receive_phases(tmp_path: Path, monkeypa
 
     _app = QApplication.instance() or QApplication([])
     container = build_app_container(project_root=tmp_path, app_state_path=tmp_path / ".codeup/app_state.json")
-    view = MainWindowView()
     signals = MainWindowSignals()
+    view = MainWindowView(signals)
     paster = _BrowserPasterStub()
     scanner = _ClipboardScannerStub()
     controller = MainWindowController(

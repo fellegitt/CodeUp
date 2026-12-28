@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 152,
     "py_count": 115,
-    "total_loc": 25542,
+    "total_loc": 25561,
     "max_cc": 71,
     "avg_cc": 10.12
   },
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T14:00:48"
+      "updated_at": "2026-12-28T15:35:57"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -1066,6 +1066,7 @@
         "src/bootstrap.py",
         "src/workflows/project_workflow.py",
         "src/workflows/protocols.py",
+        "tests/test_ai_interaction_repo.py",
         "tests/test_audit_fixes.py",
         "tests/test_auto_repair.py",
         "tests/test_global_config_repo.py",
@@ -1290,6 +1291,7 @@
       ],
       "imported_by": [
         "src/workflows/pack_workflow.py",
+        "tests/test_ai_interaction_repo.py",
         "tests/test_context_budgeter.py",
         "tests/test_path_normalization_regression.py"
       ]
@@ -1399,6 +1401,7 @@
       ],
       "imported_by": [
         "src/services/context_budgeter.py",
+        "tests/test_ai_interaction_repo.py",
         "tests/test_context_budgeter.py",
         "tests/test_prompt_splitter_and_renderer.py"
       ]
@@ -1747,9 +1750,9 @@
     },
     "tests/test_ai_interaction_repo.py": {
       "fp": "",
-      "loc": 403,
+      "loc": 422,
       "cc": 13,
-      "updated_at": "2026-12-28T15:12:18",
+      "updated_at": "2026-12-28T15:35:57",
       "imports": [
         "src/bootstrap.py",
         "src/domain/models_patch.py",
@@ -1760,8 +1763,11 @@
         "src/gui/main_window/signals.py",
         "src/gui/main_window/view.py",
         "src/repositories/ai_interaction_repo.py",
+        "src/repositories/config_repo.py",
         "src/repositories/history_repo.py",
         "src/repositories/wip_repo.py",
+        "src/services/context_budgeter.py",
+        "src/services/prompt_splitter.py",
         "src/workflows/loop_workflow.py",
         "src/workflows/pack_workflow.py",
         "src/workflows/verify_workflow.py"
