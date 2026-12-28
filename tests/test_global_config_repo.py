@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from src.domain.constants import DEFAULT_GLOBAL_BLACKLIST
+from src.domain.constants import DEFAULT_GLOBAL_BLACKLIST, DEFAULT_PASTE_DELAY_MS
 from src.domain.models_project import (
     GlobalConfig,
     InstructionSection,
@@ -30,6 +30,7 @@ def test_global_config_defaults_and_roundtrip(tmp_path: Path) -> None:
     for pattern in (".git/", ".venv/", ".dart_tool/", "*.g.dart", "*.freezed.dart"):
         assert pattern in loaded.blacklist_patterns
     assert loaded.blacklist_patterns == DEFAULT_GLOBAL_BLACKLIST
+    assert loaded.paste_delay_ms == DEFAULT_PASTE_DELAY_MS
 
     custom = GlobalConfig(
         global_manifest="Keep UX ultra simple.",
@@ -37,11 +38,13 @@ def test_global_config_defaults_and_roundtrip(tmp_path: Path) -> None:
             InstructionSection(id="extra", title="Extra", priority=5, enabled=True, content="Be explicit."),
         ),
         show_tooltips=False,
+        paste_delay_ms=2500,
     )
     assert repo.save(custom).is_ok
     reloaded = repo.load().unwrap()
     assert reloaded.global_manifest == "Keep UX ultra simple."
     assert reloaded.show_tooltips is False
+    assert reloaded.paste_delay_ms == 2500
     assert reloaded.global_sections[0].id == UNIVERSAL_RULES_SECTION_ID
     assert reloaded.global_sections[1].id == "extra"
 

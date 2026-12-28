@@ -98,6 +98,7 @@ class PromptRenderInput:
     global_instructions: str = ""
     project_instructions: str = ""
     design_instructions: str = ""
+    runtime_errors_text: str = ""
     max_test_output_chars: int = DEFAULT_TEST_OUTPUT_MAX_CHARS
 
 
@@ -201,6 +202,8 @@ def _build_sections(data: PromptRenderInput) -> list[tuple[str, str]]:
         ("Systémový AI JSON kontrakt", data.system_contract),
         ("Coding Rules", rules_body),
     ]
+    if data.runtime_errors_text.strip():
+        sections.append(("PRIORITNÁ OPRAVA RUNTIME CHÝB (.codeup/errors.json)", data.runtime_errors_text.strip()))
     _append_instruction_sections(sections, data)
     overview_body = _format_overview_section(data)
     if overview_body is not None:

@@ -17,8 +17,10 @@ from src.repositories.wip_repo import (
     deserialize_wip_engine_state,
     serialize_wip_engine_state,
 )
+from src.services.prompt_renderer import PromptRenderInput, render_prompt
 from src.services.repair_planner import (
     build_priority_repair_prompt,
+    build_runtime_errors_prompt,
     classify_failure,
     compute_error_hash,
     plan_pending_repair,
@@ -283,3 +285,20 @@ def test_pack_workflow_gives_absolute_priority_to_pending_repair(tmp_path: Path)
     joined = "\n".join(written_prompts)
     assert "[PRIORITNÁ OPRAVA" in joined
     assert "## PRIORITY_REPAIR" in joined
+
+
+def test_runtime_errors_prompt_and_renderer_priority() -> None:
+    block = build_runtime_errors_prompt((("abcd1234abcd1234", "sys.excepthook", "AttributeError: bad attr"),))
+    assert "PRIORITNÁ OPRAVA RUNTIME CHÝB" in block
+    assert "abcd1234abcd1234" in block
+    rendered = render_prompt(
+        PromptRenderInput(
+            user_prompt="Bežná úloha",
+            coding_rules="Dodrž pravidlá.",
+            runtime_errors_text=block,
+        )
+    )
+    assert rendered.is_ok
+    text = rendered.unwrap()
+    assert "PRIORITNÁ OPRAVA RUNTIME CHÝB" in text
+    assert text.index("PRIORITNÁ OPRAVA RUNTIME CHÝB") < text.index("Bežná úloha")

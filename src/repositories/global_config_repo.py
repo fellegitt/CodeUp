@@ -63,6 +63,7 @@ def default_global_config() -> GlobalConfig:
         limits=ContextLimits(),
         show_tooltips=True,
         blacklist_patterns=DEFAULT_GLOBAL_BLACKLIST,
+        paste_delay_ms=DEFAULT_PASTE_DELAY_MS,
         schema_version=SCHEMA_VERSION,
     )
 
@@ -162,6 +163,7 @@ def serialize_global_config(config: GlobalConfig) -> dict[str, Any]:
         },
         "show_tooltips": config.show_tooltips,
         "blacklist_patterns": list(config.blacklist_patterns),
+        "paste_delay_ms": config.paste_delay_ms,
     }
 
 
@@ -197,6 +199,9 @@ def deserialize_global_config(raw: dict[str, Any]) -> GlobalConfig:
     raw_bl = raw.get("blacklist_patterns", list(DEFAULT_GLOBAL_BLACKLIST))
     if not isinstance(raw_bl, list) or not all(isinstance(x, str) for x in raw_bl):
         raise ValueError("Pole 'blacklist_patterns' musí byť zoznam reťazcov.")
+    raw_delay = raw.get("paste_delay_ms", DEFAULT_PASTE_DELAY_MS)
+    if isinstance(raw_delay, bool) or not isinstance(raw_delay, int) or raw_delay < 0:
+        raise ValueError("Pole 'paste_delay_ms' musí byť nezáporné celé číslo.")
     return GlobalConfig(
         global_manifest=manifest,
         global_sections=sections,
@@ -204,6 +209,7 @@ def deserialize_global_config(raw: dict[str, Any]) -> GlobalConfig:
         limits=limits,
         show_tooltips=show_tooltips,
         blacklist_patterns=tuple(raw_bl),
+        paste_delay_ms=raw_delay,
         schema_version=int(raw.get("schema_version", SCHEMA_VERSION)),
     )
 

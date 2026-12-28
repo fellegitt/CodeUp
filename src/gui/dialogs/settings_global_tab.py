@@ -2,9 +2,11 @@ from __future__ import annotations
 #FP: [V3|ui:C] | Karta Globálne v Nastaveniach pre manifest, sekcie, AI ciele, limity, tooltipy a blacklist.
 
 from collections.abc import Callable
+from dataclasses import replace
 
 from PySide6.QtWidgets import (
     QCheckBox,
+    QDoubleSpinBox,
     QFormLayout,
     QHBoxLayout,
     QLabel,
@@ -89,6 +91,12 @@ class SettingsGlobalTab(QWidget):
         self.timeout_spin = QSpinBox(self)
         self.timeout_spin.setRange(5, 600)
         self.timeout_spin.setValue(cfg.limits.command_timeout_sec)
+        self.paste_delay_spin = QDoubleSpinBox(self)
+        self.paste_delay_spin.setRange(0.0, 30.0)
+        self.paste_delay_spin.setSingleStep(0.5)
+        self.paste_delay_spin.setDecimals(1)
+        self.paste_delay_spin.setSuffix(" s")
+        self.paste_delay_spin.setValue(cfg.paste_delay_ms / 1000.0)
         self.tooltips_check = QCheckBox("Zobrazovať slovenské tooltipy v GUI", self)
         self.tooltips_check.setChecked(cfg.show_tooltips)
         if self._on_tooltips_toggled is not None:
@@ -98,6 +106,7 @@ class SettingsGlobalTab(QWidget):
         form.addRow("Max. tokenov na súbor:", self.max_tokens_spin)
         form.addRow("Max. súborov v časti:", self.max_files_spin)
         form.addRow("Timeout príkazu (s):", self.timeout_spin)
+        form.addRow("Oneskorenie vkladania:", self.paste_delay_spin)
         form.addRow("Tooltipy:", self.tooltips_check)
         return form
 
@@ -121,6 +130,11 @@ class SettingsGlobalTab(QWidget):
         apply_tooltip(self.max_tokens_spin, "Globálny limit tokenov na jeden súbor.", enabled)
         apply_tooltip(self.max_files_spin, "Globálny limit súborov v jednej časti balíka.", enabled)
         apply_tooltip(self.timeout_spin, "Globálny timeout spúšťaných príkazov v sekundách.", enabled)
+        apply_tooltip(
+            self.paste_delay_spin,
+            "Oneskorenie pred automatickým vložením promptu (Ctrl+V) do prehliadača v sekundách (predvolene 4,0 s).",
+            enabled,
+        )
         apply_tooltip(self.tooltips_check, "Globálne zapnutie alebo vypnutie slovenských tooltipov.", enabled)
         apply_tooltip(self.blacklist_edit, "Predvolený globálny blacklist súborov a priečinkov.", enabled)
 
@@ -131,12 +145,19 @@ class SettingsGlobalTab(QWidget):
         gemini_url = self.gemini_url_edit.text().strip() or DEFAULT_GEMINI_URL
         studio_url = self.ai_studio_url_edit.text().strip() or DEFAULT_AI_STUDIO_URL
         patterns = tuple(dict.fromkeys(x.strip() for x in self.blacklist_edit.toPlainText().splitlines() if x.strip()))
+        paste_delay_ms = int(round(float(self.paste_delay_spin.value()) * 1000))
         return GlobalConfig(
             global_manifest=self.manifest_edit.toPlainText().strip(),
             global_sections=self.sections_editor.collect_sections(),
             ai_targets=(
-                build_ai_target_profile(PromptTarget.GEMINI, gemini_url=gemini_url),
-                build_ai_target_profile(PromptTarget.AI_STUDIO, ai_studio_url=studio_url),
+                replace(
+                    build_ai_target_profile(PromptTarget.GEMINI, gemini_url=gemini_url),
+                    paste_delay_ms=paste_delay_ms,
+                ),
+                replace(
+                    build_ai_target_profile(PromptTarget.AI_STUDIO, ai_studio_url=studio_url),
+                    paste_delay_ms=paste_delay_ms,
+                ),
             ),
             limits=ContextLimits(
                 max_tokens_per_file=int(self.max_tokens_spin.value()),
@@ -145,5 +166,6 @@ class SettingsGlobalTab(QWidget):
             ),
             show_tooltips=bool(self.tooltips_check.isChecked()),
             blacklist_patterns=patterns,
+            paste_delay_ms=paste_delay_ms,
             schema_version=self._base.schema_version,
         )

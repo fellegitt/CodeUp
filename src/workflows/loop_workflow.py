@@ -32,6 +32,7 @@ from src.domain.models_wip import (
     WipQuestion,
 )
 from src.domain.result import Result
+from src.repositories.error_log_repo import ErrorLogRepository
 from src.repositories.history_repo import HistoryRepository
 from src.repositories.wip_repo import WipStateRepository
 from src.services.block_parser import parse_block_response
@@ -84,6 +85,7 @@ class LoopResult:
     auto_repair_needed: bool = False
     pending_repair: PendingRepair | None = None
     error_code: str = ""
+    cleared_error_hashes: tuple[str, ...] = ()
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -305,6 +307,7 @@ class LoopWorkflow:
     pack_next_callback: Callable[[str, int], Result[object]] | None = None
     timeout_sec: int = 120
     wip_max_tokens: int = WIP_MAX_TOKENS
+    error_log_repo: ErrorLogRepository | None = None
 
     @property
     def backups_dir(self) -> Path:
@@ -595,6 +598,11 @@ class LoopWorkflow:
     def execute_round(self, raw_response: str) -> Result[LoopResult]:
         """Vykoná kompletnú 11-krokovú pracovnú transakciu podľa kap. 5.4."""
         # Krok 1: načítanie stavu, parsovanie block_parser, kontrola session/round a validácia v pamäti
+        pending_error_hashes: tuple[str, ...] = ()
+        if self.error_log_repo is not None:
+            entries_res = self.error_log_repo.load_entries()
+            if entries_res.is_ok:
+                pending_error_hashes = tuple(entry.error_hash for entry in entries_res.unwrap())
         state_res = self._load_engine_state()
         if state_res.is_fail:
             return Result.fail(state_res.error or "Chyba čítania wip_state.json.", state_res.error_code or "WIP_ERROR")
@@ -677,6 +685,11 @@ class LoopWorkflow:
         tests_configured, tests_passed, exit_code, test_results, cmd_str, err_output = self._run_validation_tests(
             parsed.delta.tests, validation_level
         )
+        cleared_hashes: tuple[str, ...] = ()
+        if tests_configured and tests_passed and self.error_log_repo is not None and pending_error_hashes:
+            clear_res = self.error_log_repo.remove_by_hashes(pending_error_hashes)
+            if clear_res.is_ok:
+                cleared_hashes = pending_error_hashes
 
         # Krok 7: aktualizácia wip_state.json a uzavretie manifestu (committed)
         file_notes = tuple(WipFileNote(path=n.path, note=n.note) for n in parsed.delta.file_notes)
@@ -803,6 +816,7 @@ class LoopWorkflow:
             auto_repair_needed=auto_repair_needed,
             pending_repair=pending_repair,
             error_code="TEST_FAILED" if (tests_configured and not tests_passed) else "",
+            cleared_error_hashes=cleared_hashes,
         ))
 
     def rollback(self, iter_name: str | None = None, reason: str = "manual_rollback") -> Result[tuple[str, ...]]:

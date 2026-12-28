@@ -113,10 +113,14 @@ def test_settings_dialog_override_blacklist_and_inherit(tmp_path: Path) -> None:
 
     dlg_inherit = SettingsDialog(stored, global_config=global_cfg)
     dlg_inherit.global_tab.blacklist_edit.setPlainText("cache/\n*.tmp")
+    dlg_inherit.global_tab.paste_delay_spin.setValue(6.5)
+    assert bool(dlg_inherit.global_tab.paste_delay_spin.toolTip())
     dlg_inherit.save_btn.click()
     res_inherit = dlg_inherit.result_payload()
     assert res_inherit is not None
     assert res_inherit.overrides.blacklist_patterns is None
     assert res_inherit.blacklist.dirs == ("cache",)
     assert res_inherit.blacklist.extensions == (".tmp",)
+    assert res_inherit.global_config is not None
+    assert res_inherit.global_config.paste_delay_ms == 6500
     dlg_inherit.close()

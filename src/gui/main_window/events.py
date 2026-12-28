@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -169,9 +170,10 @@ class MainWindowController:
         if chosen:
             self.handle_open_project(chosen)
 
-    def handle_open_project(self, directory: str = "") -> None:
+    def handle_open_project(self, directory: str | bool = "") -> None:
         """Otvorí vybraný priečinok projektu a znova zapojí AppContainer."""
-        chosen = directory.strip() or QFileDialog.getExistingDirectory(self.view, "Vyberte koreňový priečinok projektu")
+        raw_dir = directory if isinstance(directory, str) else ""
+        chosen = raw_dir.strip() or QFileDialog.getExistingDirectory(self.view, "Vyberte koreňový priečinok projektu")
         if not chosen:
             return
         self._clipboard_scanner.stop()
@@ -470,13 +472,22 @@ class MainWindowController:
         )
 
     def resolve_target_profile(self) -> AiTargetProfile:
-        """Vráti profil vybraného cieľa AI (Gemini alebo AI Studio)."""
+        """Vráti profil vybraného cieľa AI (Gemini alebo AI Studio) vrátane globálneho paste_delay_ms."""
         target = self.view.selected_prompt_target()
         cfg_res = self.container.project_workflow.load_config()
         if cfg_res.is_ok:
             stored = cfg_res.unwrap()
-            return build_ai_target_profile(target, gemini_url=stored.gemini_url, ai_studio_url=stored.ai_studio_url)
-        return build_ai_target_profile(target)
+            profile = build_ai_target_profile(
+                target,
+                gemini_url=stored.gemini_url,
+                ai_studio_url=stored.ai_studio_url,
+            )
+        else:
+            profile = build_ai_target_profile(target)
+        global_res = self.container.project_workflow.load_global_config()
+        if global_res.is_ok:
+            return replace(profile, paste_delay_ms=global_res.unwrap().paste_delay_ms)
+        return profile
 
     def confirm_and_open_next_prompt(self, raw_payload: str) -> None:
         """Po potvrdení vždy zostaví čerstvý balík a otvorí vybraný cieľ AI."""
@@ -659,7 +670,7 @@ class MainWindowController:
 
     def _resolve_show_tooltips(self) -> bool:
         cfg_res = self.container.project_workflow.load_config()
-        return cfg_res.unwrap().profile.show_tooltips if cfg_res.is_ok else True
+        return cfg_res.unwrap().show_tooltips if cfg_res.is_ok else True
 
     def _apply_loop_result(self, res: LoopResult) -> bool:
         if res.parsed is not None:

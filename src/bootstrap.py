@@ -8,6 +8,7 @@ from pathlib import Path
 from src.background.task_runner import BackgroundTaskRunner
 from src.repositories.app_state_repo import AppStateRepository, default_app_state_path
 from src.repositories.config_repo import ConfigRepository
+from src.repositories.error_log_repo import ErrorLogRepository
 from src.repositories.global_config_repo import GlobalConfigRepository
 from src.repositories.history_repo import HistoryRepository
 from src.repositories.map_repo import MapRepository
@@ -43,6 +44,7 @@ class AppContainer:
     verify_workflow: VerifyWorkflow
     app_state_repo: AppStateRepository | None = None
     global_config_repo: GlobalConfigRepository | None = None
+    error_log_repo: ErrorLogRepository | None = None
 
 
 def _build_loop_commands(config_repo: ConfigRepository, targets: Sequence[str], level: str) -> tuple[tuple[str, ...], ...]:
@@ -87,6 +89,7 @@ def build_app_container(
     wip_repo = WipRepository(project_root=root)
     wip_state_repo = WipStateRepository(project_root=root)
     history_repo = HistoryRepository(project_root=root)
+    error_log_repo = ErrorLogRepository(project_root=root)
     fs_repo = ProjectFsRepository(project_root=root)
     runner = BackgroundTaskRunner()
 
@@ -102,6 +105,7 @@ def build_app_container(
         project_root=root,
         global_config_repo=global_config_repo,
         wip_state_repo=wip_state_repo,
+        error_log_repo=error_log_repo,
     )
     verify_wf = VerifyWorkflow(
         root,
@@ -111,6 +115,7 @@ def build_app_container(
         cmd_fn,
         wip_state_repo=wip_state_repo,
         global_config_repo=global_config_repo,
+        error_log_repo=error_log_repo,
     )
     loop_wf = LoopWorkflow(
         project_root=root,
@@ -119,9 +124,11 @@ def build_app_container(
         run_commands=cmd_fn,
         test_command_builder=lambda targets, level: _build_loop_commands(config_repo, targets, level),
         refresh_map_callback=lambda: regenerate_map(root, config_repo, map_repo, global_config_repo=global_config_repo),
+        error_log_repo=error_log_repo,
     )
 
     return AppContainer(
         root, config_repo, map_repo, rules_repo, wip_repo, wip_state_repo, history_repo, fs_repo,
         runner, project_wf, wip_wf, pack_wf, loop_wf, verify_wf, app_state_repo, global_config_repo,
+        error_log_repo,
     )

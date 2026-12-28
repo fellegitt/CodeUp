@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from src.domain.constants import DEFAULT_AI_STUDIO_URL, DEFAULT_GEMINI_URL
 from src.domain.enums import PromptTarget
-from src.domain.models_project import AiTargetProfile, build_ai_target_profile
+from src.domain.models_project import AiTargetProfile, GlobalConfig, build_ai_target_profile
 from src.domain.result import Result
 from src.gui.components.browser_paster import BrowserPaster, MANUAL_PASTE_MSG, PasteState, compute_bundle_sha256
 from src.gui.main_window.events import MainWindowController
@@ -276,7 +276,8 @@ def test_confirm_and_open_next_prompt_always_repacks_fresh(monkeypatch) -> None:
                         gemini_url="https://gemini.example/app",
                         ai_studio_url="https://studio.example/",
                     )
-                )
+                ),
+                load_global_config=lambda: Result.ok(GlobalConfig(paste_delay_ms=5500)),
             )
         ),
         handle_pack=MagicMock(),
@@ -286,6 +287,7 @@ def test_confirm_and_open_next_prompt_always_repacks_fresh(monkeypatch) -> None:
     profile = MainWindowController.resolve_target_profile(fake_ctrl)
     assert profile.name == "AI Studio"
     assert profile.url == "https://studio.example/"
+    assert profile.paste_delay_ms == 5500
 
     MainWindowController.confirm_and_open_next_prompt(fake_ctrl, '{"ID":"T-1","codev_task_status":"COMPLETED"}')
     fake_ctrl.handle_pack.assert_called_once_with()

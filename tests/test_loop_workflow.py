@@ -8,6 +8,7 @@ from src.domain.enums import ImprovementCategory, WipTaskStatus
 from src.domain.models_patch import TestResult
 from src.domain.models_wip import ImprovementProposal, WipEngineState, WipEngineTask, WipState
 from src.domain.result import Result
+from src.repositories.error_log_repo import ErrorLogRepository
 from src.repositories.history_repo import HistoryRepository, compute_error_hash
 from src.repositories.wip_repo import WipStateRepository
 from src.services.wip_state_engine import apply_improvement_proposals
@@ -385,3 +386,33 @@ def test_refresh_map_callback_is_called_during_execute_round(tmp_path: Path) -> 
     assert fail_target.read_text(encoding="utf-8") == "y = 2\n"
     fail_records = hist_repo_fail.read_records().unwrap()
     assert any(r.event_type == "round_audit" for r in fail_records)
+
+
+def test_loop_workflow_clears_runtime_errors_after_passing_tests(tmp_path: Path) -> None:
+    target = tmp_path / "src" / "a.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("x = 1\n", encoding="utf-8")
+
+    err_repo = ErrorLogRepository(project_root=tmp_path)
+    recorded = err_repo.record_error(source="sys.excepthook", message="Boom runtime", error_code="RuntimeError")
+    assert recorded.is_ok
+    assert len(err_repo.load_entries().unwrap()) == 1
+
+    wip_repo = WipStateRepository(tmp_path)
+    wip_repo.save_state(WipEngineState(active_session="s9", current_round=1))
+    wf = LoopWorkflow(
+        project_root=tmp_path,
+        wip_state_repo=wip_repo,
+        history_repo=HistoryRepository(tmp_path),
+        run_commands=lambda cmds, cwd=None, timeout_sec=120, env=None: Result.ok(
+            (TestResult(command="pytest", passed=True, exit_code=0),)
+        ),
+        test_command_builder=lambda targets, level: (("pytest",),),
+        error_log_repo=err_repo,
+    )
+    resp = _make_response("s9", 1, "#@@ REPLACE src/a.py\n#@@ SEARCH\nx = 1\n#@@ WITH\nx = 2\n#@@ END")
+    res = wf.execute_round(resp)
+    assert res.is_ok
+    assert res.unwrap().tests_passed is True
+    assert len(res.unwrap().cleared_error_hashes) == 1
+    assert err_repo.load_entries().unwrap() == ()

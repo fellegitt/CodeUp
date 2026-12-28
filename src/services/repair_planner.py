@@ -24,6 +24,7 @@ KNOWN_REPAIR_CODES: Final[frozenset[str]] = frozenset({
     "INVALID_PATH",
     "INVALID_ENCODING",
     "TEST_FAILED",
+    "RUNTIME_ERROR",
     "PATCH_ERROR",
 })
 
@@ -62,6 +63,7 @@ _REPAIR_GUIDANCE: Final[dict[str, str]] = {
     "INVALID_PATH": "Použi bezpečnú relatívnu cestu s doprednými lomkami '/' mimo chránených priečinkov.",
     "INVALID_ENCODING": "Zabezpeč korektné UTF-8 kódovanie bez neplatných bajtov.",
     "TEST_FAILED": "Oprav príčinu zlyhania testov z výstupu nižšie bez obchádzania alebo mazania testov.",
+    "RUNTIME_ERROR": "Oprav nevyriešenú runtime chybu z .codeup/errors.json ešte pred ďalšími úlohami.",
     "PATCH_ERROR": "Odstráň chybu spracovania patchu a dodaj platnú opravnú odpoveď.",
 }
 
@@ -158,3 +160,17 @@ def build_priority_repair_prompt(repair: PendingRepair) -> str:
         "Detail chyby:",
         repair.error_message.strip(),
     ])
+
+
+def build_runtime_errors_prompt(errors: Sequence[tuple[str, str, str]]) -> str:
+    """Zostaví prioritný blok opravy runtime chýb zo záznamov (error_hash, source, message)."""
+    if not errors:
+        return ""
+    lines = [
+        "[PRIORITNÁ OPRAVA RUNTIME CHÝB — .codeup/errors.json]",
+        "Aplikácia zaznamenala nevyriešené runtime chyby. Oprav ich pred ostatnými úlohami:",
+    ]
+    for err_hash, source, message in errors:
+        first_line = message.strip().splitlines()[0][:240] if message.strip() else "Bez detailu chyby"
+        lines.append(f"- [{err_hash}] ({source}): {first_line}")
+    return "\n".join(lines)

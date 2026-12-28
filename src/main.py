@@ -2,20 +2,30 @@ from __future__ import annotations
 #FP: [V3|app:C] | Vstupný bod aplikácie CodeUp spúšťajúci bootstrap a 3-panelové GUI bez import-time efektov.
 #FD: id=app.main | triggers=main,create_main_window | inputs=project_root,argv | outputs=exit_code
 
+import faulthandler
 import logging
 import sys
+import threading
+import traceback
 from collections.abc import Sequence
 from pathlib import Path
+from typing import IO
 
+from PySide6.QtCore import QtMsgType, qInstallMessageHandler
 from PySide6.QtWidgets import QApplication
 
 from src.bootstrap import AppContainer, build_app_container
+from src.domain.constants import CODEUP_DIR
 from src.gui.main_window.events import MainWindowController
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.main_window.view import MainWindowView
 from src.gui.theme.app_icon import load_app_icon, set_windows_app_id
 from src.gui.theme.stylesheet import apply_theme
 from src.repositories.app_state_repo import AppStateRepository
+from src.repositories.error_log_repo import ErrorLogRepository
+
+_LOG = logging.getLogger(__name__)
+_FAULTHANDLER_STREAM: IO[str] | None = None
 
 
 def configure_logging(level: int = logging.INFO) -> None:
@@ -24,6 +34,58 @@ def configure_logging(level: int = logging.INFO) -> None:
         level=level,
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     )
+
+
+def install_error_hooks(
+    error_log_repo: ErrorLogRepository,
+    faulthandler_path: Path | None = None,
+) -> None:
+    """Zapojí sys.excepthook, threading.excepthook, Qt message handler a faulthandler do errors.json."""
+    global _FAULTHANDLER_STREAM
+    prev_excepthook = sys.excepthook
+    prev_thread_hook = threading.excepthook
+
+    def _sys_hook(exc_type: type[BaseException], exc_val: BaseException, exc_tb: object) -> None:
+        details = "".join(traceback.format_exception(exc_type, exc_val, exc_tb))
+        error_log_repo.record_error(
+            source="sys.excepthook",
+            message=str(exc_val) or exc_type.__name__,
+            error_code=exc_type.__name__,
+            traceback_text=details,
+        )
+        prev_excepthook(exc_type, exc_val, exc_tb)
+
+    def _thread_hook(args: threading.ExceptHookArgs) -> None:
+        details = "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback))
+        error_log_repo.record_error(
+            source="threading.excepthook",
+            message=str(args.exc_value) or args.exc_type.__name__,
+            error_code=args.exc_type.__name__,
+            traceback_text=details,
+        )
+        prev_thread_hook(args)
+
+    def _qt_handler(msg_type: QtMsgType, _context: object, message: str) -> None:
+        if msg_type in (QtMsgType.QtCriticalMsg, QtMsgType.QtFatalMsg):
+            error_log_repo.record_error(
+                source="qt_message_handler",
+                message=message,
+                error_code=msg_type.name,
+            )
+
+    sys.excepthook = _sys_hook
+    threading.excepthook = _thread_hook
+    qInstallMessageHandler(_qt_handler)
+
+    if faulthandler_path is not None:
+        try:
+            faulthandler_path.parent.mkdir(parents=True, exist_ok=True)
+            if faulthandler_path.is_file():
+                error_log_repo.ingest_faulthandler_dump(faulthandler_path)
+            _FAULTHANDLER_STREAM = faulthandler_path.open("a", encoding="utf-8")
+            faulthandler.enable(file=_FAULTHANDLER_STREAM, all_threads=True)
+        except OSError as exc:
+            _LOG.warning("Nepodarilo sa zapnúť faulthandler do %s: %s", faulthandler_path, exc)
 
 
 def create_main_window(
@@ -63,6 +125,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     target_root = _resolve_startup_root(args)
     container, view, controller = create_main_window(project_root=target_root)
+    if container.error_log_repo is not None:
+        install_error_hooks(
+            container.error_log_repo,
+            faulthandler_path=target_root / CODEUP_DIR / "faulthandler.log",
+        )
     controller.initialize_project()
     view.show()
     try:
@@ -70,6 +137,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     finally:
         controller.shutdown()
         container.task_runner.shutdown(wait=True)
+        if _FAULTHANDLER_STREAM is not None:
+            faulthandler.disable()
+            _FAULTHANDLER_STREAM.close()
 
 
 if __name__ == "__main__":

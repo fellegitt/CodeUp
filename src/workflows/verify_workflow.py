@@ -12,6 +12,7 @@ from src.domain.models_patch import TestResult
 from src.domain.models_project import ProjectProfile
 from src.domain.models_wip import RoundStats, VerifyReport, WipState, WipTask
 from src.domain.result import Result
+from src.repositories.error_log_repo import ErrorLogRepository
 from src.services.prompt_renderer import build_fix_prompt_suggestion
 from src.services.wip_compiler import compile_wip_txt
 from src.services.wip_state_engine import (
@@ -83,15 +84,23 @@ class VerifyWorkflow:
     run_commands: CommandRunnerProtocol
     wip_state_repo: WipStateRepoProtocol | None = None
     global_config_repo: GlobalConfigRepoProtocol | None = None
+    error_log_repo: ErrorLogRepository | None = None
 
     def verify(self, test_targets: Sequence[str] = ()) -> Result[VerifyResult]:
         """Spustí cielené aj povinné príkazy, aktualizuje WIP/RoundStats a zregeneruje mapu."""
         prof_res = self.config_repo.load_profile()
         if prof_res.is_fail:
             return Result.fail(prof_res.error or "Chýba profil projektu.", prof_res.error_code or "CONFIG_ERROR")
+        pending_hashes: tuple[str, ...] = ()
+        if self.error_log_repo is not None:
+            entries_res = self.error_log_repo.load_entries()
+            if entries_res.is_ok:
+                pending_hashes = tuple(entry.error_hash for entry in entries_res.unwrap())
         profile = prof_res.unwrap()
         commands = _build_verify_commands(profile, test_targets)
         results, report = self._execute_verify_commands(commands, profile.commands.timeout_sec)
+        if report.passed and bool(commands) and self.error_log_repo is not None and pending_hashes:
+            self.error_log_repo.remove_by_hashes(pending_hashes)
         wip_res = self._update_wip_state(report)
         if wip_res.is_fail:
             return Result.fail(wip_res.error or "Aktualizácia WIP zlyhala.", wip_res.error_code or "WIP_ERROR")

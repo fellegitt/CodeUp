@@ -4,9 +4,9 @@
   "stats": {
     "files_count": 135,
     "py_count": 110,
-    "total_loc": 23283,
-    "max_cc": 49,
-    "avg_cc": 10.08
+    "total_loc": 23500,
+    "max_cc": 56,
+    "avg_cc": 10.24
   },
   "files": {
     ".gitignore": {
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T13:18:29"
+      "updated_at": "2026-12-28T13:21:19"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -160,13 +160,14 @@
     },
     "src/bootstrap.py": {
       "fp": "",
-      "loc": 127,
+      "loc": 134,
       "cc": 10,
-      "updated_at": "2026-12-28T12:38:18",
+      "updated_at": "2026-12-28T13:21:16",
       "imports": [
         "src/background/task_runner.py",
         "src/repositories/app_state_repo.py",
         "src/repositories/config_repo.py",
+        "src/repositories/error_log_repo.py",
         "src/repositories/global_config_repo.py",
         "src/repositories/history_repo.py",
         "src/repositories/map_repo.py",
@@ -192,17 +193,19 @@
     },
     "src/main.py": {
       "fp": "",
-      "loc": 76,
+      "loc": 146,
       "cc": 6,
-      "updated_at": "2026-12-24T16:45:09",
+      "updated_at": "2026-12-28T13:21:16",
       "imports": [
         "src/bootstrap.py",
+        "src/domain/constants.py",
         "src/gui/main_window/events.py",
         "src/gui/main_window/signals.py",
         "src/gui/main_window/view.py",
         "src/gui/theme/app_icon.py",
         "src/gui/theme/stylesheet.py",
-        "src/repositories/app_state_repo.py"
+        "src/repositories/app_state_repo.py",
+        "src/repositories/error_log_repo.py"
       ],
       "imported_by": [
         "tests/test_gui_main_window_and_entry.py"
@@ -256,6 +259,7 @@
         "src/gui/main_window/view.py",
         "src/gui/theme/icons.py",
         "src/gui/theme/stylesheet.py",
+        "src/main.py",
         "src/repositories/config_repo.py",
         "src/repositories/error_log_repo.py",
         "src/repositories/fs_atomic.py",
@@ -675,9 +679,9 @@
     },
     "src/gui/dialogs/settings_global_tab.py": {
       "fp": "",
-      "loc": 149,
+      "loc": 171,
       "cc": 4,
-      "updated_at": "2026-12-28T10:08:42",
+      "updated_at": "2026-12-28T13:21:16",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -785,9 +789,9 @@
     },
     "src/gui/main_window/events.py": {
       "fp": "",
-      "loc": 806,
+      "loc": 817,
       "cc": 39,
-      "updated_at": "2026-12-28T13:01:36",
+      "updated_at": "2026-12-28T13:21:16",
       "imports": [
         "src/background/task_runner.py",
         "src/bootstrap.py",
@@ -998,7 +1002,12 @@
         "src/repositories/fs_atomic.py"
       ],
       "imported_by": [
-        "tests/test_error_log_repo.py"
+        "src/bootstrap.py",
+        "src/main.py",
+        "src/workflows/loop_workflow.py",
+        "src/workflows/verify_workflow.py",
+        "tests/test_error_log_repo.py",
+        "tests/test_loop_workflow.py"
       ]
     },
     "src/repositories/fs_atomic.py": {
@@ -1025,9 +1034,9 @@
     },
     "src/repositories/global_config_repo.py": {
       "fp": "",
-      "loc": 233,
-      "cc": 9,
-      "updated_at": "2026-12-28T10:08:42",
+      "loc": 239,
+      "cc": 12,
+      "updated_at": "2026-12-28T13:21:16",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -1263,9 +1272,9 @@
     },
     "src/services/prompt_renderer.py": {
       "fp": "",
-      "loc": 331,
+      "loc": 334,
       "cc": 15,
-      "updated_at": "2026-12-28T09:48:21",
+      "updated_at": "2026-12-28T13:21:16",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -1281,6 +1290,7 @@
         "src/services/context_budgeter.py",
         "src/workflows/verify_workflow.py",
         "tests/test_audit_fixes.py",
+        "tests/test_auto_repair.py",
         "tests/test_prompt_splitter_and_renderer.py"
       ]
     },
@@ -1304,9 +1314,9 @@
     },
     "src/services/repair_planner.py": {
       "fp": "",
-      "loc": 160,
+      "loc": 176,
       "cc": 4,
-      "updated_at": "2026-12-28T10:40:47",
+      "updated_at": "2026-12-28T13:21:16",
       "imports": [
         "src/domain/models_wip.py",
         "src/utils/path_utils.py"
@@ -1450,15 +1460,16 @@
     },
     "src/workflows/loop_workflow.py": {
       "fp": "",
-      "loc": 1023,
-      "cc": 49,
-      "updated_at": "2026-12-28T12:12:39",
+      "loc": 1037,
+      "cc": 56,
+      "updated_at": "2026-12-28T13:21:16",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
         "src/domain/models_patch.py",
         "src/domain/models_wip.py",
         "src/domain/result.py",
+        "src/repositories/error_log_repo.py",
         "src/repositories/history_repo.py",
         "src/repositories/wip_repo.py",
         "src/services/block_parser.py",
@@ -1557,15 +1568,16 @@
     },
     "src/workflows/verify_workflow.py": {
       "fp": "",
-      "loc": 208,
-      "cc": 11,
-      "updated_at": "2026-12-28T12:34:27",
+      "loc": 217,
+      "cc": 14,
+      "updated_at": "2026-12-28T13:21:16",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_patch.py",
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
         "src/domain/result.py",
+        "src/repositories/error_log_repo.py",
         "src/services/prompt_renderer.py",
         "src/services/wip_compiler.py",
         "src/services/wip_state_engine.py",
@@ -1672,9 +1684,9 @@
     },
     "tests/test_auto_repair.py": {
       "fp": "",
-      "loc": 285,
+      "loc": 304,
       "cc": 13,
-      "updated_at": "2026-12-28T12:38:21",
+      "updated_at": "2026-12-28T13:21:19",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_patch.py",
@@ -1684,6 +1696,7 @@
         "src/repositories/config_repo.py",
         "src/repositories/history_repo.py",
         "src/repositories/wip_repo.py",
+        "src/services/prompt_renderer.py",
         "src/services/repair_planner.py",
         "src/services/wip_compiler.py",
         "src/workflows/loop_workflow.py",
@@ -1708,9 +1721,9 @@
     },
     "tests/test_browser_paster.py": {
       "fp": "",
-      "loc": 294,
+      "loc": 296,
       "cc": 13,
-      "updated_at": "2026-12-28T13:14:52",
+      "updated_at": "2026-12-28T13:21:19",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -1768,9 +1781,9 @@
     },
     "tests/test_global_config_repo.py": {
       "fp": "",
-      "loc": 78,
-      "cc": 12,
-      "updated_at": "2026-12-28T10:08:42",
+      "loc": 81,
+      "cc": 14,
+      "updated_at": "2026-12-28T13:21:19",
       "imports": [
         "src/domain/constants.py",
         "src/domain/models_project.py",
@@ -1894,14 +1907,15 @@
     },
     "tests/test_loop_workflow.py": {
       "fp": "",
-      "loc": 387,
+      "loc": 418,
       "cc": 10,
-      "updated_at": "2026-12-28T12:42:45",
+      "updated_at": "2026-12-28T13:21:19",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_patch.py",
         "src/domain/models_wip.py",
         "src/domain/result.py",
+        "src/repositories/error_log_repo.py",
         "src/repositories/history_repo.py",
         "src/repositories/wip_repo.py",
         "src/services/wip_state_engine.py",
@@ -1973,9 +1987,9 @@
     },
     "tests/test_settings_and_turn_review.py": {
       "fp": "",
-      "loc": 122,
-      "cc": 11,
-      "updated_at": "2026-12-28T12:27:00",
+      "loc": 126,
+      "cc": 13,
+      "updated_at": "2026-12-28T13:21:19",
       "imports": [
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
