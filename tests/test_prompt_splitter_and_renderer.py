@@ -14,7 +14,12 @@ from src.services.prompt_renderer import (
     build_fix_prompt_suggestion,
     render_prompt,
 )
-from src.services.prompt_splitter import PromptSourceFile, estimate_pack_budget, split_prompt_context
+from src.services.prompt_splitter import (
+    PromptSourceFile,
+    estimate_pack_budget,
+    split_budgeted_prompt,
+    split_prompt_context,
+)
 from src.utils.token_utils import DEFAULT_CHARS_PER_TOKEN, estimate_tokens
 
 
@@ -293,3 +298,42 @@ def test_estimate_pack_budget_and_fix_prompt_suggestion() -> None:
     )
     assert "W1" in suggestion
     assert "tests/test_p.py::test_x" in suggestion
+
+
+def test_split_budgeted_prompt_rejects_single_long_line_over_hard_max() -> None:
+    long_line = "x" * 1000
+    res = split_budgeted_prompt(
+        header_sections=("Krátka hlavička",),
+        source_files=(PromptSourceFile("src/long_line.py", long_line),),
+        target_tokens=50,
+        hard_max_tokens=80,
+        max_files=5,
+    )
+    assert res.is_fail
+    assert res.error_code == "PART_TOKEN_LIMIT_EXCEEDED"
+
+
+def test_split_budgeted_prompt_rejects_long_header_line_over_hard_max() -> None:
+    res = split_budgeted_prompt(
+        header_sections=("h" * 1000,),
+        source_files=(),
+        target_tokens=50,
+        hard_max_tokens=80,
+        max_files=5,
+    )
+    assert res.is_fail
+    assert res.error_code == "PART_TOKEN_LIMIT_EXCEEDED"
+
+
+def test_split_budgeted_prompt_accepts_parts_within_hard_max() -> None:
+    res = split_budgeted_prompt(
+        header_sections=("Hlavička",),
+        source_files=(PromptSourceFile("src/ok.py", "a = 1\nb = 2\n"),),
+        suffix_sections=("Záver",),
+        target_tokens=100,
+        hard_max_tokens=150,
+        max_files=5,
+    )
+    assert res.is_ok, res.error
+    bundle = res.unwrap()
+    assert all(part.token_count <= 150 for part in bundle.parts)

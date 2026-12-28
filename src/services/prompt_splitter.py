@@ -390,4 +390,10 @@ def split_budgeted_prompt(
         )
         for idx, (text, files) in enumerate(packed, start=1)
     )
+    for part in parts:
+        if part.token_count > hard_max_tokens:
+            return Result.fail(
+                f"Časť '{part.filename}' prekračuje tvrdý limit tokenov ({part.token_count} > {hard_max_tokens}).",
+                "PART_TOKEN_LIMIT_EXCEEDED",
+            )
     return Result.ok(SplitPromptBundle(parts, sum(p.token_count for p in parts), hard_max_tokens, max_files))

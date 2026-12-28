@@ -286,3 +286,68 @@ def test_crash_recovery_written_false_and_corrupted_manifest(tmp_path: Path) -> 
 
     manifest_path.write_text("{broken json", encoding="utf-8")
     assert read_manifest_safe(manifest_path).is_fail
+
+
+def test_outer_fence_with_surrounding_prose_and_inner_fence() -> None:
+    raw = (
+        "Sprievodný text pred blokom.\n\n"
+        "~~~~text\n"
+        "#@@ HEADER session=s1 round=2 mode=WORK\n"
+        "#@@ WRITE docs/note.md\n"
+        "~~~~\n"
+        "vnútorný riadok\n"
+        "~~~~\n"
+        "#@@ END\n\n"
+        "#!!#\n"
+        '{"session": "s1", "round": 2, "summary": "OK"}\n'
+        "~~~~\n\n"
+        "Záverečná poznámka za blokom.\n"
+    )
+    res = parse_block_response(raw)
+    assert res.is_ok, res.error
+    assert "~~~~\nvnútorný riadok\n~~~~" in res.unwrap().operations[0].content
+
+
+def test_outer_fence_with_prose_and_missing_closing_fence_is_truncated() -> None:
+    raw = (
+        "Úvodný text pred blokom.\n"
+        "~~~~text\n"
+        "#@@ HEADER session=s1 round=1 mode=WORK\n"
+        "#!!#\n"
+        '{"session": "s1", "round": 1, "summary": "Neuzavretý blok"}\n'
+    )
+    res = parse_block_response(raw)
+    assert res.is_fail
+    assert res.error_code == "TRUNCATED_RESPONSE"
+
+
+def test_rejects_operation_before_header_and_duplicate_header() -> None:
+    delta = '{"session": "s1", "round": 1, "summary": "Test."}'
+    before_header = (
+        "#@@ DELETE src/old.py\n"
+        "#@@ HEADER session=s1 round=1 mode=WORK\n"
+    )
+    res_before = parse_block_response(_make_response(before_header, delta))
+    assert res_before.is_fail
+    assert res_before.error_code == "INVALID_HEADER"
+
+    duplicate_header = (
+        "#@@ HEADER session=s1 round=1 mode=WORK\n"
+        "#@@ HEADER session=s1 round=1 mode=WORK\n"
+    )
+    res_dup = parse_block_response(_make_response(duplicate_header, delta))
+    assert res_dup.is_fail
+    assert res_dup.error_code == "INVALID_HEADER"
+
+
+@pytest.mark.parametrize("qtype", ["single", "multiple"])
+@pytest.mark.parametrize("options_json", ["[]", '["   "]'])
+def test_rejects_empty_options_for_choice_questions(qtype: str, options_json: str) -> None:
+    body = "#@@ HEADER session=s1 round=1 mode=WORK\n"
+    delta = (
+        '{"session":"s1","round":1,"summary":"OK",'
+        f'"questions":[{{"id":"q1","question":"Vyber?","type":"{qtype}","options":{options_json}}}]}}'
+    )
+    res = parse_block_response(_make_response(body, delta))
+    assert res.is_fail
+    assert res.error_code == "INVALID_DELTA"

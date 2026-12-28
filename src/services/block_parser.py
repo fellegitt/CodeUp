@@ -27,15 +27,18 @@ _TAG_PREFIX: Final[str] = "#@@ "
 
 def _strip_outer_fence(raw_text: str) -> Result[list[str]]:
     lines = raw_text.splitlines()
-    non_empty = [idx for idx, line in enumerate(lines) if line.strip()]
-    if not non_empty:
+    if not any(line.strip() for line in lines):
         return Result.fail("Odpoveď je prázdna.", "TRUNCATED_RESPONSE")
-    first_idx, last_idx = non_empty[0], non_empty[-1]
-    if lines[first_idx].lstrip().startswith(_FENCE_PREFIX):
-        if last_idx == first_idx or not lines[last_idx].lstrip().startswith(_FENCE_PREFIX):
-            return Result.fail("Neuzavretý vonkajší blok ~~~~.", "TRUNCATED_RESPONSE")
-        return Result.ok(lines[first_idx + 1:last_idx])
-    return Result.ok(lines)
+    fence_indices = [idx for idx, line in enumerate(lines) if line.lstrip().startswith(_FENCE_PREFIX)]
+    if not fence_indices:
+        return Result.ok(lines)
+    open_idx = fence_indices[0]
+    if any(line.strip().startswith("#@@ HEADER") for line in lines[:open_idx]):
+        return Result.ok(lines)
+    if len(fence_indices) < 2:
+        return Result.fail("Neuzavretý vonkajší blok ~~~~.", "TRUNCATED_RESPONSE")
+    close_idx = fence_indices[-1]
+    return Result.ok(lines[open_idx + 1:close_idx])
 
 
 def _split_path_and_token(raw_arg: str) -> Result[tuple[str, str]]:
@@ -134,11 +137,15 @@ def _parse_blocks(lines: list[str]) -> Result[tuple[BlockHeader, tuple[PatchOper
         cmd = parts[0]
         arg = parts[1] if len(parts) > 1 else ""
         if cmd == "HEADER":
+            if header is not None:
+                return Result.fail("Duplicitná hlavička #@@ HEADER.", "INVALID_HEADER")
             res = _parse_header_line(arg)
             if res.is_fail:
                 return Result.fail(res.error or "Neplatná hlavička.", res.error_code or "INVALID_HEADER")
             header = res.unwrap()
             idx += 1
+        elif header is None:
+            return Result.fail(f"Operácia #@@ {cmd} pred hlavičkou #@@ HEADER.", "INVALID_HEADER")
         elif cmd == "WRITE":
             res_w = _parse_write_block(lines, idx + 1, arg)
             if res_w.is_fail:
@@ -217,7 +224,14 @@ def _parse_questions(raw: object) -> Result[tuple[DeltaQuestion, ...]]:
         opts_res = _parse_str_list(entry.get("options", []), "questions.options")
         if opts_res.is_fail:
             return Result.fail(opts_res.error or "Neplatné options otázky.", "INVALID_DELTA")
-        items.append(DeltaQuestion(id=qid, question=text, question_type=qtype, options=opts_res.unwrap()))
+        options = opts_res.unwrap()
+        if qtype in (DeltaQuestionType.SINGLE, DeltaQuestionType.MULTIPLE):
+            if not options or any(not opt.strip() for opt in options):
+                return Result.fail(
+                    f"Otázka '{qid}' typu '{qtype.value}' vyžaduje neprázdne options.",
+                    "INVALID_DELTA",
+                )
+        items.append(DeltaQuestion(id=qid, question=text, question_type=qtype, options=options))
     return Result.ok(tuple(items))
 
 
