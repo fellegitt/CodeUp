@@ -11,8 +11,10 @@ root/
  requirements.txt
  start.pyw
  test.md
+ tests.txt
  .codeup/
   .gitignore
+  errors.json
   history.jsonl
   map.txt
   map_cache.json

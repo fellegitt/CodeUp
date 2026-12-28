@@ -3,6 +3,7 @@ from __future__ import annotations
 #FD: id=svc.block_parser | triggers=parse_block_response | inputs=raw_text,expected_session,expected_round,applied_rounds | outputs=Result[ParsedBlockResponse]
 
 from collections.abc import Collection
+from dataclasses import dataclass
 import json
 import re
 from typing import Final
@@ -25,6 +26,17 @@ _FENCE_PREFIX: Final[str] = "~~~~"
 _DELTA_MARKER: Final[str] = "#!!#"
 _TAG_PREFIX: Final[str] = "#@@ "
 _BACKTICK_FENCE_RE: Final[re.Pattern[str]] = re.compile(r"^`{3,}[^`]*$")
+_HEADER_PAIR_RE: Final[re.Pattern[str]] = re.compile(
+    r"([A-Za-z_][A-Za-z0-9_]*)\s*[:=]\s*(\"[^\"]*\"|'[^']*'|[^\s,;]+)"
+)
+_HEADER_MODES: Final[frozenset[str]] = frozenset({"WORK", "REPAIR", "PLAN", "AUDIT"})
+
+
+@dataclass(frozen=True, slots=True)
+class _RawHeader:
+    session: str
+    round: int | None
+    mode: str
 
 
 def _strip_outer_fence(raw_text: str) -> Result[list[str]]:
@@ -56,19 +68,27 @@ def _split_path_and_token(raw_arg: str) -> Result[tuple[str, str]]:
     return Result.ok((arg, ""))
 
 
-def _parse_header_line(raw_args: str) -> Result[BlockHeader]:
+def _parse_header_line(raw_args: str) -> Result[_RawHeader]:
     pairs: dict[str, str] = {}
-    for item in raw_args.split():
-        if "=" not in item:
-            return Result.fail(f"Neplatný token v #@@ HEADER: {item}", "INVALID_HEADER")
-        key, value = item.split("=", 1)
-        pairs[key.strip()] = value.strip()
-    session = pairs.get("session", "")
-    raw_round = pairs.get("round", "")
-    mode = pairs.get("mode", "WORK") or "WORK"
-    if not session or not raw_round.isdigit():
-        return Result.fail("Hlavička #@@ HEADER vyžaduje session a celé nezáporné round.", "INVALID_HEADER")
-    return Result.ok(BlockHeader(session=session, round=int(raw_round), mode=mode))
+    for match in _HEADER_PAIR_RE.finditer(raw_args):
+        key = match.group(1).strip().lower()
+        value = match.group(2).strip().strip("\"'").strip()
+        pairs[key] = value
+    remainder = _HEADER_PAIR_RE.sub("", raw_args).strip(" ,;|")
+    if remainder:
+        if remainder.upper() in _HEADER_MODES and "mode" not in pairs:
+            pairs["mode"] = remainder.upper()
+        else:
+            return Result.fail(f"Neplatný token v #@@ HEADER: {remainder}", "INVALID_HEADER")
+    session = pairs.get("session", "").strip()
+    raw_round = pairs.get("round", "").strip()
+    mode = (pairs.get("mode", "WORK") or "WORK").strip() or "WORK"
+    round_val: int | None = None
+    if raw_round:
+        if not raw_round.isdigit():
+            return Result.fail("Hlavička #@@ HEADER vyžaduje session a celé nezáporné round.", "INVALID_HEADER")
+        round_val = int(raw_round)
+    return Result.ok(_RawHeader(session=session, round=round_val, mode=mode))
 
 
 def _expected_tag(base: str, token: str) -> str:
@@ -120,8 +140,8 @@ def _parse_replace_block(lines: list[str], start: int, raw_arg: str) -> Result[t
     return Result.ok((op, end_pos + 1))
 
 
-def _parse_blocks(lines: list[str]) -> Result[tuple[BlockHeader, tuple[PatchOperation, ...], int]]:
-    header: BlockHeader | None = None
+def _parse_blocks(lines: list[str]) -> Result[tuple[_RawHeader, tuple[PatchOperation, ...], int]]:
+    header: _RawHeader | None = None
     ops: list[PatchOperation] = []
     idx = 0
     while idx < len(lines):
@@ -347,11 +367,14 @@ def parse_block_response(
     blocks_res = _parse_blocks(body_lines)
     if blocks_res.is_fail:
         return Result.fail(blocks_res.error or "Neplatný blok.", blocks_res.error_code or "INVALID_BLOCK")
-    header, operations, delta_start = blocks_res.unwrap()
+    raw_header, operations, delta_start = blocks_res.unwrap()
     delta_res = _parse_json_delta("\n".join(body_lines[delta_start:]))
     if delta_res.is_fail:
         return Result.fail(delta_res.error or "Neplatná delta.", delta_res.error_code or "INVALID_DELTA")
     delta = delta_res.unwrap()
+    eff_session = raw_header.session or delta.session
+    eff_round = raw_header.round if raw_header.round is not None else delta.round
+    header = BlockHeader(session=eff_session, round=eff_round, mode=raw_header.mode)
     chk_res = _validate_session_round(header, delta, expected_session, expected_round, applied_rounds)
     if chk_res.is_fail:
         return Result.fail(chk_res.error or "Nezhoda session/round.", chk_res.error_code or "SESSION_MISMATCH")

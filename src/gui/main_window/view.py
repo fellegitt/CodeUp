@@ -327,6 +327,16 @@ class MainWindowView(QMainWindow):
     def set_tooltips_enabled(self, enabled: bool) -> None:
         """Aplikuje alebo skryje slovenské tooltipy na všetkých ovládacích prvkoch."""
         self._tooltips_enabled = enabled
+        self.file_menu.setToolTipsVisible(enabled)
+        action_tooltips = {
+            self.create_project_action: "Vytvorí nový projekt vo vybranom priečinku.",
+            self.open_project_action: "Otvorí existujúci priečinok projektu.",
+            self.refresh_map_action: "Aktualizuje mapu súborov projektu (Ctrl+R).",
+            self.wip_action: "Otvorí dialóg WIP úloh projektu.",
+            self.settings_action: "Otvorí dialóg nastavení projektu a aplikácie.",
+        }
+        for action, text in action_tooltips.items():
+            action.setToolTip(text if enabled else "")
         self.file_tree.set_tooltips_enabled(enabled)
         self.right_sidebar.set_tooltips_enabled(enabled)
         self.prompt_edit.set_tooltips_enabled(enabled)

@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 142,
+    "files_count": 144,
     "py_count": 113,
-    "total_loc": 24315,
+    "total_loc": 24392,
     "max_cc": 54,
-    "avg_cc": 10.13
+    "avg_cc": 10.17
   },
   "files": {
     ".gitignore": {
@@ -49,32 +49,38 @@
     "test.md": {
       "updated_at": "2026-12-28T14:26:37"
     },
+    "tests.txt": {
+      "updated_at": "2026-12-28T14:48:42"
+    },
     ".codeup/.gitignore": {
       "updated_at": "2026-12-28T09:23:47"
     },
+    ".codeup/errors.json": {
+      "updated_at": "2026-12-28T14:48:42"
+    },
     ".codeup/history.jsonl": {
-      "updated_at": "2026-12-28T14:21:11"
+      "updated_at": "2026-12-28T14:48:42"
     },
     ".codeup/map.txt": {
-      "updated_at": "2026-12-28T14:21:11"
+      "updated_at": "2026-12-28T14:48:42"
     },
     ".codeup/map_cache.json": {
-      "updated_at": "2026-12-28T14:21:11"
+      "updated_at": "2026-12-28T14:48:42"
     },
     ".codeup/project.json": {
       "updated_at": "2026-12-28T09:23:47"
     },
     ".codeup/prompt.txt": {
-      "updated_at": "2026-12-28T14:21:11"
+      "updated_at": "2026-12-28T14:48:42"
     },
     ".codeup/wip.json": {
-      "updated_at": "2026-12-28T14:21:11"
+      "updated_at": "2026-12-28T14:48:42"
     },
     ".codeup/wip.txt": {
-      "updated_at": "2026-12-28T14:21:11"
+      "updated_at": "2026-12-28T14:48:42"
     },
     ".codeup/wip_state.json": {
-      "updated_at": "2026-12-28T14:21:11"
+      "updated_at": "2026-12-28T14:48:42"
     },
     ".codeup/backups/iter_1/manifest.json": {
       "updated_at": "2026-12-28T14:13:49"
@@ -86,7 +92,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     ".codeup/out/prompt_01.txt": {
-      "updated_at": "2026-12-28T14:21:11"
+      "updated_at": "2026-12-28T14:48:42"
     },
     ".codeup/patch_backup/krok01/manifest.json": {
       "updated_at": "2026-12-28T09:23:47"
@@ -868,9 +874,9 @@
     },
     "src/gui/main_window/view.py": {
       "fp": "",
-      "loc": 411,
+      "loc": 421,
       "cc": 8,
-      "updated_at": "2026-12-28T14:13:46",
+      "updated_at": "2026-12-28T14:48:38",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -1185,9 +1191,9 @@
     },
     "src/services/block_parser.py": {
       "fp": "",
-      "loc": 358,
+      "loc": 381,
       "cc": 24,
-      "updated_at": "2026-12-28T13:14:44",
+      "updated_at": "2026-12-28T14:48:38",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_patch.py",
@@ -1348,9 +1354,9 @@
     },
     "src/services/repair_planner.py": {
       "fp": "",
-      "loc": 186,
+      "loc": 189,
       "cc": 5,
-      "updated_at": "2026-12-28T14:26:37",
+      "updated_at": "2026-12-28T14:48:38",
       "imports": [
         "src/domain/models_wip.py",
         "src/utils/path_utils.py"
@@ -1765,9 +1771,9 @@
     },
     "tests/test_block_parser.py": {
       "fp": "",
-      "loc": 399,
+      "loc": 431,
       "cc": 12,
-      "updated_at": "2026-12-28T13:14:51",
+      "updated_at": "2026-12-28T14:48:42",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_patch.py",
@@ -1871,9 +1877,9 @@
     },
     "tests/test_gui_main_window_and_entry.py": {
       "fp": "",
-      "loc": 247,
-      "cc": 21,
-      "updated_at": "2026-12-28T14:16:14",
+      "loc": 256,
+      "cc": 25,
+      "updated_at": "2026-12-28T14:48:42",
       "imports": [
         "src/domain/models_patch.py",
         "src/domain/models_wip.py",

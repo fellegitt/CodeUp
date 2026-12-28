@@ -397,3 +397,35 @@ def test_clean_clipboard_response_text_preserves_inner_fences() -> None:
     assert "```python\nx = 1\n```" in cleaned
     parsed = parse_block_response(cleaned)
     assert parsed.is_ok, parsed.error
+
+
+@pytest.mark.parametrize(
+    "header_line,expected_mode",
+    [
+        ("#@@ HEADER", "WORK"),
+        ("#@@ HEADER mode=REPAIR", "REPAIR"),
+        ("#@@ HEADER session=s1", "WORK"),
+        ("#@@ HEADER round=2", "WORK"),
+        ('#@@ HEADER session="s1" round=\'2\' mode="WORK"', "WORK"),
+        ("#@@ HEADER session = s1, round = 2, mode = WORK", "WORK"),
+        ("#@@ HEADER session: s1 round: 2", "WORK"),
+    ],
+)
+def test_parse_header_tolerant_missing_or_formatted_attributes(header_line: str, expected_mode: str) -> None:
+    body = f"{header_line}\n#@@ WRITE src/a.py\nx = 1\n#@@ END\n"
+    delta = '{"session": "s1", "round": 2, "summary": "Tolerantná hlavička."}'
+    res = parse_block_response(_make_response(body, delta), expected_session="s1", expected_round=2)
+    assert res.is_ok, res.error
+    parsed = res.unwrap()
+    assert parsed.header.session == "s1"
+    assert parsed.header.round == 2
+    assert parsed.header.mode == expected_mode
+
+
+@pytest.mark.parametrize("bad_round", ["-1", "abc"])
+def test_parse_header_rejects_invalid_round(bad_round: str) -> None:
+    body = f"#@@ HEADER session=s1 round={bad_round} mode=WORK\n"
+    delta = '{"session": "s1", "round": 1, "summary": "Neplatný round."}'
+    res = parse_block_response(_make_response(body, delta))
+    assert res.is_fail
+    assert res.error_code == "INVALID_HEADER"

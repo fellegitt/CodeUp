@@ -127,6 +127,15 @@ def test_prepare_fix_prompt_and_controls(tmp_path: Path) -> None:
         assert "Obnoviť mapu projektu" in action_texts
         assert "WIP úlohy..." in action_texts
         assert "Nastavenia..." in action_texts
+        assert view.settings_action.toolTip() != ""
+        view.set_tooltips_enabled(False)
+        assert view.settings_action.toolTip() == ""
+        view.set_tooltips_enabled(True)
+        assert view.settings_action.toolTip() != ""
+        settings_clicks: list[bool] = []
+        view.signals.open_settings_dialog_requested.connect(lambda: settings_clicks.append(True))
+        view.settings_action.trigger()
+        assert settings_clicks == [True]
         assert view.pack_btn.text() == "Štart"
     finally:
         controller.shutdown()
