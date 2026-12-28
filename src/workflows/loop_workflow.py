@@ -37,12 +37,10 @@ from src.services.patch_planner import (
     plan_patch_bytes,
 )
 from src.services.wip_compiler import compile_wip_txt
+from src.domain.models_wip import HIGH_PRIORITY, NORMAL_PRIORITY
 from src.services.wip_state_engine import apply_engine_round
-from src.workflows.protocols import CommandRunnerProtocol
-from collections.abc import Sequence
-from dataclasses import replace
-from src.domain.models_wip import HIGH_PRIORITY, NORMAL_PRIORITY, WipEngineState, WipEngineTask
 from src.services.wip_state_engine import manually_close_awaiting_test as _engine_close_awaiting
+from src.workflows.protocols import CommandRunnerProtocol
 
 _LOG = logging.getLogger(__name__)
 _BACKUPS_DIR: Final[str] = ".codeup/backups"

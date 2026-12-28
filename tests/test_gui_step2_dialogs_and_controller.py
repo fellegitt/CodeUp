@@ -32,11 +32,11 @@ def test_settings_dialog_search_and_blacklist_editor(tmp_path: Path) -> None:
         show_tooltips=True,
     )
     dlg = SettingsDialog(cfg)
-    assert dlg.category_list.count() == 3
+    assert dlg.tabs.count() == 3
     dlg.search_edit.setText("blacklist")
-    assert dlg.category_list.currentRow() == 2
-    assert "secret.env" in dlg.blacklist_files_edit.toPlainText()
-    dlg.blacklist_dirs_edit.setPlainText("dist\nbuild")
+    assert dlg.global_tab.blacklist_edit is not None
+    assert "secret.env" in dlg.project_tab.blacklist_edit.toPlainText()
+    dlg.project_tab.blacklist_edit.setPlainText("dist/\nbuild/")
     dlg.save_btn.click()
     res = dlg.result_payload()
     assert res is not None
@@ -61,14 +61,13 @@ def test_controller_clipboard_scan_and_create_project(tmp_path: Path, monkeypatc
     ctrl = MainWindowController(container, view, signals)
 
     signals.clipboard_scan_toggled.emit(True)
-    assert ctrl._clipboard_timer.isActive() is True
+    assert ctrl._clipboard_scanner.is_active() is True
     signals.clipboard_scan_toggled.emit(False)
-    assert ctrl._clipboard_timer.isActive() is False
+    assert ctrl._clipboard_scanner.is_active() is False
 
-    opened: list[str] = []
-    monkeypatch.setattr("src.gui.main_window.events.open_ai_in_browser", lambda url: opened.append(url))
+    packed: list[bool] = []
+    monkeypatch.setattr(ctrl, "handle_pack", lambda: packed.append(True))
     monkeypatch.setattr(QMessageBox, "question", MagicMock(return_value=QMessageBox.StandardButton.Yes))
-    (tmp_path / "prompt.txt").write_text("Ďalší prompt", encoding="utf-8")
-    ctrl._confirm_and_open_next_prompt('{"codev_task_status": "COMPLETED"}')
-    assert len(opened) == 1
+    ctrl.confirm_and_open_next_prompt('{"codev_task_status": "COMPLETED"}')
+    assert packed == [True]
     ctrl.shutdown()

@@ -6,7 +6,6 @@ import logging
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
-from uuid import uuid4
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog, QMessageBox
@@ -14,7 +13,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 from src.bootstrap import AppContainer, build_app_container
 from src.domain.enums import WipTaskStatus
 from src.domain.models_project import AiTargetProfile, build_ai_target_profile
-from src.domain.models_wip import WipTask, is_high_priority
+from src.domain.models_wip import NORMAL_PRIORITY, WipEngineState
 from src.domain.result import Result
 from src.gui.components.browser_paster import BrowserPaster
 from src.gui.components.clipboard_io import (
@@ -24,7 +23,12 @@ from src.gui.components.clipboard_io import (
 )
 from src.gui.components.screenshot_strip import SCREENSHOT_DIR_REL, save_screenshot_webp
 from src.gui.dialogs.settings_dialog import SettingsDialog
-from src.gui.dialogs.turn_review_dialog import TurnReviewDialog, TurnReviewInput
+from src.gui.dialogs.turn_review_dialog import (
+    ReviewIdea,
+    ReviewQuestion,
+    TurnReviewDialog,
+    TurnReviewInput,
+)
 from src.gui.dialogs.wip_dialog import WipDialog, WipDialogTask
 from src.gui.main_window.signals import BackgroundTaskResult, MainWindowSignals
 from src.gui.main_window.view import MainWindowView
@@ -38,7 +42,6 @@ from src.workflows.verify_workflow import VerifyResult
 if TYPE_CHECKING:
     from src.background.task_runner import CancelToken
     from src.domain.models_project import BlacklistConfig
-    from src.workflows.wip_workflow import RepoWipState
 
 _LOG = logging.getLogger(__name__)
 _AUTO_MODE_WARNING = (
@@ -279,6 +282,9 @@ class MainWindowController:
             self._show_error("Rollback zlyhal", res.error or "Nie je dostupná žiadna záloha.")
             return
         self.view.set_undo_count(self.container.loop_workflow.backup_count())
+        wip_res = self.container.loop_workflow.load_wip_engine_state()
+        if wip_res.is_ok:
+            self._update_wip_badge(wip_res.unwrap())
         self.view.set_status_text(f"Rollback obnovil {len(res.unwrap())} súborov (history.jsonl zachované).")
         self.handle_refresh_map()
 
@@ -304,42 +310,50 @@ class MainWindowController:
         self.container.task_runner.cancel_all()
         self.view.set_busy(False, "Úloha na pozadí bola zrušená.")
 
-    def _to_dialog_tasks(self, state: RepoWipState) -> list[WipDialogTask]:
+    def _to_dialog_tasks(self, state: WipEngineState) -> list[WipDialogTask]:
         return [
             WipDialogTask(
-                task_id=task.task_id,
+                task_id=task.id,
                 title=task.title,
                 status=task.status.value,
-                priority=is_high_priority(task),
-                done_criteria=task.description,
-                note=task.last_error,
+                priority=task.priority > NORMAL_PRIORITY,
+                done_criteria=task.done_criteria,
+                note=task.note,
                 files=task.files,
             )
             for task in state.tasks
         ]
 
     def handle_open_wip_dialog(self) -> None:
-        """Otvorí dialóg WipDialog s aktuálnymi úlohami projektu."""
+        """Otvorí dialóg WipDialog s aktuálnymi úlohami projektu z wip_state.json."""
         cfg_res = self.container.project_workflow.load_config()
         show_tips = cfg_res.unwrap().show_tooltips if cfg_res.is_ok else True
-        wip_res = self.container.wip_workflow.load_state()
+        wip_res = self.container.loop_workflow.load_wip_engine_state()
         tasks = self._to_dialog_tasks(wip_res.unwrap()) if wip_res.is_ok else []
         dlg = WipDialog(tasks=tasks, show_tooltips=show_tips, parent=self.view)
         dlg.add_task_requested.connect(self._on_wip_add_task)
-        dlg.toggle_priority_requested.connect(lambda tid: self._refresh_wip_from_result(self.container.wip_workflow.toggle_priority(tid)))
-        dlg.delete_task_requested.connect(lambda tid: self._refresh_wip_from_result(self.container.wip_workflow.delete_task(tid)))
+        dlg.toggle_priority_requested.connect(
+            lambda tid: self._refresh_wip_from_result(self.container.loop_workflow.toggle_engine_task_priority(tid))
+        )
+        dlg.delete_task_requested.connect(
+            lambda tid: self._refresh_wip_from_result(self.container.loop_workflow.delete_engine_task(tid))
+        )
         dlg.close_awaiting_requested.connect(self._on_wip_close_awaiting)
         self._active_wip_dialog = dlg
         dlg.exec()
         self._active_wip_dialog = None
 
     def _on_wip_add_task(self, title: str, done_criteria: str) -> None:
-        task = WipTask(task_id=f"user-{uuid4().hex[:8]}", title=title, description=done_criteria)
-        self._refresh_wip_from_result(self.container.wip_workflow.add_task(task))
+        self._refresh_wip_from_result(self.container.loop_workflow.add_engine_task(title, done_criteria))
 
     def _on_wip_close_awaiting(self, task_id: str) -> None:
+        res = self.container.loop_workflow.manually_close_awaiting_test(task_id)
+        if res.is_fail:
+            self._show_error("Ručné uzavretie zlyhalo", res.error or f"Úlohu {task_id} sa nepodarilo uzavrieť.")
+            return
+        self._update_wip_badge(res.unwrap())
         self.signals.manual_close_wip_requested.emit(task_id)
-        self.view.set_status_text(f"Úloha {task_id} označená na ručné uzavretie (awaiting_test).")
+        self.view.set_status_text(f"Úloha {task_id} bola ručne uzavretá (done).")
 
     def handle_open_settings_dialog(self) -> None:
         """Otvorí dialóg Nastavenia."""
@@ -548,7 +562,7 @@ class MainWindowController:
             self.view.set_recent_projects(state.recent_projects, current_path=state.last_project_path)
         shots = self.container.pack_workflow.list_screenshots().unwrap_or(())
         self.view.prompt_edit.set_screenshots(shots)
-        wip_res = self.container.wip_workflow.load_state()
+        wip_res = self.container.loop_workflow.load_wip_engine_state()
         if wip_res.is_ok:
             self._update_wip_badge(wip_res.unwrap())
         self.view.set_status_text(f"Projekt {res.config.profile.name} pripravený.")
@@ -573,6 +587,7 @@ class MainWindowController:
         self._last_test_targets = res.parsed.delta.tests
         self._round_number = res.next_round
         self.view.set_undo_count(self.container.loop_workflow.backup_count())
+        self._update_wip_badge(res.wip_state)
         if res.test_file_warnings:
             self._show_error("Upozornenie na zmenu testov", "\n".join(res.test_file_warnings))
         self._auto_consecutive_failures = 0 if res.tests_passed else self._auto_consecutive_failures + 1
@@ -603,22 +618,61 @@ class MainWindowController:
             diag = auto_stop_reason or (
                 f"Opakovaná chyba ({res.repeated_error_hash})" if res.repeated_error_detected else ""
             )
+            closed_tasks = tuple(
+                task.id
+                for task in res.parsed.delta.tasks
+                if task.status.strip().lower() == WipTaskStatus.DONE.value
+            )
+            review_questions = tuple(
+                ReviewQuestion(
+                    question_id=q.question_id,
+                    prompt=q.prompt,
+                    question_type=q.question_type,
+                    options=q.options,
+                )
+                for q in res.wip_state.questions
+                if not q.resolved
+            )
+            review_ideas = tuple(
+                ReviewIdea(
+                    idea_id=idea.idea_id,
+                    category=idea.category,
+                    title=idea.title,
+                    description=idea.description,
+                )
+                for idea in res.wip_state.ideas
+                if idea.status not in ("approved", "rejected")
+            )
             review_dlg = TurnReviewDialog(
                 TurnReviewInput(
                     summary=res.parsed.delta.summary,
                     tests_passed=res.tests_passed,
                     test_details=res.error_output[:300] if res.error_output else "",
+                    closed_tasks=closed_tasks,
                     test_file_warnings=res.test_file_warnings,
+                    stagnation_rounds=res.wip_state.stagnation_rounds,
                     diagnostics=diag,
+                    questions=review_questions,
+                    ideas=review_ideas,
                 ),
                 parent=self.view,
             )
             review_dlg.exec()
             decision = review_dlg.decision_payload()
-            if decision is not None and decision.outcome == "rollback":
-                self.handle_undo()
-            elif decision is not None and decision.new_prompt:
-                self.view.prompt_edit.setPlainText(decision.new_prompt)
+            if decision is not None:
+                if decision.answers or decision.idea_decisions:
+                    save_res = self.container.loop_workflow.apply_turn_review_decisions(
+                        decision.answers,
+                        decision.idea_decisions,
+                    )
+                    if save_res.is_ok:
+                        self._update_wip_badge(save_res.unwrap())
+                    else:
+                        self._show_error("Chyba WIP", save_res.error or "Uloženie rozhodnutí z revízie zlyhalo.")
+                if decision.outcome == "rollback":
+                    self.handle_undo()
+                elif decision.new_prompt:
+                    self.view.prompt_edit.setPlainText(decision.new_prompt)
 
     def _apply_verify_result(self, res: VerifyResult) -> None:
         self._last_verify_result = res
@@ -626,17 +680,19 @@ class MainWindowController:
         if res.report.error_output:
             lines.append(res.report.error_output)
         self.view.set_test_output("\n".join(lines) or "Žiadne testy neboli nakonfigurované.", failed=not res.report.passed)
-        self._update_wip_badge(res.wip_state)
+        wip_res = self.container.loop_workflow.load_wip_engine_state()
+        if wip_res.is_ok:
+            self._update_wip_badge(wip_res.unwrap())
         self.view.set_status_text("Testy dokončené." if res.report.passed else "Testy zlyhali.")
 
-    def _update_wip_badge(self, state: RepoWipState) -> None:
-        open_count = sum(1 for task in state.tasks if task.status.value != "done")
-        failed_count = sum(1 for task in state.tasks if task.status.value == "test_failed")
+    def _update_wip_badge(self, state: WipEngineState) -> None:
+        open_count = sum(1 for task in state.tasks if task.status != WipTaskStatus.DONE)
+        failed_count = sum(1 for task in state.tasks if task.status == WipTaskStatus.TEST_FAILED)
         self.view.set_wip_badge(open_count, failed_count)
         if self._active_wip_dialog is not None:
             self._active_wip_dialog.set_tasks(self._to_dialog_tasks(state))
 
-    def _refresh_wip_from_result(self, res: Result[RepoWipState]) -> None:
+    def _refresh_wip_from_result(self, res: Result[WipEngineState]) -> None:
         if res.is_fail:
             self._show_error("Chyba WIP", res.error or "Aktualizácia WIP zlyhala.")
             return

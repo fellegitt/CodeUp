@@ -152,9 +152,9 @@ def test_settings_dialog_and_config_repo_persistence(tmp_path: Path) -> None:
     profile = ProjectProfile(name="Demo", root_path=str(tmp_path))
     initial = StoredProjectConfig(profile=profile)
     dlg = SettingsDialog(initial)
-    dlg.gemini_url_edit.setText("https://gemini.google.com/u/1/app")
-    dlg.ai_studio_url_edit.setText("https://aistudio.google.com/prompts/new_chat")
-    dlg.tooltips_check.setChecked(False)
+    dlg.global_tab.gemini_url_edit.setText("https://gemini.google.com/u/1/app")
+    dlg.global_tab.ai_studio_url_edit.setText("https://aistudio.google.com/prompts/new_chat")
+    dlg.global_tab.tooltips_check.setChecked(False)
     dlg.save_btn.click()
 
     payload = dlg.result_payload()
