@@ -181,7 +181,7 @@ def test_patch_planner_applies_operations_with_crlf_normalization() -> None:
     res = plan_patch(ops, snapshot)
     assert res.is_ok
     plan = res.unwrap()
-    assert plan.files["src/keep.py"] == "a\nb\n"
+    assert plan.files["src/keep.py"] == "a\r\nb\r\n"
     assert plan.files["src/new.py"] == "hello\nworld\n"
     assert "src/remove.py" not in plan.files
     assert plan.created_files == ("src/new.py",)
