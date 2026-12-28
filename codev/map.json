@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 135,
     "py_count": 110,
-    "total_loc": 23604,
+    "total_loc": 23709,
     "max_cc": 54,
     "avg_cc": 10.17
   },
@@ -788,9 +788,9 @@
     },
     "src/gui/main_window/events.py": {
       "fp": "",
-      "loc": 817,
+      "loc": 831,
       "cc": 39,
-      "updated_at": "2026-12-28T13:21:16",
+      "updated_at": "2026-12-28T13:55:28",
       "imports": [
         "src/background/task_runner.py",
         "src/bootstrap.py",
@@ -1812,9 +1812,9 @@
     },
     "tests/test_gui_main_window_and_entry.py": {
       "fp": "",
-      "loc": 144,
+      "loc": 235,
       "cc": 23,
-      "updated_at": "2026-12-28T13:43:23",
+      "updated_at": "2026-12-28T13:55:28",
       "imports": [
         "src/domain/models_patch.py",
         "src/domain/models_wip.py",
