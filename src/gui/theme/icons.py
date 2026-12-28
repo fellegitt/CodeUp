@@ -2,6 +2,7 @@ from __future__ import annotations
 #FP: [V3|ui:C] | Generátor minimalistických SVG ikon v štýle coDev a farebných guličiek projektov.
 #FD: id=ui.theme.icons | triggers=get_icon,get_switch_icon,get_color_dot_icon | inputs=icon_name,color,accent_color,hex_color,size | outputs=QIcon
 
+from pathlib import Path
 from typing import Final
 
 from PySide6.QtCore import QByteArray, Qt
@@ -11,7 +12,10 @@ from PySide6.QtSvg import QSvgRenderer
 from src.domain.constants import DEFAULT_PROJECT_ACCENT
 from src.domain.models_project import normalize_hex_color
 
+_ICONS_DIR: Final[Path] = Path(__file__).resolve().parent.parent / "icons"
+
 _SVG_PATHS: Final[dict[str, str]] = {
+    "test_run": '<path d="M5 2h6v1H9.5v3.5l3.2 5.3A1.5 1.5 0 0 1 11.4 14H4.6a1.5 1.5 0 0 1-1.3-2.2L6.5 6.5V3H5V2zm2.5 1v3.8L4.3 12.2a.5.5 0 0 0 .4.8h6.6a.5.5 0 0 0 .4-.8L8.5 6.8V3h-1z"/>',
     "prompt": '<path d="M2 2h12v12H2V2zm1 1v10h10V3H3zm2 2h6v1H5V5zm0 2h6v1H5V7zm0 2h4v1H5V9z"/>',
     "wip": '<path d="M2 3h2v2H2V3zm4 0h8v2H6V3zM2 7h2v2H2V7zm4 0h8v2H6V7zm-4 4h2v2H2v-2zm4 0h8v2H6v-2z"/>',
     "questionnaire": '<path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 13a6 6 0 1 1 0-12 6 6 0 0 1 0 12zm-.5-3h1v1h-1v-1zm.5-7a2.5 2.5 0 0 0-2.5 2.5h1A1.5 1.5 0 1 1 8 8v1h1V8a2.5 2.5 0 0 0-1-4z"/>',
@@ -74,6 +78,7 @@ ICON_COLORS: Final[dict[str, str]] = {
     "refresh": DEFAULT_PROJECT_ACCENT,
     "rules": "#9E2EC4",
     "overview": DEFAULT_PROJECT_ACCENT,
+    "test_run": "#4EC9B0",
     "play": "#5AA438",
     "settings": "#B8BEC8",
     "book": "#4EC9B0",
@@ -125,8 +130,12 @@ def get_icon(
     size: int = 20,
     accent_color: str | None = None,
 ) -> QIcon:
-    """Vykreslí minimalistickú SVG ikonu v štýle coDev s predvolenou farbou alebo akcentom."""
+    """Načíta SVG ikonu z src/gui/icons (s fallbackom) a vykreslí ju v cieľovej farbe."""
     resolved_color = color if color is not None else resolve_icon_color(name, accent_color)
+    svg_file = _ICONS_DIR / f"{name}.svg"
+    if svg_file.is_file():
+        raw_svg = svg_file.read_text(encoding="utf-8").replace("currentColor", resolved_color)
+        return _render_svg_icon(raw_svg, size)
     body = _SVG_PATHS.get(name, _SVG_PATHS["overview"])
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="{resolved_color}">'

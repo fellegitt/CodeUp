@@ -3,12 +3,17 @@ from __future__ import annotations
 #FD: id=wf.verify | triggers=verify | inputs=test_targets | outputs=Result[VerifyResult]
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from src.domain.enums import WipStatus
-from src.domain.models_patch import TestResult
+from src.domain.models_patch import TestProgressEvent, TestResult
+from src.services.test_stream_runner import run_command_streaming
+
+if TYPE_CHECKING:
+    from src.background.task_runner import CancelToken
 from src.domain.models_project import ProjectProfile
 from src.domain.models_wip import RoundStats, VerifyReport, WipState, WipTask
 from src.domain.result import Result
@@ -85,6 +90,54 @@ class VerifyWorkflow:
     wip_state_repo: WipStateRepoProtocol | None = None
     global_config_repo: GlobalConfigRepoProtocol | None = None
     error_log_repo: ErrorLogRepository | None = None
+
+    def verify_all_streaming(
+        self,
+        on_progress: Callable[[TestProgressEvent], None] | None = None,
+        cancel_token: CancelToken | None = None,
+    ) -> Result[VerifyResult]:
+        """Spustí všetky testy projektu so živým hlásením priebehu do TestRunnerDialog."""
+        prof_res = self.config_repo.load_profile()
+        if prof_res.is_fail:
+            return Result.fail(prof_res.error or "Chýba profil projektu.", prof_res.error_code or "CONFIG_ERROR")
+        pending_hashes = (
+            self.error_log_repo.snapshot_hashes() if self.error_log_repo is not None else ()
+        )
+        profile = prof_res.unwrap()
+        commands = _build_verify_commands(profile, ())
+        results_list: list[TestResult] = []
+        if not commands:
+            msg = "Žiadne testy neboli nakonfigurované ani spustené."
+            report = VerifyReport(exit_code=1, command="", error_output=msg)
+        else:
+            for cmd in commands:
+                res = run_command_streaming(
+                    cmd,
+                    cwd=self.project_root,
+                    timeout_sec=profile.commands.timeout_sec,
+                    cancel_token=cancel_token,
+                    on_progress=on_progress,
+                )
+                if res.is_fail:
+                    err = res.error or "Spustenie testov zlyhalo."
+                    failed = TestResult(command=" ".join(cmd), passed=False, exit_code=1, stderr=err)
+                    results_list.append(failed)
+                    break
+                results_list.append(res.unwrap())
+            report = build_verify_report(tuple(results_list))
+        if report.passed and bool(commands) and self.error_log_repo is not None and pending_hashes:
+            self.error_log_repo.clear_resolved_hashes(pending_hashes)
+        wip_res = self._update_wip_state(report)
+        if wip_res.is_fail:
+            return Result.fail(wip_res.error or "Aktualizácia WIP zlyhala.", wip_res.error_code or "WIP_ERROR")
+        next_repo, round_stats = wip_res.unwrap()
+        sync_res = self._sync_engine_state(report, commands_configured=bool(commands))
+        if sync_res.is_fail:
+            _LOG.warning("Synchronizácia wip_state.json po testoch zlyhala: %s", sync_res.error)
+        self._regenerate_map(profile)
+        return Result.ok(
+            VerifyResult(report=report, test_results=tuple(results_list), round_stats=round_stats, wip_state=next_repo)
+        )
 
     def verify(self, test_targets: Sequence[str] = ()) -> Result[VerifyResult]:
         """Spustí cielené aj povinné príkazy, aktualizuje WIP/RoundStats a zregeneruje mapu."""

@@ -63,6 +63,8 @@ class AiResponse:
 class TestResult:
     """Výsledok spustenia jedného testovacieho príkazu."""
 
+    __test__ = False
+
     command: str
     passed: bool
     exit_code: int
@@ -76,6 +78,19 @@ class TestResult:
             raise ValueError("command nesmie byť prázdny.")
         if self.duration_sec < 0.0:
             raise ValueError("duration_sec nesmie byť záporný.")
+
+
+@dataclass(frozen=True, slots=True)
+class TestProgressEvent:
+    """Priebežný stav behu testov pre TestRunnerDialog."""
+
+    __test__ = False
+
+    current_test: str = ""
+    passed_count: int = 0
+    failed_count: int = 0
+    failure_log: str = ""
+    finished: bool = False
 
 
 @dataclass(frozen=True, slots=True)

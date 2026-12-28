@@ -2,6 +2,9 @@ from __future__ import annotations
 #FP: [V3|ui:C] | Tmavá téma PySide6 v štýle coDev s dynamickým akcentom aktívneho projektu a garantovaným kontrastom.
 #FD: id=ui.theme | triggers=build_palette,build_stylesheet,apply_theme,apply_tooltip | inputs=accent_color,QApplication,QWidget | outputs=QSS
 
+import ctypes
+import logging
+import os
 from typing import Final
 
 from PySide6.QtWidgets import QApplication, QWidget
@@ -208,3 +211,24 @@ def apply_theme(app: QApplication, accent_color: str | None = None) -> None:
 def apply_tooltip(widget: QWidget, text: str, enabled: bool) -> None:
     """Nastaví alebo skryje slovenský tooltip podľa globálneho nastavenia."""
     widget.setToolTip(text if enabled else "")
+
+
+def apply_dark_title_bar(widget: QWidget, color_hex: str = "#000000") -> None:
+    """Nastaví čierny (tmavý) Windows DWM title bar hlavného okna a dialógov."""
+    if os.name != "nt":
+        return
+    try:
+        hwnd = int(widget.winId())
+        if hwnd == 0:
+            return
+        dwmapi = ctypes.windll.dwmapi
+        dark_val = ctypes.c_int(1)
+        for attr in (20, 19):
+            dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(dark_val), ctypes.sizeof(dark_val))
+        r, g, b = _hex_to_rgb(color_hex)
+        caption_color = ctypes.c_int((b << 16) | (g << 8) | r)
+        dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(caption_color), ctypes.sizeof(caption_color))
+        text_color = ctypes.c_int(0x00E9E5E2)
+        dwmapi.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(text_color), ctypes.sizeof(text_color))
+    except (AttributeError, OSError, ValueError) as exc:
+        logging.getLogger(__name__).debug("Nepodarilo sa nastaviť čierny title bar: %s", exc)

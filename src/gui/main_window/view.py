@@ -29,8 +29,8 @@ from src.gui.components.file_tree import FileTreePanel
 from src.gui.components.prompt_editor import PromptEditor
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.theme.app_icon import load_app_icon
-from src.gui.theme.icons import get_color_dot_icon, get_icon, get_switch_icon
-from src.gui.theme.stylesheet import apply_theme, apply_tooltip, readable_text_on_color
+from src.gui.theme.icons import get_color_dot_icon, get_icon
+from src.gui.theme.stylesheet import apply_dark_title_bar, apply_theme, apply_tooltip, readable_text_on_color
 
 
 class MainWindowView(QMainWindow):
@@ -49,6 +49,11 @@ class MainWindowView(QMainWindow):
         self._connect_signals()
         self._setup_shortcuts()
         self.set_tooltips_enabled(True)
+        apply_dark_title_bar(self)
+
+    def showEvent(self, event: object) -> None:
+        super().showEvent(event)  # type: ignore[arg-type]
+        apply_dark_title_bar(self)
 
     def _build_menu_bar(self) -> None:
         self.file_menu = self.menuBar().addMenu("Súbor")
@@ -120,16 +125,6 @@ class MainWindowView(QMainWindow):
             btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         return btn
 
-    def _make_switch_btn(self, parent: QWidget) -> QToolButton:
-        btn = QToolButton(parent)
-        btn.setObjectName("iconActionBtn")
-        btn.setCheckable(True)
-        btn.setChecked(False)
-        btn.setAutoRaise(True)
-        btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        btn.setIcon(get_switch_icon(False))
-        return btn
-
     def _build_top_bar(self, parent: QWidget) -> QFrame:
         bar = QFrame(parent)
         bar.setObjectName("topBar")
@@ -150,22 +145,13 @@ class MainWindowView(QMainWindow):
         self.prompt_target_combo.addItem("Gemini", PromptTarget.GEMINI.value)
         self.prompt_target_combo.addItem("AI Studio", PromptTarget.AI_STUDIO.value)
 
-        self.auto_mode_label = QLabel("Auto", bar)
-        self.auto_mode_label.setObjectName("mutedLabel")
-        self.auto_mode_btn = self._make_switch_btn(bar)
-
-        self.clipboard_scan_label = QLabel("Schránka", bar)
-        self.clipboard_scan_label.setObjectName("mutedLabel")
-        self.clipboard_scan_btn = self._make_switch_btn(bar)
-
         self.wip_btn = self._make_tool_btn(bar, "wip")
         self.wip_badge_label = QLabel("0", bar)
         self.wip_badge_label.setObjectName("wipBadge")
         self.wip_badge_label.setProperty("failed", "false")
 
-        self.settings_btn = self._make_tool_btn(bar, "settings")
         self.undo_btn = self._make_tool_btn(bar, "undo", obj_name="dangerButton", icon_color="#FFFFFF")
-        self.run_tests_btn = self._make_tool_btn(bar, "play")
+        self.run_tests_btn = self._make_tool_btn(bar, "test_run")
         self.toggle_files_btn = self._make_tool_btn(bar, "sidebar_right")
         self.toggle_files_btn.setCheckable(True)
         self.toggle_files_btn.setChecked(False)
@@ -175,13 +161,8 @@ class MainWindowView(QMainWindow):
         row.addWidget(self.open_project_btn)
         row.addWidget(self.prompt_target_combo)
         row.addStretch(1)
-        row.addWidget(self.auto_mode_label)
-        row.addWidget(self.auto_mode_btn)
-        row.addWidget(self.clipboard_scan_label)
-        row.addWidget(self.clipboard_scan_btn)
         row.addWidget(self.wip_btn)
         row.addWidget(self.wip_badge_label)
-        row.addWidget(self.settings_btn)
         row.addWidget(self.undo_btn)
         row.addWidget(self.run_tests_btn)
         row.addWidget(self.toggle_files_btn)
@@ -252,14 +233,6 @@ class MainWindowView(QMainWindow):
         raw = str(self.prompt_target_combo.currentData() or PromptTarget.GEMINI.value)
         return PromptTarget(raw)
 
-    def _on_auto_mode_toggled(self, checked: bool) -> None:
-        self.auto_mode_btn.setIcon(get_switch_icon(checked, active_color=self._accent_color))
-        self.signals.auto_mode_toggled.emit(checked)
-
-    def _on_clipboard_scan_toggled(self, checked: bool) -> None:
-        self.clipboard_scan_btn.setIcon(get_switch_icon(checked, active_color=self._accent_color))
-        self.signals.clipboard_scan_toggled.emit(checked)
-
     def apply_accent_theme(self, accent_color: str) -> None:
         """Dynamicky aplikuje farbu aktívneho projektu na stylesheet a akcentové ikonky."""
         resolved = normalize_hex_color(accent_color) or DEFAULT_PROJECT_ACCENT
@@ -273,10 +246,6 @@ class MainWindowView(QMainWindow):
         self.toggle_files_btn.setIcon(get_icon("sidebar_right", accent_color=resolved))
         self.pack_btn.setIcon(get_icon("pack", color=primary_icon_color))
         self.auto_continue_now_btn.setIcon(get_icon("play", color=primary_icon_color))
-        self.auto_mode_btn.setIcon(get_switch_icon(self.auto_mode_btn.isChecked(), active_color=resolved))
-        self.clipboard_scan_btn.setIcon(
-            get_switch_icon(self.clipboard_scan_btn.isChecked(), active_color=resolved)
-        )
 
     def _on_toggle_files_clicked(self, checked: bool) -> None:
         self.right_sidebar.set_expanded(checked)
@@ -294,12 +263,9 @@ class MainWindowView(QMainWindow):
         self.wip_action.triggered.connect(self.signals.open_wip_dialog_requested.emit)
         self.settings_action.triggered.connect(self.signals.open_settings_dialog_requested.emit)
         self.open_project_btn.clicked.connect(lambda: self.signals.open_project_requested.emit(""))
-        self.auto_mode_btn.toggled.connect(self._on_auto_mode_toggled)
-        self.clipboard_scan_btn.toggled.connect(self._on_clipboard_scan_toggled)
         self.auto_continue_now_btn.clicked.connect(self.signals.auto_continue_now_requested.emit)
         self.auto_continue_cancel_btn.clicked.connect(self.signals.auto_continue_cancelled.emit)
         self.wip_btn.clicked.connect(self.signals.open_wip_dialog_requested.emit)
-        self.settings_btn.clicked.connect(self.signals.open_settings_dialog_requested.emit)
         self.undo_btn.clicked.connect(self.signals.undo_requested.emit)
         self.run_tests_btn.clicked.connect(self.signals.run_tests_requested.emit)
         self.toggle_files_btn.toggled.connect(self._on_toggle_files_clicked)
@@ -368,13 +334,10 @@ class MainWindowView(QMainWindow):
             self.recent_projects_combo: "Rýchle prepnutie medzi nedávno otvorenými projektmi.",
             self.open_project_btn: "Otvorí priečinok projektu a zdeteguje profil.",
             self.prompt_target_combo: "Výber cieľovej AI služby (Gemini alebo AI Studio).",
-            self.auto_mode_btn: "Prepne Auto režim (vypnuté = sivé #858585).",
-            self.clipboard_scan_btn: "Zapne alebo vypne skener schránky (vypnuté = sivé #858585).",
             self.wip_btn: "Otvorí dialóg WIP úloh projektu.",
             self.wip_badge_label: "Počet otvorených a zlyhaných (test_failed) WIP úloh.",
-            self.settings_btn: "Otvorí nastavenia aplikácie a projektu.",
             self.undo_btn: "Rollback: obnoví zdrojové súbory aj wip_state.json zo zálohy.",
-            self.run_tests_btn: "Spustí lokálne testy a lint projektu (Ctrl+T).",
+            self.run_tests_btn: "Spustí všetky testy v projekte a zobrazí priebeh (Ctrl+T).",
             self.toggle_files_btn: "Zobrazí alebo skryje pravý opt-in panel so stromom súborov (Ctrl+F).",
             self.auto_continue_now_btn: "Spustí ďalšie kolo okamžite bez čakania.",
             self.auto_continue_cancel_btn: "Zruší automatické pokračovanie.",

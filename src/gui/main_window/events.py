@@ -28,6 +28,7 @@ from src.gui.components.clipboard_io import (
 )
 from src.gui.components.screenshot_strip import SCREENSHOT_DIR_REL, save_screenshot_webp
 from src.gui.dialogs.settings_dialog import SettingsDialog
+from src.gui.dialogs.test_runner_dialog import TestRunnerDialog
 from src.gui.dialogs.turn_review_dialog import (
     ReviewIdea,
     ReviewQuestion,
@@ -37,7 +38,6 @@ from src.gui.dialogs.turn_review_dialog import (
 from src.gui.dialogs.wip_dialog import WipDialog, WipDialogTask
 from src.gui.main_window.signals import BackgroundTaskResult, MainWindowSignals
 from src.gui.main_window.view import MainWindowView
-from src.gui.theme.icons import get_switch_icon
 from src.workflows.loop_workflow import LoopResult
 from src.workflows.pack_workflow import PackResult
 from src.workflows.project_workflow import OpenProjectResult, ProjectMapSnapshot
@@ -105,7 +105,8 @@ class MainWindowController:
         self._browser_paster.manual_paste_required.connect(self._on_manual_paste_required)
         self._browser_paster.paste_completed.connect(self._on_paste_completed)
         self._active_wip_dialog: WipDialog | None = None
-        self._auto_mode_enabled = False
+        self._active_test_dialog: TestRunnerDialog | None = None
+        self._auto_mode_enabled = True
         self._auto_continue_timer = QTimer(self.view)
         self._auto_continue_timer.setInterval(1000)
         self._auto_continue_timer.timeout.connect(self._on_auto_continue_tick)
@@ -133,22 +134,15 @@ class MainWindowController:
         s = self.signals
         s.create_project_requested.connect(self.handle_create_project)
         s.open_project_requested.connect(self.handle_open_project)
-        s.auto_mode_toggled.connect(self.handle_auto_mode_toggled)
         s.auto_continue_cancelled.connect(self._cancel_auto_continue)
         s.auto_continue_now_requested.connect(self._trigger_auto_continue_now)
-        s.clipboard_scan_toggled.connect(self.handle_clipboard_scan_toggled)
         s.refresh_map_requested.connect(self.handle_refresh_map)
         s.pack_requested.connect(self.handle_pack)
         s.retry_paste_requested.connect(self.handle_retry_paste)
         s.apply_clipboard_requested.connect(self.handle_apply_from_clipboard)
         s.undo_requested.connect(self.handle_undo)
-        s.run_tests_requested.connect(
-            lambda: self._submit_bg(
-                "verify",
-                lambda _t: self.container.verify_workflow.verify(self._last_test_targets),
-                "Spúšťam lokálne testy...",
-            )
-        )
+        s.run_tests_requested.connect(self.handle_run_all_tests)
+        s.test_progress_updated.connect(self._on_test_progress_updated)
         s.prepare_fix_prompt_requested.connect(self.handle_prepare_fix_prompt)
         s.cancel_background_requested.connect(self.handle_cancel_background)
         s.open_wip_dialog_requested.connect(self.handle_open_wip_dialog)
@@ -188,34 +182,9 @@ class MainWindowController:
         self.container = build_app_container(Path(chosen), app_state_path=state_path)
         self.initialize_project()
 
-    def handle_auto_mode_toggled(self, enabled: bool) -> None:
-        """Prepne Auto režim s povinným bezpečnostným upozornením a potvrdením používateľa."""
-        if not enabled:
-            self._pause_auto_mode("Auto režim je vypnutý.")
-            return
-        reply = QMessageBox.question(
-            self.view,
-            "Zapnúť Auto režim?",
-            _AUTO_MODE_WARNING,
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if reply != QMessageBox.StandardButton.Yes:
-            self._pause_auto_mode("Auto režim nebol zapnutý.")
-            return
-        self._auto_mode_enabled = True
-        self._auto_round_count = 0
-        self._auto_consecutive_failures = 0
-        self.view.set_status_text(_AUTO_MODE_WARNING)
-
     def _pause_auto_mode(self, reason: str) -> None:
-        self._auto_mode_enabled = False
         self._auto_continue_timer.stop()
         self.view.hide_auto_continue_banner()
-        self.view.auto_mode_btn.blockSignals(True)
-        self.view.auto_mode_btn.setChecked(False)
-        self.view.auto_mode_btn.setIcon(get_switch_icon(False))
-        self.view.auto_mode_btn.blockSignals(False)
         self.view.set_status_text(reason)
 
     def _start_auto_continue(self) -> None:
@@ -443,14 +412,29 @@ class MainWindowController:
         self.view.set_status_text("Nastavenia projektu a blacklist boli uložené.")
         self.handle_refresh_map()
 
-    def handle_clipboard_scan_toggled(self, enabled: bool) -> None:
-        """Zapne alebo vypne event-driven skener schránky podľa kontraktu."""
-        if enabled:
-            self._clipboard_scanner.start()
-            self.view.set_status_text("Event-driven skener schránky je zapnutý.")
-        else:
-            self._clipboard_scanner.stop()
-            self.view.set_status_text("Skener schránky je vypnutý.")
+    def handle_run_all_tests(self) -> None:
+        """Otvorí TestRunnerDialog a spustí všetky testy v projekte na pozadí."""
+        dlg = TestRunnerDialog(show_tooltips=self._resolve_show_tooltips(), parent=self.view)
+        dlg.cancel_requested.connect(self.handle_cancel_background)
+        dlg.send_failed_to_ai_requested.connect(self._send_failed_tests_to_ai)
+        self._active_test_dialog = dlg
+        dlg.show()
+        self._submit_bg(
+            "verify",
+            lambda token: self.container.verify_workflow.verify_all_streaming(
+                on_progress=lambda ev: self.signals.test_progress_updated.emit(ev),
+                cancel_token=token,
+            ),
+            "Spúšťam všetky testy v projekte...",
+        )
+
+    def _on_test_progress_updated(self, event: object) -> None:
+        if self._active_test_dialog is not None:
+            self._active_test_dialog.update_progress(event)  # type: ignore[arg-type]
+
+    def _send_failed_tests_to_ai(self) -> None:
+        self.handle_prepare_fix_prompt()
+        self.handle_pack()
 
     def _on_contract_detected(self, raw: str) -> None:
         self._last_scanned_clipboard = raw
@@ -549,7 +533,9 @@ class MainWindowController:
                 if op_name in ("apply", "clipboard_apply", "pack", "verify"):
                     self._auto_consecutive_failures += 1
                     if self._auto_mode_enabled:
-                        self._pause_auto_mode(f"Auto režim zastavený: chyba {op_name} ({err_msg}).")
+                        self._pause_auto_mode(f"Auto pokračovanie pozastavené: chyba {op_name} ({err_msg}).")
+                if op_name == "verify" and self._active_test_dialog is not None:
+                    self._active_test_dialog.set_finished(None, error_message=err_msg)
                 self.view.set_status_text(err_msg)
                 self._show_error("Operácia zlyhala", err_msg)
                 return
@@ -625,6 +611,7 @@ class MainWindowController:
         self.view.file_tree.watch_directory(Path(res.config.profile.root_path))
         self._apply_map_snapshot([e.rel_path for e in res.map_snapshot.entries], preserve_checked=False)
         self.view.set_undo_count(self.container.loop_workflow.backup_count())
+        self._clipboard_scanner.start()
         startup_res = self.container.loop_workflow.check_startup_transaction()
         if startup_res.is_ok and startup_res.unwrap().has_issue:
             self._clipboard_scanner.stop()
@@ -805,12 +792,14 @@ class MainWindowController:
         if res.report.error_output:
             lines.append(res.report.error_output)
         self.view.set_test_output("\n".join(lines) or "Žiadne testy neboli nakonfigurované.", failed=not res.report.passed)
+        if self._active_test_dialog is not None:
+            self._active_test_dialog.set_finished(res)
         wip_res = self.container.loop_workflow.load_wip_engine_state()
         if wip_res.is_ok:
             self._update_wip_badge(wip_res.unwrap())
         if not res.report.passed and self._auto_mode_enabled:
             self._auto_consecutive_failures += 1
-            self._pause_auto_mode("Auto režim zastavený: verifikačné testy zlyhali.")
+            self._pause_auto_mode("Auto pokračovanie pozastavené: verifikačné testy zlyhali.")
             return
         self.view.set_status_text("Testy dokončené." if res.report.passed else "Testy zlyhali.")
 

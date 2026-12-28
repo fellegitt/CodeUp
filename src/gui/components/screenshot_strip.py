@@ -112,6 +112,7 @@ class ScreenshotStrip(QFrame):
         self._tooltips_enabled = True
         self._screenshots: list[Path] = []
         self._remove_buttons: list[QToolButton] = []
+        self._thumb_widgets: list[tuple[QWidget, str]] = []
         self._strip_layout = QHBoxLayout(self)
         self._strip_layout.setContentsMargins(6, 4, 6, 4)
         self._strip_layout.setSpacing(6)
@@ -140,8 +141,10 @@ class ScreenshotStrip(QFrame):
         self._rebuild_thumbnails()
 
     def set_tooltips_enabled(self, enabled: bool) -> None:
-        """Zapne alebo skryje slovenské tooltipy tlačidiel odstránenia."""
+        """Zapne alebo skryje slovenské tooltipy náhľadov a tlačidiel odstránenia."""
         self._tooltips_enabled = enabled
+        for widget, shot_name in self._thumb_widgets:
+            apply_tooltip(widget, shot_name, enabled)
         for btn in self._remove_buttons:
             shot_name = str(btn.property("shot_name") or "")
             tip = f"Odstrániť priložený screenshot {shot_name}." if shot_name else "Odstrániť screenshot."
@@ -149,6 +152,7 @@ class ScreenshotStrip(QFrame):
 
     def _rebuild_thumbnails(self) -> None:
         self._remove_buttons.clear()
+        self._thumb_widgets.clear()
         while self._strip_layout.count():
             item = self._strip_layout.takeAt(0)
             widget = item.widget()
@@ -170,17 +174,19 @@ class ScreenshotStrip(QFrame):
         pix = QPixmap(str(shot_path))
         if not pix.isNull():
             scaled = pix.scaled(
-                48,
-                32,
+                120,
+                80,
                 Qt.AspectRatioMode.KeepAspectRatio,
                 Qt.TransformationMode.SmoothTransformation,
             )
             thumb.setPixmap(scaled)
         else:
             thumb.setText("[IMG]")
+        apply_tooltip(card, shot_path.name, self._tooltips_enabled)
+        apply_tooltip(thumb, shot_path.name, self._tooltips_enabled)
+        self._thumb_widgets.append((card, shot_path.name))
+        self._thumb_widgets.append((thumb, shot_path.name))
 
-        name_lbl = QLabel(shot_path.name, card)
-        name_lbl.setObjectName("mutedLabel")
         rm_btn = QToolButton(card)
         rm_btn.setObjectName("thumbRemoveBtn")
         rm_btn.setIcon(get_icon("close", size=14))
@@ -192,6 +198,5 @@ class ScreenshotStrip(QFrame):
         self._remove_buttons.append(rm_btn)
 
         row.addWidget(thumb)
-        row.addWidget(name_lbl)
-        row.addWidget(rm_btn)
+        row.addWidget(rm_btn, 0, Qt.AlignmentFlag.AlignTop)
         return card

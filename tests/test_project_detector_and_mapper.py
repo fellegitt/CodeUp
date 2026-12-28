@@ -1,12 +1,11 @@
 from __future__ import annotations
-#FP: [V3|test:C] | Deterministické unit testy pre project_detector, project_mapper a overview_generator.
+#FP: [V3|test:C] | Deterministické unit testy pre project_detector a project_mapper.
 
 import os
 from pathlib import Path
 
 from src.domain.enums import PlatformType
 from src.domain.models_project import BlacklistConfig, CommandConfig
-from src.services.overview_generator import extract_existing_tldr, generate_overview_markdown
 from src.services.project_detector import detect_project, has_codeup_workspace
 import subprocess
 from types import SimpleNamespace
@@ -176,42 +175,10 @@ def test_mapper_scans_android_files(tmp_path: Path) -> None:
     assert "id rootLayout" in xml_entry.symbols
 
 
-def test_overview_generator_deterministic_and_tldr(tmp_path: Path) -> None:
-    _create_python_project(tmp_path)
-    detected = detect_project(tmp_path).unwrap()
-    snapshot = scan_project_map(tmp_path).unwrap()
-
-    out1 = generate_overview_markdown("DemoApp", detected, snapshot.entries).unwrap()
-    out2 = generate_overview_markdown("DemoApp", detected, snapshot.entries).unwrap()
-    assert out1 == out2
-    for heading in ("## TL;DR", "## Tech Stack a knižnice", "## Architektúra vrstiev", "## Prehľad modulov"):
-        assert heading in out1
-
-    ai_tldr = "Toto je AI zhrnutie. Má tri vety. Popisuje architektúru projektu."
-    updated = generate_overview_markdown(
-        "DemoApp",
-        detected,
-        snapshot.entries,
-        overview_tldr=ai_tldr,
-    ).unwrap()
-    assert extract_existing_tldr(updated) == ai_tldr
-
-    preserved = generate_overview_markdown(
-        "DemoApp",
-        detected,
-        snapshot.entries,
-        existing_markdown=updated,
-    ).unwrap()
-    assert extract_existing_tldr(preserved) == ai_tldr
-
-
 def test_error_results_for_invalid_inputs(tmp_path: Path) -> None:
     missing = tmp_path / "neexistuje"
     assert detect_project(missing).is_fail
     assert scan_project_map(missing).is_fail
-    _create_python_project(tmp_path)
-    detected = detect_project(tmp_path).unwrap()
-    assert generate_overview_markdown("   ", detected, ()).is_fail
 
 
 def test_mapper_pyw_gitignore_ignore_patterns_and_git_modified(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

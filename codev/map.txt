@@ -19,6 +19,10 @@ root/
   prompt.txt
   wip.txt
   wip_state.json
+  backups/
+   iter_1/
+    manifest.json
+    wip_state.backup.json
   docs/
    OVERVIEW.md
   out/
@@ -31,6 +35,8 @@ root/
      ba52e3fe42f2644fdf3227566391ca6daad704e7bd9da632a3c864625ebe7f3b.bak
      bc37d034bad564583790a46f19d807abfe519c5671395fd494d8cce506c42947.bak
      e8b7fc6664086efaaee012a6e557a1937e5772b0da19ca1d25252ce99feae388.bak
+  screenshots/
+   screenshot_20261228_140244_b9ce.webp
  docs/
   OVERVIEW.md
  installer/
@@ -68,6 +74,7 @@ root/
     settings_project_tab.py
     settings_sections.py
     settings_system_tab.py
+    test_runner_dialog.py
     turn_review_dialog.py
     wip_dialog.py
    icons/ (71 icons)
@@ -101,6 +108,7 @@ root/
    prompt_renderer.py
    prompt_splitter.py
    repair_planner.py
+   test_stream_runner.py
    wip_compiler.py
    wip_state_engine.py
   utils/
@@ -144,6 +152,7 @@ root/
   test_step10_clipboard_auto_compact.py
   test_step1_verify_binary_wip.py
   test_step2_security_and_manifest.py
+  test_test_runner_dialog.py
   test_utils.py
   test_wip_engine_v2.py
   test_wip_state_and_questionnaire.py
