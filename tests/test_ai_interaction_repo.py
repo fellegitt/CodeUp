@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from src.domain.models_project import ProjectProfile, StoredProjectConfig
+from src.domain.models_project import ProjectProfile
 from src.domain.models_wip import WipEngineState, WipState
 from src.domain.result import Result
 from src.repositories.ai_interaction_repo import (
