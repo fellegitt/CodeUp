@@ -1,5 +1,5 @@
-# Lokálny inštalátor projektu do %LOCALAPPDATA% vrátane zástupcov a registrácie odinštalácie.
 from __future__ import annotations
+#FP: [V3|app:C] | Lokálny inštalátor projektu do %LOCALAPPDATA% vrátane ikony, zástupcov a registrácie odinštalácie.
 
 import os
 import shutil
@@ -229,7 +229,16 @@ def execute_local_installation(
     if progress_cb:
         progress_cb("Vytváram zástupcov...", 85)
     pythonw_exe = _resolve_pythonw(root_dir)
-    ico_file = app_dir / str(cfg.get("icon_path", "assets/icon.ico"))
+    default_ico = app_dir / "src" / "gui" / "icons" / "codeup_app.ico"
+    if not default_ico.is_file():
+        try:
+            from src.gui.theme.app_icon import generate_app_ico
+
+            generate_app_ico(app_dir)
+        except (ImportError, OSError, RuntimeError, ValueError):
+            pass
+    configured_ico = app_dir / str(cfg.get("icon_path", "src/gui/icons/codeup_app.ico"))
+    ico_file = configured_ico if configured_ico.is_file() else default_ico
 
     desktop = _get_windows_special_folder("Desktop", Path.home() / "Desktop")
     start_menu = _get_windows_special_folder(

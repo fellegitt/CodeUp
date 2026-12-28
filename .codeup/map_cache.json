@@ -1,10 +1,11 @@
 {
   "install.pyw": {
     "rel_path": "install.pyw",
-    "mtime_ns": 1798126301341173500,
-    "size_bytes": 5503,
+    "mtime_ns": 1798463755696247700,
+    "size_bytes": 6064,
     "fp_header": "[V3|app:C] | Grafický aj CLI inštalátor aplikácie CodeUp do %LOCALAPPDATA%/CodeUp.",
     "symbols": [
+      "def _ensure_app_ico",
       "def _parse_args",
       "def _run_silent",
       "def _run_tkinter_gui",
@@ -41,9 +42,9 @@
   },
   "installer/src/installer.py": {
     "rel_path": "installer/src/installer.py",
-    "mtime_ns": 1798122193473368700,
-    "size_bytes": 10101,
-    "fp_header": "",
+    "mtime_ns": 1798463755756180200,
+    "size_bytes": 10273,
+    "fp_header": "[V3|app:C] | Lokálny inštalátor projektu do %LOCALAPPDATA% vrátane ikony, zástupcov a registrácie odinštalácie.",
     "symbols": [
       "def _get_windows_special_folder",
       "def _resolve_local_source_root",
@@ -136,8 +137,8 @@
   },
   "src/domain/models_patch.py": {
     "rel_path": "src/domain/models_patch.py",
-    "mtime_ns": 1798446963945569400,
-    "size_bytes": 4888,
+    "mtime_ns": 1798463614487480200,
+    "size_bytes": 5189,
     "fp_header": "[V3|dom:C] | Nemenné DTO modely pre patch operácie, patch plán, AI odpoveď a výsledky testov.",
     "symbols": [
       "class AiResponse",
@@ -150,6 +151,7 @@
       "class ParsedBlockResponse",
       "class PatchOperation",
       "class PatchPlan",
+      "class TestProgressEvent",
       "class TestResult"
     ]
   },
@@ -300,8 +302,8 @@
   },
   "src/gui/components/screenshot_strip.py": {
     "rel_path": "src/gui/components/screenshot_strip.py",
-    "mtime_ns": 1798448444729158300,
-    "size_bytes": 7332,
+    "mtime_ns": 1798463614933742900,
+    "size_bytes": 7711,
     "fp_header": "[V3|ui:C] | Náhľadová lišta screenshotov s konverziou na WebP (kvalita 80, max. 1920 px) a miniatúrami s krížikom.",
     "symbols": [
       "class ScreenshotSaveResult",
@@ -386,6 +388,15 @@
       "def _format_system_text"
     ]
   },
+  "src/gui/dialogs/test_runner_dialog.py": {
+    "rel_path": "src/gui/dialogs/test_runner_dialog.py",
+    "mtime_ns": 1798463614377382500,
+    "size_bytes": 6771,
+    "fp_header": "[V3|ui:C] | Dialóg priebehu testov zobrazujúci aktuálny test, počty úspešných/neúspešných a odoslanie opravy do AI.",
+    "symbols": [
+      "class TestRunnerDialog"
+    ]
+  },
   "src/gui/dialogs/turn_review_dialog.py": {
     "rel_path": "src/gui/dialogs/turn_review_dialog.py",
     "mtime_ns": 1798452309047817800,
@@ -423,8 +434,8 @@
   },
   "src/gui/main_window/events.py": {
     "rel_path": "src/gui/main_window/events.py",
-    "mtime_ns": 1798462839334790700,
-    "size_bytes": 39977,
+    "mtime_ns": 1798463615867540400,
+    "size_bytes": 39665,
     "fp_header": "[V3|ui:C] | Radič udalostí minimalistického hlavného okna prepájajúci GUI signály s workflow vrstvou.",
     "symbols": [
       "class MainWindowController",
@@ -433,8 +444,8 @@
   },
   "src/gui/main_window/signals.py": {
     "rel_path": "src/gui/main_window/signals.py",
-    "mtime_ns": 1798451132222174800,
-    "size_bytes": 1713,
+    "mtime_ns": 1798463615109270200,
+    "size_bytes": 1677,
     "fp_header": "[V3|ui:C] | Definícia Qt signálov minimalistického hlavného okna a prenosu výsledkov z pozadia.",
     "symbols": [
       "class BackgroundTaskResult",
@@ -443,8 +454,8 @@
   },
   "src/gui/main_window/view.py": {
     "rel_path": "src/gui/main_window/view.py",
-    "mtime_ns": 1798459283752466200,
-    "size_bytes": 22788,
+    "mtime_ns": 1798463615406316600,
+    "size_bytes": 20801,
     "fp_header": "[V3|ui:C] | Minimalistické hlavné okno CodeUp (Sophisticated Simple) bez Activity Baru a OVERVIEW subsystému.",
     "symbols": [
       "class MainWindowView"
@@ -459,19 +470,23 @@
   },
   "src/gui/theme/app_icon.py": {
     "rel_path": "src/gui/theme/app_icon.py",
-    "mtime_ns": 1798128279514567000,
-    "size_bytes": 1818,
+    "mtime_ns": 1798463755691250100,
+    "size_bytes": 6091,
     "fp_header": "[V3|ui:C] | Načítanie ikonky aplikácie CodeUp a nastavenie Windows AppUserModelID pre správnu ikonu na paneli úloh.",
     "symbols": [
+      "def _render_svg_multi_size",
+      "def _render_svg_png_layer",
+      "def generate_app_ico",
       "def get_icon_path",
       "def load_app_icon",
+      "def render_svg_to_ico_bytes",
       "def set_windows_app_id"
     ]
   },
   "src/gui/theme/icons.py": {
     "rel_path": "src/gui/theme/icons.py",
-    "mtime_ns": 1798459283729472400,
-    "size_bytes": 8373,
+    "mtime_ns": 1798463614701335700,
+    "size_bytes": 8896,
     "fp_header": "[V3|ui:C] | Generátor minimalistických SVG ikon v štýle coDev a farebných guličiek projektov.",
     "symbols": [
       "def _render_svg_icon",
@@ -483,8 +498,8 @@
   },
   "src/gui/theme/stylesheet.py": {
     "rel_path": "src/gui/theme/stylesheet.py",
-    "mtime_ns": 1798459283722097200,
-    "size_bytes": 10957,
+    "mtime_ns": 1798463614806719800,
+    "size_bytes": 12001,
     "fp_header": "[V3|ui:C] | Tmavá téma PySide6 v štýle coDev s dynamickým akcentom aktívneho projektu a garantovaným kontrastom.",
     "symbols": [
       "def _blend_hex",
@@ -496,6 +511,7 @@
       "def _qss_inputs_and_views",
       "def _qss_labels_and_badges",
       "def _rgb_to_hex",
+      "def apply_dark_title_bar",
       "def apply_theme",
       "def apply_tooltip",
       "def build_palette",
@@ -788,8 +804,8 @@
   },
   "src/services/local_installer.py": {
     "rel_path": "src/services/local_installer.py",
-    "mtime_ns": 1798449972575171600,
-    "size_bytes": 11191,
+    "mtime_ns": 1798463755766590200,
+    "size_bytes": 11606,
     "fp_header": "[V3|svc:C] | Inštalátor aplikácie CodeUp do %LOCALAPPDATA%/CodeUp s prípravou .venv, ikonkou a skratkami.",
     "symbols": [
       "class InstallOptions",
@@ -949,6 +965,19 @@
       "def extract_affected_files",
       "def plan_pending_repair",
       "def select_repair_files"
+    ]
+  },
+  "src/services/test_stream_runner.py": {
+    "rel_path": "src/services/test_stream_runner.py",
+    "mtime_ns": 1798463614337067000,
+    "size_bytes": 7338,
+    "fp_header": "[V3|svc:C] | Streamované spúšťanie testov s priebežným hlásením progresu pre TestRunnerDialog.",
+    "symbols": [
+      "class _CancelTokenProtocol",
+      "def _emit_line_progress",
+      "def _prepare_streaming_args",
+      "def _terminate",
+      "def run_command_streaming"
     ]
   },
   "src/services/wip_compiler.py": {
@@ -1147,8 +1176,8 @@
   },
   "src/workflows/verify_workflow.py": {
     "rel_path": "src/workflows/verify_workflow.py",
-    "mtime_ns": 1798460813574793900,
-    "size_bytes": 10027,
+    "mtime_ns": 1798463615019772400,
+    "size_bytes": 12695,
     "fp_header": "[V3|wf:C] | Orchestrátor spustenia testov a lintu, aktualizácie WIP/RoundStats a regenerácie map.txt.",
     "symbols": [
       "class VerifyResult",
@@ -1407,8 +1436,8 @@
   },
   "tests/test_gui_main_window_and_entry.py": {
     "rel_path": "tests/test_gui_main_window_and_entry.py",
-    "mtime_ns": 1798462717504525100,
-    "size_bytes": 9881,
+    "mtime_ns": 1798463755776579300,
+    "size_bytes": 9511,
     "fp_header": "[V3|test:C] | Unit testy 3-panelového MainWindowView, MainWindowController a vstupného bodu src/main.py.",
     "symbols": [
       "def _ensure_qapp",
@@ -1421,15 +1450,12 @@
   },
   "tests/test_gui_smoke.py": {
     "rel_path": "tests/test_gui_smoke.py",
-    "mtime_ns": 1798124724406641300,
-    "size_bytes": 8539,
-    "fp_header": "[V3|test:C] | Deterministické offscreen PySide6 smoke testy WIP karty, návrhov, dotazníka a editora pravidiel.",
+    "mtime_ns": 1798463615998338400,
+    "size_bytes": 1713,
+    "fp_header": "[V3|test:C] | Deterministické offscreen PySide6 smoke testy hlavného okna a dialógov.",
     "symbols": [
       "def test_main_window_controller_sync_workflows_without_qthread",
-      "def test_questionnaire_panel_all_types_and_comments",
-      "def test_rules_editor_dialog_save",
-      "def test_wip_card_panel_proposals_approve_and_reject",
-      "def test_wip_card_panel_stats_priority_add_and_clear"
+      "def test_main_window_view_minimal_topbar_and_file_menu"
     ]
   },
   "tests/test_gui_step2_dialogs_and_controller.py": {
@@ -1465,8 +1491,8 @@
   },
   "tests/test_gui_theme_and_clipboard.py": {
     "rel_path": "tests/test_gui_theme_and_clipboard.py",
-    "mtime_ns": 1798459283801995800,
-    "size_bytes": 7053,
+    "mtime_ns": 1798463755835628700,
+    "size_bytes": 7570,
     "fp_header": "[V3|test:C] | Unit testy kontrastnej témy, globálnych tooltipov a schránkových operácií (QMimeData.setUrls).",
     "symbols": [
       "def _ensure_qapp",
@@ -1517,9 +1543,9 @@
   },
   "tests/test_project_detector_and_mapper.py": {
     "rel_path": "tests/test_project_detector_and_mapper.py",
-    "mtime_ns": 1798139207562097500,
-    "size_bytes": 11192,
-    "fp_header": "[V3|test:C] | Deterministické unit testy pre project_detector, project_mapper a overview_generator.",
+    "mtime_ns": 1798463615965876000,
+    "size_bytes": 9604,
+    "fp_header": "[V3|test:C] | Deterministické unit testy pre project_detector a project_mapper.",
     "symbols": [
       "def _create_android_project",
       "def _create_python_project",
@@ -1530,8 +1556,7 @@
       "def test_error_results_for_invalid_inputs",
       "def test_mapper_ast_regex_sorting_and_mtime_cache",
       "def test_mapper_pyw_gitignore_ignore_patterns_and_git_modified",
-      "def test_mapper_scans_android_files",
-      "def test_overview_generator_deterministic_and_tldr"
+      "def test_mapper_scans_android_files"
     ]
   },
   "tests/test_prompt_splitter_and_renderer.py": {
@@ -1646,6 +1671,18 @@
       "def test_pack_workflow_token_cache_uses_mtime_and_size",
       "def test_project_fs_repo_rejects_symlinks",
       "def test_rollback_conflict_detection_written_and_crash_states"
+    ]
+  },
+  "tests/test_test_runner_dialog.py": {
+    "rel_path": "tests/test_test_runner_dialog.py",
+    "mtime_ns": 1798463614407924500,
+    "size_bytes": 4296,
+    "fp_header": "[V3|test:C] | Deterministické testy pre TestRunnerDialog, test_stream_runner a ikony aplikácie.",
+    "symbols": [
+      "def test_icons_and_cu_app_icon_not_null",
+      "def test_run_command_streaming_parses_pytest_progress",
+      "def test_screenshot_strip_large_preview_without_visible_name",
+      "def test_test_runner_dialog_progress_and_send_to_ai"
     ]
   },
   "tests/test_utils.py": {

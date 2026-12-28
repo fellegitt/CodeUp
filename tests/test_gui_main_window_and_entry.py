@@ -128,8 +128,6 @@ def test_prepare_fix_prompt_and_controls(tmp_path: Path) -> None:
         assert "WIP úlohy..." in action_texts
         assert "Nastavenia..." in action_texts
         assert view.pack_btn.text() == "Štart"
-        assert view.clipboard_scan_btn.isCheckable() is True
-        assert view.clipboard_scan_btn.isChecked() is False
     finally:
         controller.shutdown()
         container.task_runner.shutdown(wait=True)

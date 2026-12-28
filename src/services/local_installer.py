@@ -224,9 +224,14 @@ def install_local(
     venv_res = _prepare_venv(options.install_dir, options.install_dependencies)
     if venv_res.is_fail:
         return Result.fail(venv_res.error or "Príprava .venv zlyhala.", venv_res.error_code or "VENV_FAILED")
-    _py_exe, pyw_exe = venv_res.unwrap()
+    py_exe, pyw_exe = venv_res.unwrap()
     launcher = options.install_dir / "start.pyw"
     icon_path = options.install_dir / "src" / "gui" / "icons" / "codeup_app.ico"
+    if not icon_path.is_file() and py_exe.is_file():
+        ico_cmd = "from pathlib import Path; from src.gui.theme.app_icon import generate_app_ico; generate_app_ico(Path('.'))"
+        ico_res = _run_hidden([str(py_exe), "-c", ico_cmd], options.install_dir, SHORTCUT_TIMEOUT_SEC)
+        if ico_res.is_fail:
+            _LOG.debug("Generovanie codeup_app.ico počas inštalácie preskočené: %s", ico_res.error)
     created_shortcuts: list[Path] = []
     if os.name == "nt":
         report("Vytváram skratky s ikonkou CodeUp...")

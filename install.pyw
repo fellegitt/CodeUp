@@ -29,11 +29,22 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def _ensure_app_ico() -> Path | None:
+    try:
+        from src.gui.theme.app_icon import generate_app_ico
+
+        return generate_app_ico(ROOT)
+    except (ImportError, OSError, RuntimeError, ValueError):
+        fallback = ROOT / "src" / "gui" / "icons" / "codeup_app.ico"
+        return fallback if fallback.is_file() else None
+
+
 def _run_silent(args: argparse.Namespace) -> int:
     target_dir = Path(args.target).resolve() if args.target else default_install_dir()
     if args.uninstall:
         res = uninstall_local(target_dir)
         return 0 if res.is_ok else 1
+    _ensure_app_ico()
     options = InstallOptions(
         source_root=ROOT,
         install_dir=target_dir,
@@ -49,10 +60,16 @@ def _run_tkinter_gui(initial_dir: Path) -> int:
     import tkinter as tk
     from tkinter import filedialog, messagebox
 
+    ico_path = _ensure_app_ico()
     win = tk.Tk()
     win.title("Inštalátor CodeUp")
     win.geometry("540x290")
     win.configure(bg="#1E222A")
+    if os.name == "nt" and ico_path is not None and ico_path.is_file():
+        try:
+            win.iconbitmap(str(ico_path))
+        except tk.TclError:
+            pass
 
     dir_var = tk.StringVar(value=str(initial_dir))
     desktop_var = tk.BooleanVar(value=True)

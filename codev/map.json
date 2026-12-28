@@ -4,9 +4,9 @@
   "stats": {
     "files_count": 141,
     "py_count": 113,
-    "total_loc": 24079,
+    "total_loc": 24184,
     "max_cc": 54,
-    "avg_cc": 10.26
+    "avg_cc": 10.32
   },
   "files": {
     ".gitignore": {
@@ -20,9 +20,9 @@
     },
     "install.pyw": {
       "fp": "",
-      "loc": 122,
+      "loc": 139,
       "cc": 5,
-      "updated_at": "2026-12-24T16:45:09",
+      "updated_at": "2026-12-28T14:16:11",
       "imports": [],
       "imported_by": []
     },
@@ -42,7 +42,7 @@
       "fp": "",
       "loc": 80,
       "cc": 5,
-      "updated_at": "2026-12-24T16:45:09",
+      "updated_at": "2026-12-28T14:16:11",
       "imports": [],
       "imported_by": []
     },
@@ -135,11 +135,12 @@
     },
     "installer/src/installer.py": {
       "fp": "",
-      "loc": 248,
-      "cc": 20,
-      "updated_at": "2026-12-24T15:27:18",
+      "loc": 257,
+      "cc": 23,
+      "updated_at": "2026-12-28T14:16:11",
       "imports": [
-        "installer/src/config.py"
+        "installer/src/config.py",
+        "src/gui/theme/app_icon.py"
       ],
       "imported_by": [
         "installer/src/installer_gui.py"
@@ -904,11 +905,12 @@
     },
     "src/gui/theme/app_icon.py": {
       "fp": "",
-      "loc": 80,
-      "cc": 4,
-      "updated_at": "2026-12-28T14:13:46",
+      "loc": 144,
+      "cc": 7,
+      "updated_at": "2026-12-28T14:16:11",
       "imports": [],
       "imported_by": [
+        "installer/src/installer.py",
         "src/gui/main_window/view.py",
         "src/main.py",
         "tests/test_app_state_and_installer.py",
@@ -1240,9 +1242,9 @@
     },
     "src/services/local_installer.py": {
       "fp": "",
-      "loc": 277,
-      "cc": 17,
-      "updated_at": "2026-12-28T10:26:26",
+      "loc": 282,
+      "cc": 20,
+      "updated_at": "2026-12-28T14:16:11",
       "imports": [
         "src/domain/constants.py",
         "src/domain/result.py"
@@ -1866,9 +1868,9 @@
     },
     "tests/test_gui_main_window_and_entry.py": {
       "fp": "",
-      "loc": 249,
-      "cc": 23,
-      "updated_at": "2026-12-28T13:59:46",
+      "loc": 247,
+      "cc": 21,
+      "updated_at": "2026-12-28T14:16:14",
       "imports": [
         "src/domain/models_patch.py",
         "src/domain/models_wip.py",
@@ -1932,9 +1934,9 @@
     },
     "tests/test_gui_theme_and_clipboard.py": {
       "fp": "",
-      "loc": 205,
+      "loc": 217,
       "cc": 12,
-      "updated_at": "2026-12-28T13:01:43",
+      "updated_at": "2026-12-28T14:16:14",
       "imports": [
         "src/domain/constants.py",
         "src/domain/models_project.py",

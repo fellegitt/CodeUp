@@ -1,8 +1,10 @@
 from __future__ import annotations
 #FP: [V3|test:C] | Unit testy kontrastnej témy, globálnych tooltipov a schránkových operácií (QMimeData.setUrls).
 
+import struct
 from pathlib import Path
 
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QToolButton
 
 from src.gui.components.clipboard_io import (
@@ -21,7 +23,7 @@ from src.domain.models_project import (
     normalize_hex_color,
 )
 from src.gui.dialogs.settings_project_tab import CUSTOM_COLOR_LABEL, SettingsProjectTab
-from src.gui.theme.app_icon import load_app_icon, set_windows_app_id
+from src.gui.theme.app_icon import generate_app_ico, load_app_icon, set_windows_app_id
 from src.gui.theme.icons import (
     ICON_COLORS,
     SWITCH_OFF_COLOR,
@@ -138,8 +140,18 @@ def test_clipboard_scanner_detects_contract_once() -> None:
 
 def test_app_icon_loader_and_windows_app_id(tmp_path: Path) -> None:
     _ensure_qapp()
-    missing_icon = load_app_icon(app_root=tmp_path)
-    assert missing_icon.isNull() is True
+    fallback_icon = load_app_icon(app_root=tmp_path)
+    assert fallback_icon.isNull() is False
+    assert fallback_icon.pixmap(32, 32).isNull() is False
+
+    ico_path = generate_app_ico(app_root=tmp_path)
+    assert ico_path == tmp_path / "src" / "gui" / "icons" / "codeup_app.ico"
+    assert ico_path.is_file() is True
+    ico_bytes = ico_path.read_bytes()
+    reserved, ico_type, count = struct.unpack_from("<HHH", ico_bytes, 0)
+    assert (reserved, ico_type) == (0, 1)
+    assert count >= 4
+    assert QIcon(str(ico_path)).isNull() is False
     set_windows_app_id("CodeUp.Test.App")
 
 
