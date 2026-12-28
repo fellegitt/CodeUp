@@ -1,11 +1,12 @@
 from __future__ import annotations
 #FP: [V3|test:C] | Unit testy pre parser AI odpovedí a atomický in-memory plánovač patch operácií.
 
+import hashlib
 import json
 
 from src.domain.enums import ImprovementCategory, PatchAction, QuestionType, WipStatus
 from src.domain.models_patch import PatchOperation
-from src.services.patch_planner import plan_patch
+from src.services.patch_planner import plan_patch, plan_patch_bytes
 from src.services.response_parser import parse_ai_response
 
 
@@ -219,3 +220,96 @@ def test_patch_planner_atomicity_on_errors() -> None:
     assert delete_missing.is_fail
     assert delete_missing.error_code == "DELETE_MISSING_FILE"
     assert set(snapshot.keys()) == {"src/app.py"}
+
+
+def test_patch_planner_difflib_search_not_found_diagnostic() -> None:
+    snapshot = {
+        "src/service.py": "alpha = 1\nbeta_value = 2\ngamma = 3\n",
+        "src/empty.py": "",
+    }
+    res = plan_patch(
+        (
+            PatchOperation(
+                action=PatchAction.REPLACE,
+                rel_path="src/service.py",
+                search="beta_valu = 2",
+                replace="beta_value = 20",
+            ),
+        ),
+        snapshot,
+    )
+    assert res.is_fail
+    assert res.error_code == "SEARCH_NOT_FOUND"
+    error_msg = res.error or ""
+    assert "src/service.py" in error_msg
+    assert "riadky 2-2" in error_msg
+    assert "%" in error_msg
+    assert "beta_value = 2" in error_msg
+
+    empty_res = plan_patch(
+        (
+            PatchOperation(
+                action=PatchAction.REPLACE,
+                rel_path="src/empty.py",
+                search="missing",
+                replace="new",
+            ),
+        ),
+        snapshot,
+    )
+    assert empty_res.is_fail
+    assert empty_res.error_code == "SEARCH_NOT_FOUND"
+    assert "src/empty.py" in (empty_res.error or "")
+
+
+def test_patch_planner_expected_post_hashes() -> None:
+    snapshot = {
+        "src/mod.py": "val = 1\n",
+        "src/bom.py": "\ufeffa = 1\r\n",
+        "src/old.py": "obsolete\n",
+    }
+    ops = (
+        PatchOperation(action=PatchAction.REPLACE, rel_path="src/mod.py", search="val = 1", replace="val = 2"),
+        PatchOperation(action=PatchAction.REPLACE, rel_path="src/bom.py", search="a = 1", replace="a = 2"),
+        PatchOperation(action=PatchAction.WRITE, rel_path="src/new.py", content="ok = True\n"),
+        PatchOperation(action=PatchAction.DELETE, rel_path="src/old.py"),
+    )
+    res = plan_patch(ops, snapshot)
+    assert res.is_ok
+    plan = res.unwrap()
+
+    expected_mod = hashlib.sha256("val = 2\n".encode("utf-8")).hexdigest()
+    expected_bom = hashlib.sha256(b"\xef\xbb\xbfa = 2\r\n").hexdigest()
+    expected_new = hashlib.sha256("ok = True\n".encode("utf-8")).hexdigest()
+
+    assert plan.expected_post_hashes["src/mod.py"] == expected_mod
+    assert plan.expected_post_hashes["src/bom.py"] == expected_bom
+    assert plan.expected_post_hashes["src/new.py"] == expected_new
+    assert plan.expected_post_hashes["src/old.py"] is None
+    assert plan.files["src/bom.py"].startswith("\ufeff")
+    assert not plan.files["src/bom.py"].startswith("\ufeff\ufeff")
+
+
+def test_plan_patch_bytes_utf8_bom_and_invalid_encoding() -> None:
+    raw_snapshot = {
+        "src/utf8.py": "x = 1\r\n".encode("utf-8"),
+        "src/bom.py": b"\xef\xbb\xbfname = 'a'\r\n",
+    }
+    ops = (
+        PatchOperation(action=PatchAction.REPLACE, rel_path="src/utf8.py", search="x = 1", replace="x = 2"),
+        PatchOperation(action=PatchAction.REPLACE, rel_path="src/bom.py", search="name = 'a'", replace="name = 'b'"),
+    )
+    res = plan_patch_bytes(ops, raw_snapshot)
+    assert res.is_ok
+    plan = res.unwrap()
+    assert plan.files["src/utf8.py"] == "x = 2\r\n"
+    assert plan.files["src/bom.py"] == "\ufeffname = 'b'\r\n"
+    assert plan.expected_post_hashes["src/utf8.py"] == hashlib.sha256(b"x = 2\r\n").hexdigest()
+    assert plan.expected_post_hashes["src/bom.py"] == hashlib.sha256(b"\xef\xbb\xbfname = 'b'\r\n").hexdigest()
+
+    invalid_res = plan_patch_bytes(
+        (PatchOperation(action=PatchAction.REPLACE, rel_path="src/bad.py", search="a", replace="b"),),
+        {"src/bad.py": b"\xff\xfe\x00invalid"},
+    )
+    assert invalid_res.is_fail
+    assert invalid_res.error_code == "INVALID_ENCODING"
