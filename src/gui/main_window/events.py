@@ -596,6 +596,10 @@ class MainWindowController:
             "Automatická oprava: balím opravný balík (round + 1)...",
         )
 
+    def _resolve_show_tooltips(self) -> bool:
+        cfg_res = self.container.project_workflow.load_config()
+        return cfg_res.unwrap().profile.show_tooltips if cfg_res.is_ok else True
+
     def _apply_loop_result(self, res: LoopResult) -> None:
         if res.parsed is not None:
             self._last_test_targets = res.parsed.delta.tests
@@ -686,16 +690,16 @@ class MainWindowController:
                     questions=review_questions,
                     ideas=review_ideas,
                 ),
-                show_tooltips=(self.container.project_workflow.load_config().unwrap().profile.show_tooltips if self.container.project_workflow.load_config().is_ok else True), parent=self.view,
+                show_tooltips=self._resolve_show_tooltips(), parent=self.view,
             )
             review_dlg.exec()
             decision = review_dlg.decision_payload()
             if decision is not None:
                 if decision.answers or decision.idea_decisions:
                     save_res = self.container.loop_workflow.apply_turn_review_decisions(
-                        decision.answers,
-                        decision.idea_decisions,
-                    )
+                tuple((ans.question_id, tuple(ans.values), ans.comment) for ans in decision.answers),
+                tuple((item.idea_id, item.action, item.reason) for item in decision.idea_decisions),
+            )
                     if save_res.is_ok:
                         self._update_wip_badge(save_res.unwrap())
                     else:

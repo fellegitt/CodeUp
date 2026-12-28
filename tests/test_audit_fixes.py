@@ -10,9 +10,10 @@ from PySide6.QtWidgets import QApplication
 
 from src.domain.constants import OVERVIEW_DOC_PATH
 from src.domain.enums import WipTaskStatus
-from src.domain.models_project import CommandOverrides, ProjectConfig, ProjectProfile
+from src.domain.models_project import GlobalConfig, ProjectOverrides, ProjectProfile
 from src.domain.models_wip import WipEngineState, WipTask
 from src.domain.result import Result
+from src.repositories.config_repo import StoredProjectConfig
 
 
 def _ensure_qapp() -> QApplication:
@@ -82,11 +83,11 @@ def test_settings_project_tab_preserves_command_timeout_sec() -> None:
     profile = ProjectProfile(
         name="TestProjekt",
         root_path=".",
-        overrides=CommandOverrides(command_timeout_sec=77),
+        overrides=ProjectOverrides(command_timeout_sec=77),
     )
-    tab = SettingsProjectTab(profile=profile)
-    built = tab.build_profile()
-    assert built.overrides.command_timeout_sec == 77
+    tab = SettingsProjectTab(profile=profile, global_config=GlobalConfig())
+    collected = tab.collect_project_data()
+    assert collected.overrides.command_timeout_sec == 77
 
 
 def test_project_fs_repo_save_screenshot_uses_atomic_write_bytes(
@@ -169,9 +170,9 @@ def test_main_window_controller_budget_timer_signal_and_turn_review(
     class _SyncTaskRunner:
         def submit(self, fn, on_done=None, **_kwargs):
             submitted_callbacks.append(on_done)
-            val = fn()
+            val = fn(SimpleNamespace(is_cancelled=False))
             if on_done is not None:
-                on_done(Result.ok(val))
+                on_done(val if isinstance(val, Result) else Result.ok(val))
             return "task-1"
 
         def cancel_all(self) -> None:
@@ -188,12 +189,21 @@ def test_main_window_controller_budget_timer_signal_and_turn_review(
             applied_decisions.append((answers, idea_decisions))
             return Result.ok(None)
 
+    load_config_calls = 0
+
     class _StubProjectWorkflow:
-        def load_config(self) -> Result[ProjectConfig]:
-            return Result.ok(ProjectConfig(profile=ProjectProfile(name="Demo", root_path=".")))
+        def load_config(self) -> Result[StoredProjectConfig]:
+            nonlocal load_config_calls
+            load_config_calls += 1
+            return Result.ok(
+                StoredProjectConfig(
+                    profile=ProjectProfile(name="Demo", root_path=".", show_tooltips=False),
+                    show_tooltips=False,
+                )
+            )
 
     view = MagicMock()
-    view.prompt_editor.toPlainText.return_value = "test prompt"
+    view.prompt_edit.toPlainText.return_value = "test prompt"
     view.file_tree.selected_files.return_value = ["a.py"]
     container = SimpleNamespace(
         task_runner=_SyncTaskRunner(),
@@ -251,7 +261,8 @@ def test_main_window_controller_budget_timer_signal_and_turn_review(
         requires_review=True,
     )
     controller._apply_loop_result(loop_res)
-    assert len(captured_tooltips) == 1
+    assert captured_tooltips == [False]
+    assert load_config_calls == 1
     assert applied_decisions == [
         ((("q1", ("Áno",), "komentár"),), (("i1", "approve", "dobrý nápad"),))
     ]
