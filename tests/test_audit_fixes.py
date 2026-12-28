@@ -113,11 +113,13 @@ def test_project_fs_repo_save_screenshot_uses_atomic_write_bytes(
 
 
 def test_loop_workflow_rollback_recompiles_wip_txt(tmp_path: Path) -> None:
+    from src.repositories.history_repo import HistoryRepository
     from src.repositories.wip_repo import WipStateRepository
     from src.services.wip_compiler import compile_wip_txt
     from src.workflows.loop_workflow import LoopWorkflow
 
     wip_repo = WipStateRepository(tmp_path)
+    history_repo = HistoryRepository(tmp_path)
     initial_state = WipEngineState(
         current_round=2,
         tasks=(
@@ -131,27 +133,24 @@ def test_loop_workflow_rollback_recompiles_wip_txt(tmp_path: Path) -> None:
     assert wip_repo.save_state(initial_state).is_ok
     assert wip_repo.save_wip_txt("ZASTARALY_OBSAH_WIP_TXT").is_ok
 
-    class _DummyFsRepo:
-        def rollback_last_transaction(self) -> Result[str]:
-            return Result.ok("tx1")
-
-        def rollback_transaction(self, *_args: object, **_kwargs: object) -> Result[str]:
-            return Result.ok("tx1")
-
     wf = LoopWorkflow(
-        fs_repo=_DummyFsRepo(),  # type: ignore[arg-type]
+        project_root=tmp_path,
         wip_state_repo=wip_repo,
+        history_repo=history_repo,
+        run_commands=lambda _cmds, _timeout: Result.ok(()),
     )
     res = wf.rollback()
-    assert res.is_ok
+    assert res.is_ok, res.error
     expected_txt = compile_wip_txt(initial_state)
-    assert wip_repo.wip_txt_path.read_text(encoding="utf-8") == expected_txt
+    assert wip_repo.txt_path.read_text(encoding="utf-8") == expected_txt
 
 
 def test_main_window_controller_budget_timer_signal_and_turn_review(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _ensure_qapp()
+    from PySide6.QtWidgets import QWidget
+
     import src.gui.main_window.events as events_mod
     from src.gui.dialogs.turn_review_dialog import (
         ReviewIdeaDecision,
@@ -164,11 +163,11 @@ def test_main_window_controller_budget_timer_signal_and_turn_review(
     signals = MainWindowSignals()
     assert hasattr(signals, "budget_result_ready")
 
-    submitted_callbacks: list[object] = []
+    budget_events: list[object] = []
+    signals.budget_result_ready.connect(budget_events.append)
 
     class _SyncTaskRunner:
         def submit(self, fn, on_done=None, **_kwargs):
-            submitted_callbacks.append(on_done)
             val = fn(SimpleNamespace(is_cancelled=False))
             if on_done is not None:
                 on_done(val if isinstance(val, Result) else Result.ok(val))
@@ -177,16 +176,28 @@ def test_main_window_controller_budget_timer_signal_and_turn_review(
         def cancel_all(self) -> None:
             return None
 
+        def shutdown(self, wait: bool = True) -> None:
+            return None
+
     class _StubPackWorkflow:
         def estimate_budget(self, prompt_text: str, selected_files: object) -> tuple[int, int]:
             return (1234, 8000)
 
+        def estimate_file_tokens(self, rel_paths: object) -> dict[str, int]:
+            return {}
+
+        def clear_screenshots(self) -> None:
+            return None
+
     applied_decisions: list[tuple[object, object]] = []
 
     class _StubLoopWorkflow:
+        def backup_count(self) -> int:
+            return 0
+
         def apply_turn_review_decisions(self, answers, idea_decisions):
             applied_decisions.append((answers, idea_decisions))
-            return Result.ok(None)
+            return Result.ok(WipEngineState())
 
     load_config_calls = 0
 
@@ -201,9 +212,29 @@ def test_main_window_controller_budget_timer_signal_and_turn_review(
                 )
             )
 
-    view = MagicMock()
-    view.prompt_edit.toPlainText.return_value = "test prompt"
-    view.file_tree.selected_files.return_value = ["a.py"]
+    class _StubView(QWidget):
+        def __init__(self) -> None:
+            super().__init__()
+            self.prompt_edit = MagicMock()
+            self.prompt_edit.toPlainText.return_value = "test prompt"
+            self.file_tree = MagicMock()
+            self.file_tree.checked_files.return_value = ["a.py"]
+            self.auto_mode_btn = MagicMock()
+            self.copy_as_text_check = MagicMock()
+            self.test_output_edit = MagicMock()
+            self.set_status_text = MagicMock()
+            self.set_undo_count = MagicMock()
+            self.set_wip_badge = MagicMock()
+            self.set_test_output = MagicMock()
+            self.set_token_badge = MagicMock()
+            self.set_busy = MagicMock()
+            self.set_retry_paste_enabled = MagicMock()
+            self.hide_auto_continue_banner = MagicMock()
+            self.show_auto_continue_banner = MagicMock()
+
+    view = _StubView()
+    clipboard_scanner = MagicMock()
+    browser_paster = MagicMock()
     container = SimpleNamespace(
         task_runner=_SyncTaskRunner(),
         pack_workflow=_StubPackWorkflow(),
@@ -215,7 +246,8 @@ def test_main_window_controller_budget_timer_signal_and_turn_review(
         view=view,
         signals=signals,
         container=container,
-        clipboard_scanner=MagicMock(),
+        browser_paster=browser_paster,
+        clipboard_scanner=clipboard_scanner,
     )
     timer_before = controller._budget_debounce_timer
     timer_before.start(5000)
@@ -230,8 +262,13 @@ def test_main_window_controller_budget_timer_signal_and_turn_review(
     assert not timer_before.isActive()
 
     controller._update_budget_meter()
-    assert submitted_callbacks
-    assert submitted_callbacks[-1] == signals.budget_result_ready.emit
+    assert len(budget_events) == 1
+    budget_res = budget_events[0]
+    assert isinstance(budget_res, Result) and budget_res.is_ok
+    _gen, used_tokens, summary, level = budget_res.unwrap()
+    assert used_tokens == 1234
+    assert "1234 / 8000" in summary
+    assert level == "normal"
 
     captured_tooltips: list[bool] = []
 
@@ -251,18 +288,20 @@ def test_main_window_controller_budget_timer_signal_and_turn_review(
             )
 
     monkeypatch.setattr(events_mod, "TurnReviewDialog", _FakeTurnReviewDialog)
+    monkeypatch.setattr(controller, "handle_refresh_map", lambda: None)
     loop_res = SimpleNamespace(
-        summary="Hotovo",
+        parsed=None,
+        next_round=2,
+        error_code="",
+        error_output="",
+        wip_state=WipEngineState(),
         tests_passed=True,
-        test_details="",
-        closed_tasks=(),
         test_file_warnings=(),
-        stagnation_rounds=0,
-        diagnostics="",
-        questions=(),
-        ideas=(),
-        need_files=(),
-        requires_review=True,
+        repeated_error_detected=False,
+        repeated_error_hash="",
+        planned=None,
+        auto_repair_needed=False,
+        pending_repair=None,
     )
     controller._apply_loop_result(loop_res)
     assert captured_tooltips == [False]
