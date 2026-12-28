@@ -10,6 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
 
 from src.domain.models_project import GlobalConfig, ProjectProfile
+from src.domain.models_wip import ReviewIdeaDecision, ReviewQuestionAnswer
 from src.gui.dialogs.settings_dialog import SettingsDialog
 from src.gui.dialogs.turn_review_dialog import (
     ReviewIdea,
@@ -86,5 +87,7 @@ def test_turn_review_dialog_sorts_zjednodusenie_first_and_shows_test_warning() -
     assert decision is not None
     assert decision.outcome == "continue"
     assert len(decision.answers) == 1
+    assert isinstance(decision.answers[0], ReviewQuestionAnswer)
     assert len(decision.idea_decisions) == 3
+    assert isinstance(decision.idea_decisions[0], ReviewIdeaDecision)
     dlg.close()

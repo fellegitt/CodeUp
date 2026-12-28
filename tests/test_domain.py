@@ -41,6 +41,8 @@ from src.domain.models_wip import (
     QuestionItem,
     Questionnaire,
     QuestionOption,
+    ReviewIdeaDecision,
+    ReviewQuestionAnswer,
     RoundStats,
     WipTask,
 )
@@ -160,10 +162,30 @@ def test_wip_stats_improvement_and_questionnaire(
         QuestionItem(question_id="q3", prompt="Vyber", question_type=QuestionType.SINGLE_CHOICE)
     with pytest.raises(ValueError):
         WipTask(task_id="", title="Bez ID")
+    extended_stats = RoundStats(
+        round_number=2,
+        done_count=3,
+        failed_count=1,
+        added_count=2,
+        auto_tech_count=1,
+        active_count=4,
+    )
+    assert extended_stats.done_count == 3
+    assert extended_stats.active_count == 4
+
+    ans = ReviewQuestionAnswer(question_id="q1", values=("Áno",), comment="OK")
+    idea_dec = ReviewIdeaDecision(idea_id="i1", action="approve", reason="Prínosné")
+    assert ans.values == ("Áno",)
+    assert idea_dec.action == "approve"
+    with pytest.raises(FrozenInstanceError):
+        ans.comment = "Zmena"  # type: ignore[misc]
+
     with pytest.raises(ValueError):
         RoundStats(round_number=0)
     with pytest.raises(ValueError):
         RoundStats(round_number=1, duration_sec=-0.1)
+    with pytest.raises(ValueError):
+        RoundStats(round_number=1, done_count=-1)
 
 
 def test_patch_models_and_test_result(

@@ -96,7 +96,19 @@ def test_wip_repo_full_roundtrip_and_corrupted_json(tmp_path: Path) -> None:
     repo = WipRepository(project_root=tmp_path)
     state = WipState(
         tasks=(WipTask(task_id="t1", title="Uloha 1", status=WipStatus.IN_PROGRESS, files=("src/a.py",)),),
-        round_stats=(RoundStats(round_number=1, prompt_tokens=100, response_tokens=50, wasted_files=("src/w.py",)),),
+        round_stats=(
+            RoundStats(
+                round_number=1,
+                prompt_tokens=100,
+                response_tokens=50,
+                wasted_files=("src/w.py",),
+                done_count=2,
+                failed_count=1,
+                added_count=3,
+                auto_tech_count=1,
+                active_count=4,
+            ),
+        ),
         improvements=(ImprovementProposal(proposal_id="p1", title="Opt", description="Zrýchliť", category=ImprovementCategory.TECHNICAL),),
         questionnaire=Questionnaire(
             questionnaire_id="q1",

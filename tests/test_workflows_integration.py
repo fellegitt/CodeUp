@@ -9,8 +9,17 @@ from src.background.task_runner import BackgroundTaskRunner, CancelToken
 from src.bootstrap import build_app_container
 from src.domain.enums import DeltaQuestionType, IdeaCategory, WipTaskStatus
 from src.domain.models_project import CommandConfig
-from src.domain.models_wip import WipEngineState, WipEngineTask, WipIdea, WipQuestion
+from src.domain.models_wip import (
+    ReviewIdeaDecision,
+    ReviewQuestionAnswer,
+    RoundStats,
+    WipEngineState,
+    WipEngineTask,
+    WipIdea,
+    WipQuestion,
+)
 from src.domain.result import Result
+from src.workflows.pack_workflow import BudgetEstimate
 
 
 def _init_sample_project(tmp_path: Path) -> Path:
@@ -143,11 +152,11 @@ def test_e2e_loop_workflow_wip_state_manual_close_and_turn_review(tmp_path: Path
     assert closed_res.unwrap().tasks[0].status == WipTaskStatus.DONE
 
     rev_res = container.loop_workflow.apply_turn_review_decisions(
-        answers=[("q1", ("Áno",), "Bez výnimiek")],
-        idea_decisions=[
-            ("i1", "priority", "Hneď v ďalšom kole"),
-            ("i2", "reject", "Nízky prínos"),
-        ],
+        answers=(ReviewQuestionAnswer(question_id="q1", values=("Áno",), comment="Bez výnimiek"),),
+        idea_decisions=(
+            ReviewIdeaDecision(idea_id="i1", action="priority", reason="Hneď v ďalšom kole"),
+            ReviewIdeaDecision(idea_id="i2", action="reject", reason="Nízky prínos"),
+        ),
     )
     assert rev_res.is_ok, rev_res.error
     state_after = rev_res.unwrap()
@@ -176,9 +185,15 @@ def test_e2e_project_refresh_map_and_verify_workflow(tmp_path: Path) -> None:
     assert "calc.py" in (project_dir / ".codeup" / "map.txt").read_text(encoding="utf-8")
     assert not (project_dir / ".codeup" / "docs" / "OVERVIEW.md").exists()
 
+    estimate = BudgetEstimate(used_tokens=120, max_tokens=1000)
+    assert estimate.used_tokens == 120
+    assert estimate.max_tokens == 1000
+
     verify_res = container.verify_workflow.verify(["tests/test_calc.py"])
     assert verify_res.is_ok, verify_res.error
-    assert verify_res.unwrap().report.passed is True
+    verified = verify_res.unwrap()
+    assert verified.report.passed is True
+    assert verified.round_stats is None or isinstance(verified.round_stats, RoundStats)
 
 
 def test_background_task_runner_executes_and_cancels() -> None:
