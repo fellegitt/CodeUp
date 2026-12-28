@@ -4,9 +4,9 @@
   "stats": {
     "files_count": 129,
     "py_count": 107,
-    "total_loc": 21841,
+    "total_loc": 21857,
     "max_cc": 49,
-    "avg_cc": 9.84
+    "avg_cc": 9.85
   },
   "files": {
     ".gitignore": {
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T12:16:34"
+      "updated_at": "2026-12-28T12:18:36"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -748,9 +748,9 @@
     },
     "src/gui/main_window/events.py": {
       "fp": "",
-      "loc": 740,
-      "cc": 38,
-      "updated_at": "2026-12-28T11:05:18",
+      "loc": 756,
+      "cc": 39,
+      "updated_at": "2026-12-28T12:18:31",
       "imports": [
         "src/background/task_runner.py",
         "src/bootstrap.py",

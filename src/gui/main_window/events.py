@@ -103,6 +103,7 @@ class MainWindowController:
         self._auto_continue_timer.stop()
         self._budget_generation = 0
         self._budget_debounce_timer.stop()
+        self._active_bg_ops = 0
 
     def _wire_signals(self) -> None:
         s = self.signals
@@ -275,6 +276,7 @@ class MainWindowController:
             self._show_error("Schránka", clip_res.error or "Schránka neobsahuje text.")
             return
         raw = clip_res.unwrap()
+        self._clipboard_scanner.mark_processed(raw)
         self._submit_bg("apply", lambda _t: self.container.loop_workflow.execute_round(raw), "Aplikujem pracovnú transakciu...")
 
     def handle_undo(self) -> None:
@@ -310,6 +312,7 @@ class MainWindowController:
         """Zruší aktívnu background úlohu aj prebiehajúci automat vkladania."""
         self._browser_paster.cancel()
         self.container.task_runner.cancel_all()
+        self._active_bg_ops = 0
         self.view.set_busy(False, "Úloha na pozadí bola zrušená.")
 
     def _to_dialog_tasks(self, state: WipEngineState) -> list[WipDialogTask]:
@@ -473,6 +476,7 @@ class MainWindowController:
         self.container.task_runner.shutdown(wait=True)
 
     def _submit_bg[T](self, op_name: str, fn: Callable[[CancelToken], Result[T]], busy_text: str) -> None:
+        self._active_bg_ops += 1
         self.view.set_busy(True, busy_text)
         self.container.task_runner.submit(
             fn,
@@ -482,36 +486,41 @@ class MainWindowController:
         )
 
     def _on_background_result(self, bg_result: BackgroundTaskResult) -> None:
-        self.view.set_busy(False)
+        self._active_bg_ops = max(0, self._active_bg_ops - 1)
         op_name = bg_result.op_name
         result: Result[_BgPayload] = bg_result.result
-        if result.is_fail:
-            err_msg = result.error or "Operácia zlyhala."
-            if op_name in ("apply", "clipboard_apply"):
-                self._auto_consecutive_failures += 1
-                if self._auto_mode_enabled:
-                    self._pause_auto_mode(f"Auto režim zastavený: chyba protokolu/patchu ({err_msg}).")
-            self.view.set_status_text(err_msg)
-            self._show_error("Operácia zlyhala", err_msg)
-            return
-        match payload := result.unwrap():
-            case OpenProjectResult():
-                self._apply_open_project_result(payload)
-            case ProjectMapSnapshot():
-                self._apply_refresh_result(payload)
-            case PackResult():
-                self._apply_pack_result(payload)
-            case LoopResult():
-                self._apply_loop_result(payload)
-                if (
-                    op_name == "clipboard_apply"
-                    and not self._auto_mode_enabled
-                    and payload.tests_passed
-                    and not payload.repeated_error_detected
-                ):
-                    self.confirm_and_open_next_prompt(self._last_scanned_clipboard)
-            case VerifyResult():
-                self._apply_verify_result(payload)
+        try:
+            if result.is_fail:
+                err_msg = result.error or "Operácia zlyhala."
+                if op_name in ("apply", "clipboard_apply", "pack", "verify"):
+                    self._auto_consecutive_failures += 1
+                    if self._auto_mode_enabled:
+                        self._pause_auto_mode(f"Auto režim zastavený: chyba {op_name} ({err_msg}).")
+                self.view.set_status_text(err_msg)
+                self._show_error("Operácia zlyhala", err_msg)
+                return
+            match payload := result.unwrap():
+                case OpenProjectResult():
+                    self._apply_open_project_result(payload)
+                case ProjectMapSnapshot():
+                    self._apply_refresh_result(payload)
+                case PackResult():
+                    self._apply_pack_result(payload)
+                case LoopResult():
+                    review_shown = self._apply_loop_result(payload)
+                    if (
+                        op_name == "clipboard_apply"
+                        and not review_shown
+                        and not self._auto_mode_enabled
+                        and payload.tests_passed
+                        and not payload.repeated_error_detected
+                    ):
+                        self.confirm_and_open_next_prompt(self._last_scanned_clipboard)
+                case VerifyResult():
+                    self._apply_verify_result(payload)
+        finally:
+            if self._active_bg_ops == 0:
+                self.view.set_busy(False)
 
     def _schedule_budget_update(self) -> None:
         self._budget_debounce_timer.start()
@@ -602,7 +611,7 @@ class MainWindowController:
         cfg_res = self.container.project_workflow.load_config()
         return cfg_res.unwrap().profile.show_tooltips if cfg_res.is_ok else True
 
-    def _apply_loop_result(self, res: LoopResult) -> None:
+    def _apply_loop_result(self, res: LoopResult) -> bool:
         if res.parsed is not None:
             self._last_test_targets = res.parsed.delta.tests
         round_label = res.parsed.delta.round if res.parsed is not None else max(1, res.next_round - 1)
@@ -643,7 +652,7 @@ class MainWindowController:
         if res.auto_repair_needed and not res.repeated_error_detected:
             affected = res.pending_repair.affected_files if res.pending_repair is not None else ()
             self._trigger_auto_repair_pack(affected)
-            return
+            return True
         if self._auto_mode_enabled and not auto_stop_reason:
             self._start_auto_continue()
         should_review = (not self._auto_mode_enabled) or bool(auto_stop_reason) or (not res.tests_passed) or res.repeated_error_detected
@@ -708,8 +717,11 @@ class MainWindowController:
                         self._show_error("Chyba WIP", save_res.error or "Uloženie rozhodnutí z revízie zlyhalo.")
                 if decision.outcome == "rollback":
                     self.handle_undo()
-                elif decision.new_prompt:
-                    self.view.prompt_edit.setPlainText(decision.new_prompt)
+                elif decision.outcome == "continue":
+                    if decision.new_prompt:
+                        self.view.prompt_edit.setPlainText(decision.new_prompt)
+                    self.handle_pack()
+        return should_review
 
     def _apply_verify_result(self, res: VerifyResult) -> None:
         self._last_verify_result = res
@@ -720,6 +732,10 @@ class MainWindowController:
         wip_res = self.container.loop_workflow.load_wip_engine_state()
         if wip_res.is_ok:
             self._update_wip_badge(wip_res.unwrap())
+        if not res.report.passed and self._auto_mode_enabled:
+            self._auto_consecutive_failures += 1
+            self._pause_auto_mode("Auto režim zastavený: verifikačné testy zlyhali.")
+            return
         self.view.set_status_text("Testy dokončené." if res.report.passed else "Testy zlyhali.")
 
     def _update_wip_badge(self, state: WipEngineState) -> None:
