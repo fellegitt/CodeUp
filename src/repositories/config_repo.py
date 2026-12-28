@@ -164,6 +164,7 @@ def serialize_project_config(config: StoredProjectConfig) -> dict[str, Any]:
         "python_version": profile.python_version,
         "rules_path": profile.rules_path,
         "overview_path": profile.overview_path,
+        "accent_color": profile.accent_color,
         "ignore_patterns": list(profile.ignore_patterns),
         "blacklist": {
             "files": list(profile.blacklist.files),
@@ -213,6 +214,10 @@ def deserialize_project_config(raw: dict[str, Any]) -> StoredProjectConfig:
     """Deserializuje a validuje JSON slovník na StoredProjectConfig."""
     platform = PlatformType(_require_str(raw, "platform", PlatformType.PYTHON.value))
     show_tooltips = _require_bool(raw, "show_tooltips", True)
+    raw_accent = raw.get("accent_color")
+    if raw_accent is not None and not isinstance(raw_accent, str):
+        raise ValueError("Pole 'accent_color' musí byť reťazec.")
+    accent_color = raw_accent.strip() if isinstance(raw_accent, str) else ""
     profile = ProjectProfile(
         name=_require_str(raw, "name"),
         root_path=_require_str(raw, "root_path"),
@@ -220,6 +225,7 @@ def deserialize_project_config(raw: dict[str, Any]) -> StoredProjectConfig:
         python_version=_require_str(raw, "python_version", DEFAULT_PYTHON_VERSION),
         rules_path=_require_str(raw, "rules_path", RULES_PATH),
         overview_path=_require_str(raw, "overview_path", ""),
+        accent_color=accent_color,
         ignore_patterns=_require_str_tuple(raw, "ignore_patterns"),
         blacklist=_deserialize_blacklist(raw.get("blacklist")),
         limits=_deserialize_limits(raw.get("limits")),

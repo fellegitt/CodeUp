@@ -242,6 +242,7 @@ class ProjectWorkflow:
         gemini_url: str,
         ai_studio_url: str,
         platform: PlatformType | None = None,
+        accent_color: str | None = None,
         project_manifest: str | None = None,
         project_sections: tuple[InstructionSection, ...] | None = None,
         overrides: ProjectOverrides | None = None,
@@ -255,6 +256,7 @@ class ProjectWorkflow:
         updated = replace(
             profile,
             platform=platform if platform is not None else profile.platform,
+            accent_color=accent_color if accent_color is not None else profile.accent_color,
             blacklist=blacklist,
             limits=replace(profile.limits, max_tokens_per_file=max_tokens_per_file, max_files=max_files),
             commands=replace(profile.commands, test_command=test_command, lint_command=lint_command),

@@ -62,6 +62,7 @@ class SettingsDialogResult:
     test_command: tuple[str, ...] = ()
     lint_command: tuple[str, ...] = ()
     platform: PlatformType = PlatformType.PYTHON
+    accent_color: str = ""
     project_manifest: str = ""
     project_sections: tuple[InstructionSection, ...] = ()
     overrides: ProjectOverrides = field(default_factory=ProjectOverrides)
@@ -201,6 +202,7 @@ class SettingsDialog(QDialog):
             test_command=p_data.test_command,
             lint_command=p_data.lint_command,
             platform=p_data.platform,
+            accent_color=p_data.accent_color,
             project_manifest=p_data.project_manifest,
             project_sections=p_data.project_sections,
             overrides=p_data.overrides,
