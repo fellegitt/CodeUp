@@ -1,5 +1,5 @@
 from __future__ import annotations
-#FP: [V3|dom:C] | Zdieľané pytest fixtures s vzorovými doménovými DTO objektmi pre testy.
+#FP: [V3|dom:C] | Zdieľané pytest fixtures s vzorovými DTO objektmi a potlačením modálnych QMessageBox dialógov.
 
 import pytest
 
@@ -7,6 +7,23 @@ from src.domain.enums import ImprovementCategory, PatchAction, PlatformType, Wip
 from src.domain.models_patch import PatchOperation, PatchPlan
 from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
 from src.domain.models_wip import ImprovementProposal, RoundStats, WipTask
+
+
+@pytest.fixture(autouse=True)
+def _suppress_modal_qmessagebox(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Potlačí modálne QMessageBox.warning a QMessageBox.question v GUI testoch."""
+    from PySide6.QtWidgets import QMessageBox
+
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        staticmethod(lambda *_args, **_kwargs: QMessageBox.StandardButton.Ok),
+    )
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        staticmethod(lambda *_args, **_kwargs: QMessageBox.StandardButton.Yes),
+    )
 
 
 @pytest.fixture
