@@ -9,7 +9,13 @@ from PySide6.QtWidgets import QApplication, QLabel, QSplitter
 
 from src.domain.enums import QuestionType, WipStatus
 from src.domain.models_project import CommandConfig, ContextLimits, ProjectProfile
-from src.domain.models_wip import QuestionItem, QuestionOption, Questionnaire, WipTask
+from src.domain.models_wip import (
+    QuestionItem,
+    QuestionOption,
+    Questionnaire,
+    StoredQuestionAnswer,
+    WipTask,
+)
 from src.domain.result import Result
 from src.gui.components.collapsible_sidebar import CollapsibleSidebar
 from src.gui.components.file_tree import FileTreePanel
@@ -21,7 +27,6 @@ from src.gui.dialogs.overview_dialog import OverviewDialog
 from src.gui.dialogs.rules_editor import RulesEditorDialog
 from src.gui.dialogs.settings_dialog import SettingsDialog
 from src.repositories.config_repo import ConfigRepository, StoredProjectConfig
-from src.repositories.wip_repo import QuestionAnswer as RepoQuestionAnswer
 
 
 def _ensure_qapp() -> QApplication:
@@ -100,8 +105,8 @@ def test_questionnaire_panel_prefills_answers_and_disables_save_when_empty() -> 
         ),
     )
     saved = (
-        RepoQuestionAnswer(question_id="q_single", values=("b", "__comment__:poznámka")),
-        RepoQuestionAnswer(question_id="__global__", values=("globálne",)),
+        StoredQuestionAnswer(question_id="q_single", values=("b", "__comment__:poznámka")),
+        StoredQuestionAnswer(question_id="__global__", values=("globálne",)),
     )
     panel.render_questionnaire(q, saved_answers=saved)
     assert panel.save_btn.isEnabled() is True

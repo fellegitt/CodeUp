@@ -18,10 +18,10 @@ from src.domain.models_wip import (
     Questionnaire,
     VerifyReport,
     WipRoundStats as RoundStats,
+    WipState,
     WipTask,
 )
 from src.main import create_main_window
-from src.repositories.wip_repo import WipState as RepoWipState
 from src.workflows.verify_workflow import VerifyResult
 
 
@@ -45,7 +45,7 @@ def test_create_main_window_and_render_wip_questionnaire(tmp_path: Path) -> None
         assert view.pack_btn.toolTip() == ""
         view.set_tooltips_enabled(True)
 
-        controller._update_wip_ui(RepoWipState(), increment_round=False)
+        controller._update_wip_ui(WipState(), increment_round=False)
         assert "Kolo #1" in view.wip_panel.stats_label.text()
 
         task = WipTask(task_id="t1", title="Pridať strom", status=WipStatus.IN_PROGRESS, files=("src/app.py",), priority=2)
@@ -98,7 +98,7 @@ def test_prepare_fix_prompt_and_controls(tmp_path: Path) -> None:
             report=VerifyReport(exit_code=1, error_output="AssertionError", failed_tests=("tests/test_fail.py::test_x",)),
             test_results=(TestResult(command="pytest", passed=False, exit_code=1, stderr="AssertionError"),),
             round_stats=RoundStats(round_number=1),
-            wip_state=RepoWipState(),
+            wip_state=WipState(),
         )
         controller._apply_verify_result(verify_res)
         assert view.prepare_fix_btn.isEnabled() is True

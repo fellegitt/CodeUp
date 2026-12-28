@@ -8,15 +8,13 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from src.domain.enums import WipStatus
-from src.domain.models_wip import PRIORITY_PREFIX, WipTask, is_high_priority
+from src.domain.models_wip import PRIORITY_PREFIX, WipState, WipTask, is_high_priority
 from src.domain.result import Result
-from src.repositories.wip_repo import WipState as RepoWipState
 from src.services.patch_planner import PlannedPatch, plan_patch
 from src.services.response_parser import ParsedAiResponse, parse_ai_response
 from src.services.wip_state_engine import apply_improvement_proposals
 from src.workflows.project_workflow import regenerate_map_and_overview
 from src.workflows.protocols import ConfigRepoProtocol, MapRepoProtocol, ProjectFsRepoProtocol, WipRepoProtocol
-from src.workflows.wip_workflow import engine_to_repo_state, repo_to_engine_state
 
 _LOG = logging.getLogger(__name__)
 
@@ -27,7 +25,7 @@ class ApplyResult:
 
     parsed: ParsedAiResponse
     planned: PlannedPatch
-    wip_state: RepoWipState
+    wip_state: WipState
     test_targets: tuple[str, ...]
     need_files: tuple[str, ...]
 
@@ -132,26 +130,28 @@ class ApplyWorkflow:
                 return Result.fail(res.error or f"Chyba mazania {rel_path}.", res.error_code or "IO_ERROR")
         return Result.ok(None)
 
-    def _apply_wip_and_metadata(self, parsed: ParsedAiResponse) -> Result[RepoWipState]:
+    def _apply_wip_and_metadata(self, parsed: ParsedAiResponse) -> Result[WipState]:
         loaded = self.wip_repo.load()
         if loaded.is_fail and loaded.error_code not in ("NOT_FOUND", "FILE_NOT_FOUND"):
             return Result.fail(loaded.error or "Chyba čítania WIP.", loaded.error_code or "WIP_ERROR")
-        base_repo = loaded.unwrap() if loaded.is_ok else RepoWipState()
-        merged_tasks = _merge_wip_updates(base_repo.tasks, parsed.wip_updates)
-        engine_state = replace(repo_to_engine_state(base_repo), tasks=merged_tasks)
-        engine_state = apply_improvement_proposals(engine_state, parsed.improvements)
-        updated_repo = engine_to_repo_state(engine_state, base_repo)
+        base_state = loaded.unwrap() if loaded.is_ok else WipState()
+        merged_tasks = _merge_wip_updates(base_state.tasks, parsed.wip_updates)
+        updated_state = replace(base_state, tasks=merged_tasks)
+        updated_state = apply_improvement_proposals(updated_state, parsed.improvements)
         if parsed.questionnaire is not None:
-            same_q = base_repo.questionnaire is not None and base_repo.questionnaire.questionnaire_id == parsed.questionnaire.questionnaire_id
-            updated_repo = replace(
-                updated_repo,
-                questionnaire=parsed.questionnaire,
-                answers=base_repo.answers if same_q else (),
+            same_q = (
+                base_state.questionnaire is not None
+                and base_state.questionnaire.questionnaire_id == parsed.questionnaire.questionnaire_id
             )
-        save_res = self.wip_repo.save(updated_repo)
+            updated_state = replace(
+                updated_state,
+                questionnaire=parsed.questionnaire,
+                answers=base_state.answers if same_q else (),
+            )
+        save_res = self.wip_repo.save(updated_state)
         if save_res.is_fail:
             return Result.fail(save_res.error or "Uloženie WIP zlyhalo.", save_res.error_code or "IO_ERROR")
-        return Result.ok(updated_repo)
+        return Result.ok(updated_state)
 
     def _update_overview_tldr(self, tldr: str) -> None:
         res = regenerate_map_and_overview(

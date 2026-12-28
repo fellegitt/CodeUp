@@ -10,9 +10,8 @@ from src.background.task_runner import BackgroundTaskRunner, CancelToken
 from src.bootstrap import build_app_container
 from src.domain.enums import WipStatus
 from src.domain.models_project import CommandConfig
-from src.domain.models_wip import WipTask
+from src.domain.models_wip import QuestionAnswerInput, WipTask
 from src.domain.result import Result
-from src.services.wip_state_engine import QuestionAnswer
 
 
 def _init_sample_project(tmp_path: Path) -> Path:
@@ -210,7 +209,7 @@ def test_e2e_questionnaire_and_auto_tech_improvements(tmp_path: Path) -> None:
     assert len(approved.unwrap().improvements) == 0
 
     saved_q = container.wip_workflow.save_questionnaire_answers(
-        [QuestionAnswer(question_id="q-mode", selected_option_ids=("strict",), comment="Bez výnimiek")],
+        [QuestionAnswerInput(question_id="q-mode", selected_option_ids=("strict",), comment="Bez výnimiek")],
         global_comment="Drž sa pravidiel.",
     )
     assert saved_q.is_ok, saved_q.error

@@ -239,6 +239,34 @@ class WipState:
         return tuple(p for p in self.improvements if not p.accepted)
 
 
+@dataclass(frozen=True, slots=True)
+class WipState:
+    """Zjednotený nemenný stav WIP frontu, návrhov vylepšení, dotazníka a verifikácie."""
+
+    tasks: tuple[WipTask, ...] = ()
+    round_stats: tuple[RoundStats, ...] = ()
+    improvements: tuple[ImprovementProposal, ...] = ()
+    rejected_proposals: tuple[ImprovementProposal, ...] = ()
+    questionnaire: Questionnaire | None = None
+    answers: tuple[StoredQuestionAnswer, ...] = ()
+    last_verify: TestResult | None = None
+    round_number: int = 1
+    questionnaire_submissions: tuple[QuestionnaireSubmission, ...] = ()
+    schema_version: int = SCHEMA_VERSION
+
+    def __post_init__(self) -> None:
+        if self.round_number < 1:
+            raise ValueError("round_number musí byť aspoň 1.")
+        task_ids = [task.task_id for task in self.tasks]
+        if len(task_ids) != len(set(task_ids)):
+            raise ValueError("WipState nesmie obsahovať duplicitné task_id.")
+
+    @property
+    def pending_proposals(self) -> tuple[ImprovementProposal, ...]:
+        """Vráti čakajúce návrhy vylepšení bez príznaku accepted."""
+        return tuple(p for p in self.improvements if not p.accepted)
+
+
 def is_high_priority(task: WipTask) -> bool:
     """Vráti True, ak má úloha zvýšenú prioritu [!]."""
     return task.priority > NORMAL_PRIORITY or task.title.startswith(PRIORITY_PREFIX)

@@ -8,12 +8,18 @@ from types import SimpleNamespace
 import pytest
 
 from src.domain.enums import ImprovementCategory, QuestionType, WipStatus
-from src.domain.models_wip import ImprovementProposal, QuestionItem, QuestionOption, Questionnaire, WipTask
-from src.services.command_runner import compact_error_output, extract_failed_tests, run_command, run_commands
-from src.services.wip_state_engine import (
-    QuestionAnswer,
+from src.domain.models_wip import (
+    ImprovementProposal,
+    QuestionAnswerInput as QuestionAnswer,
+    QuestionItem,
+    QuestionOption,
+    Questionnaire,
     VerifyReport,
     WipState,
+    WipTask,
+)
+from src.services.command_runner import compact_error_output, extract_failed_tests, run_command, run_commands
+from src.services.wip_state_engine import (
     add_task,
     advance_round,
     apply_ai_task_action,

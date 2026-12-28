@@ -9,25 +9,21 @@ from pathlib import Path
 from src.domain.enums import WipStatus
 from src.domain.models_patch import TestResult
 from src.domain.models_project import ProjectProfile
-from src.domain.models_wip import RoundStats as RepoRoundStats, WipTask
+from src.domain.models_wip import RoundStats, VerifyReport, WipRoundStats, WipState, WipTask
 from src.domain.result import Result
-from src.repositories.wip_repo import WipState as RepoWipState
 from src.services.prompt_renderer import build_fix_prompt_suggestion
 from src.services.wip_state_engine import (
-    RoundStats as EngineRoundStats,
-    VerifyReport,
     apply_verify_report,
     build_verify_report,
     compute_round_stats,
 )
+from src.workflows.project_workflow import regenerate_map_and_overview
 from src.workflows.protocols import (
     CommandRunnerProtocol,
     ConfigRepoProtocol,
     MapRepoProtocol,
     WipRepoProtocol,
 )
-from src.workflows.project_workflow import regenerate_map_and_overview
-from src.workflows.wip_workflow import engine_to_repo_state, repo_to_engine_state
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,8 +32,8 @@ class VerifyResult:
 
     report: VerifyReport
     test_results: tuple[TestResult, ...]
-    round_stats: EngineRoundStats
-    wip_state: RepoWipState
+    round_stats: WipRoundStats
+    wip_state: WipState
 
 
 def _build_verify_commands(profile: ProjectProfile, test_targets: Sequence[str]) -> tuple[str, ...]:
@@ -99,25 +95,23 @@ class VerifyWorkflow:
         failed = TestResult(command=" && ".join(commands), passed=False, exit_code=1, stderr=err_msg)
         return (failed,), VerifyReport(exit_code=1, command=failed.command, error_output=err_msg)
 
-    def _update_wip_state(self, report: VerifyReport) -> Result[tuple[RepoWipState, EngineRoundStats]]:
+    def _update_wip_state(self, report: VerifyReport) -> Result[tuple[WipState, WipRoundStats]]:
         loaded = self.wip_repo.load()
         if loaded.is_fail and loaded.error_code not in ("NOT_FOUND", "FILE_NOT_FOUND"):
             return Result.fail(loaded.error or "Chyba čítania WIP.", loaded.error_code or "WIP_ERROR")
-        prev_repo = loaded.unwrap() if loaded.is_ok else RepoWipState()
-        prev_engine = repo_to_engine_state(prev_repo)
-        next_engine = apply_verify_report(prev_engine, report)
-        stats = compute_round_stats(prev_engine, next_engine, round_number=prev_engine.round_number)
-        repo_stat = RepoRoundStats(
+        prev_state = loaded.unwrap() if loaded.is_ok else WipState()
+        next_state = apply_verify_report(prev_state, report)
+        stats = compute_round_stats(prev_state, next_state, round_number=prev_state.round_number)
+        repo_stat = RoundStats(
             round_number=stats.round_number,
             duration_sec=report.duration_sec,
             succeeded=report.passed,
         )
-        next_repo = engine_to_repo_state(next_engine, prev_repo)
-        next_repo = replace(next_repo, round_stats=(*prev_repo.round_stats, repo_stat))
-        save_res = self.wip_repo.save(next_repo)
+        next_state = replace(next_state, round_stats=(*prev_state.round_stats, repo_stat))
+        save_res = self.wip_repo.save(next_state)
         if save_res.is_fail:
             return Result.fail(save_res.error or "Uloženie WIP zlyhalo.", save_res.error_code or "IO_ERROR")
-        return Result.ok((next_repo, stats))
+        return Result.ok((next_state, stats))
 
     def collect_failed_files(
         self,

@@ -39,23 +39,7 @@ _AI_ACTION_STATUS: Final[dict[str, WipStatus]] = {
 }
 
 
-@dataclass(frozen=True, slots=True)
-class WipState:
-    """Nemenný stav celého WIP frontu, návrhov vylepšení a odpovedí dotazníka."""
 
-    tasks: tuple[WipTask, ...] = ()
-    pending_proposals: tuple[ImprovementProposal, ...] = ()
-    rejected_proposals: tuple[ImprovementProposal, ...] = ()
-    last_verify: VerifyReport | None = None
-    round_number: int = 1
-    questionnaire_submissions: tuple[QuestionnaireSubmission, ...] = ()
-
-    def __post_init__(self) -> None:
-        if self.round_number < 1:
-            raise ValueError("round_number musí byť aspoň 1.")
-        task_ids = [task.task_id for task in self.tasks]
-        if len(task_ids) != len(set(task_ids)):
-            raise ValueError("WipState nesmie obsahovať duplicitné task_id.")
 
 
 def build_verify_report(results: Sequence[TestResult]) -> VerifyReport:

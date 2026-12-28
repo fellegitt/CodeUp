@@ -11,10 +11,10 @@ from src.domain.result import Result
 
 if TYPE_CHECKING:
     from src.background.task_runner import CancelToken, TaskHandle
+    from src.domain.models_wip import WipState
     from src.repositories.app_state_repo import AppState
     from src.repositories.config_repo import StoredProjectConfig
     from src.repositories.project_fs_repo import UndoSnapshot
-    from src.repositories.wip_repo import WipState
 
 
 class AppStateRepoProtocol(Protocol):

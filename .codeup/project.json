@@ -7,6 +7,13 @@
   "rules_path": ".codeup/coding_rules.md",
   "overview_path": "docs/OVERVIEW.md",
   "ignore_patterns": [],
+  "blacklist": {
+    "files": [],
+    "dirs": [
+      "codev"
+    ],
+    "extensions": []
+  },
   "show_tooltips": true,
   "gemini_url": "https://gemini.google.com/app",
   "ai_studio_url": "https://aistudio.google.com/",
