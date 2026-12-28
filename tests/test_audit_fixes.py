@@ -181,6 +181,7 @@ def test_main_window_controller_budget_timer_signal_and_turn_review(
     )
     from src.gui.main_window.events import MainWindowController
     from src.gui.main_window.signals import MainWindowSignals
+    from src.workflows.pack_workflow import BudgetEstimate
 
     signals = MainWindowSignals()
     assert hasattr(signals, "budget_result_ready")
@@ -202,8 +203,8 @@ def test_main_window_controller_budget_timer_signal_and_turn_review(
             return None
 
     class _StubPackWorkflow:
-        def estimate_budget(self, prompt_text: str, selected_files: object) -> tuple[int, int]:
-            return (1234, 8000)
+        def estimate_budget(self, prompt_text: str, selected_files: object) -> BudgetEstimate:
+            return BudgetEstimate(used_tokens=1234, max_tokens=8000)
 
         def estimate_file_tokens(self, rel_paths: object) -> dict[str, int]:
             return {}
