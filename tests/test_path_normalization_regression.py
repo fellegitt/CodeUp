@@ -46,7 +46,7 @@ def test_verify_workflow_collect_failed_files_converts_project_abs_paths(tmp_pat
     inside.parent.mkdir(parents=True, exist_ok=True)
     inside.write_text("", encoding="utf-8")
     outside = "/etc/passwd"
-    wip = (WipTask(id="1", title="T", status=WipStatus.TEST_FAILED, files=("src/a.py",)),)
+    wip = (WipTask(task_id="1", title="T", status=WipStatus.TEST_FAILED, files=("src/a.py",)),)
     collected = wf.collect_failed_files(
         test_targets=(str(inside),),
         wip_tasks=wip,

@@ -1986,7 +1986,7 @@
       "fp": "",
       "loc": 60,
       "cc": 4,
-      "updated_at": "2026-12-28T14:26:37",
+      "updated_at": "2026-12-28T14:31:56",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_wip.py",
