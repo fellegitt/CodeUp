@@ -9,6 +9,7 @@ root/
  pyproject.toml
  requirements.txt
  start.pyw
+ wip.md
  .codeup/
   .gitignore
   map.txt
