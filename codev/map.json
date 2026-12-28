@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 109,
     "py_count": 88,
-    "total_loc": 14649,
+    "total_loc": 14655,
     "max_cc": 29,
     "avg_cc": 8.38
   },
@@ -846,9 +846,9 @@
     },
     "src/repositories/project_fs_repo.py": {
       "fp": "",
-      "loc": 433,
+      "loc": 439,
       "cc": 16,
-      "updated_at": "2026-12-28T09:27:01",
+      "updated_at": "2026-12-28T09:28:12",
       "imports": [
         "src/domain/constants.py",
         "src/domain/result.py",

@@ -186,17 +186,23 @@ class ProjectFsRepository:
     def read_file(self, rel_path: str) -> Result[str]:
         """Bezpečne prečíta zdrojový súbor podľa relatívnej cesty."""
         resolved = self._resolve_safe(rel_path)
-        return read_text_safe(resolved.unwrap()[1]) if resolved.is_ok else Result.fail(resolved.error or "Neplatná cesta", "INVALID_PATH")
+        if resolved.is_fail:
+            return Result.fail(resolved.error or "Neplatná cesta", resolved.error_code or "INVALID_PATH")
+        return read_text_safe(resolved.unwrap()[1])
 
     def write_file(self, rel_path: str, content: str) -> Result[Path]:
         """Atomicky zapíše zdrojový súbor podľa relatívnej cesty."""
         resolved = self._resolve_safe(rel_path)
-        return atomic_write_text(resolved.unwrap()[1], content) if resolved.is_ok else Result.fail(resolved.error or "Neplatná cesta", "INVALID_PATH")
+        if resolved.is_fail:
+            return Result.fail(resolved.error or "Neplatná cesta", resolved.error_code or "INVALID_PATH")
+        return atomic_write_text(resolved.unwrap()[1], content)
 
     def delete_file(self, rel_path: str) -> Result[bool]:
         """Bezpečne zmaže zdrojový súbor podľa relatívnej cesty."""
         resolved = self._resolve_safe(rel_path)
-        return delete_file_safe(resolved.unwrap()[1]) if resolved.is_ok else Result.fail(resolved.error or "Neplatná cesta", "INVALID_PATH")
+        if resolved.is_fail:
+            return Result.fail(resolved.error or "Neplatná cesta", resolved.error_code or "INVALID_PATH")
+        return delete_file_safe(resolved.unwrap()[1])
 
     def _collect_undo_entries(self, rel_paths: Sequence[str]) -> Result[tuple[UndoEntry, ...]]:
         entries: list[UndoEntry] = []
@@ -204,7 +210,7 @@ class ProjectFsRepository:
         for raw_rel in rel_paths:
             resolved = self._resolve_safe(raw_rel)
             if resolved.is_fail:
-                return Result.fail(resolved.error or "Neplatná cesta", error_code="INVALID_PATH")
+                return Result.fail(resolved.error or "Neplatná cesta", error_code=resolved.error_code or "INVALID_PATH")
             clean_rel, full_path = resolved.unwrap()
             if clean_rel in seen:
                 continue
