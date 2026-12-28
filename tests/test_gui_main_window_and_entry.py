@@ -9,7 +9,7 @@ pytest.importorskip("PySide6")
 
 from types import SimpleNamespace
 
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
 
 from src.domain.models_patch import TestResult
 from src.domain.models_wip import (
@@ -32,6 +32,20 @@ def _ensure_qapp() -> QApplication:
         return QApplication([])
     assert isinstance(app, QApplication)
     return app
+
+
+@pytest.fixture(autouse=True)
+def _suppress_modal_qmessagebox_local(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        staticmethod(lambda *args, **kwargs: QMessageBox.StandardButton.Ok),
+    )
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        staticmethod(lambda *args, **kwargs: QMessageBox.StandardButton.Yes),
+    )
 
 
 def test_create_main_window_and_render_wip_questionnaire(tmp_path: Path) -> None:
