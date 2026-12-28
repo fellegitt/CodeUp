@@ -35,6 +35,7 @@ from src.workflows.verify_workflow import VerifyResult
 
 if TYPE_CHECKING:
     from src.background.task_runner import CancelToken
+    from src.domain.models_project import BlacklistConfig
     from src.workflows.wip_workflow import RepoWipState
 
 _LOG = logging.getLogger(__name__)
@@ -354,11 +355,10 @@ class MainWindowController:
             "Spracúvam kontrakt zo schránky...",
         )
 
-    def _apply_blacklist_to_tree(self, blacklist: object) -> None:
-        files = getattr(blacklist, "files", ())
-        dirs = getattr(blacklist, "dirs", ())
-        exts = blacklist.normalized_extensions() if hasattr(blacklist, "normalized_extensions") else ()
-        self.view.file_tree.set_blacklist_patterns((*files, *dirs, *exts))
+    def _apply_blacklist_to_tree(self, blacklist: BlacklistConfig) -> None:
+        self.view.file_tree.set_blacklist_patterns(
+            (*blacklist.files, *blacklist.dirs, *blacklist.normalized_extensions())
+        )
 
     def _confirm_and_open_next_prompt(self, raw_payload: str) -> None:
         summary = extract_contract_summary(raw_payload)
