@@ -330,7 +330,10 @@ def test_main_window_controller_budget_timer_signal_and_turn_review(
     assert captured_tooltips == [False]
     assert load_config_calls == 1
     assert applied_decisions == [
-        ((("q1", ("Áno",), "komentár"),), (("i1", "approve", "dobrý nápad"),))
+        (
+            (ReviewQuestionAnswer("q1", ("Áno",), "komentár"),),
+            (ReviewIdeaDecision("i1", "approve", "dobrý nápad"),),
+        )
     ]
 
 

@@ -239,13 +239,14 @@
   },
   "src/gui/components/clipboard_io.py": {
     "rel_path": "src/gui/components/clipboard_io.py",
-    "mtime_ns": 1798460075119846600,
-    "size_bytes": 11152,
+    "mtime_ns": 1798466080889724900,
+    "size_bytes": 11174,
     "fp_header": "[V3|ui:C] | Natívne kopírovanie súborov aj čistého textu promptu do schránky a bezpečné čítanie AI odpovede.",
     "symbols": [
       "class ClipboardScanner",
       "def _extract_json_dict",
       "def _resolve_clipboard",
+      "def _try_parse_json_dict",
       "def clean_clipboard_response_text",
       "def compute_payload_sha256",
       "def copy_prompt_files_to_clipboard",
@@ -421,8 +422,8 @@
   },
   "src/gui/main_window/events.py": {
     "rel_path": "src/gui/main_window/events.py",
-    "mtime_ns": 1798463615867540400,
-    "size_bytes": 39665,
+    "mtime_ns": 1798465976989061400,
+    "size_bytes": 40699,
     "fp_header": "[V3|ui:C] | Radič udalostí minimalistického hlavného okna prepájajúci GUI signály s workflow vrstvou.",
     "symbols": [
       "class MainWindowController",
@@ -441,8 +442,8 @@
   },
   "src/gui/main_window/view.py": {
     "rel_path": "src/gui/main_window/view.py",
-    "mtime_ns": 1798463615406316600,
-    "size_bytes": 20801,
+    "mtime_ns": 1798465669986613400,
+    "size_bytes": 21410,
     "fp_header": "[V3|ui:C] | Minimalistické hlavné okno CodeUp (Sophisticated Simple) bez Activity Baru a OVERVIEW subsystému.",
     "symbols": [
       "class MainWindowView"
@@ -564,8 +565,8 @@
   },
   "src/repositories/error_log_repo.py": {
     "rel_path": "src/repositories/error_log_repo.py",
-    "mtime_ns": 1798460813456522200,
-    "size_bytes": 9366,
+    "mtime_ns": 1798466080915350900,
+    "size_bytes": 9484,
     "fp_header": "[V3|repo:C] | Atomické logovanie, načítanie a mazanie runtime chýb v .codeup/errors.json cez fs_atomic.",
     "symbols": [
       "class ErrorLogEntry",
@@ -620,13 +621,14 @@
   },
   "src/repositories/history_repo.py": {
     "rel_path": "src/repositories/history_repo.py",
-    "mtime_ns": 1798447906263931100,
-    "size_bytes": 9948,
+    "mtime_ns": 1798466080952418400,
+    "size_bytes": 10099,
     "fp_header": "[V3|repo:C] | Jednotný prísne append-only repozitár .codeup/history.jsonl s error_hash a detekciou opakovaných chýb.",
     "symbols": [
       "class HistoryRecord",
       "class HistoryRepository",
       "def _deserialize_record",
+      "def _parse_history_lines",
       "def _utc_now_iso",
       "def compute_error_hash",
       "def normalize_error_text"
@@ -723,10 +725,11 @@
   },
   "src/services/block_parser.py": {
     "rel_path": "src/services/block_parser.py",
-    "mtime_ns": 1798460075162065100,
-    "size_bytes": 17395,
+    "mtime_ns": 1798465669916760800,
+    "size_bytes": 18340,
     "fp_header": "[V3|svc:C] | Parser bez-JSON blokového protokolu (#@@) a JSON delty (#!!#) s detekciou TRUNCATED_RESPONSE.",
     "symbols": [
+      "class _RawHeader",
       "def _expected_tag",
       "def _parse_blocks",
       "def _parse_file_notes",
@@ -950,8 +953,8 @@
   },
   "src/services/repair_planner.py": {
     "rel_path": "src/services/repair_planner.py",
-    "mtime_ns": 1798464389398837300,
-    "size_bytes": 8618,
+    "mtime_ns": 1798465669944257900,
+    "size_bytes": 8930,
     "fp_header": "[V3|svc:C] | Čistá klasifikácia chýb patchu a testov, hashovanie chýb a zostavenie prioritného opravného promptu bez I/O.",
     "symbols": [
       "def build_priority_repair_prompt",
@@ -965,13 +968,14 @@
   },
   "src/services/test_stream_runner.py": {
     "rel_path": "src/services/test_stream_runner.py",
-    "mtime_ns": 1798463614337067000,
-    "size_bytes": 7338,
+    "mtime_ns": 1798466080958415300,
+    "size_bytes": 7352,
     "fp_header": "[V3|svc:C] | Streamované spúšťanie testov s priebežným hlásením progresu pre TestRunnerDialog.",
     "symbols": [
       "class _CancelTokenProtocol",
       "def _emit_line_progress",
       "def _prepare_streaming_args",
+      "def _resolve_venv_executable",
       "def _terminate",
       "def run_command_streaming"
     ]
@@ -998,8 +1002,8 @@
   },
   "src/services/wip_state_engine.py": {
     "rel_path": "src/services/wip_state_engine.py",
-    "mtime_ns": 1798457818934824200,
-    "size_bytes": 26818,
+    "mtime_ns": 1798465977104015100,
+    "size_bytes": 27386,
     "fp_header": "[V3|svc:C] | Čistý stavový automat pre Test-Gated WIP, návrhy vylepšení, RoundStats a validáciu dotazníka.",
     "symbols": [
       "def _extract_failed_files",
@@ -1007,8 +1011,10 @@
       "def _merge_file_notes",
       "def _merge_ideas",
       "def _merge_questions",
+      "def _merge_single_engine_task",
       "def _next_pending_repair",
       "def _next_stagnation_rounds",
+      "def _resolve_engine_verify_fields",
       "def _unique_task_id",
       "def _validate_choice_answer",
       "def _validate_yes_no_answer",
@@ -1052,8 +1058,8 @@
   },
   "src/utils/path_utils.py": {
     "rel_path": "src/utils/path_utils.py",
-    "mtime_ns": 1798446210051466900,
-    "size_bytes": 5882,
+    "mtime_ns": 1798466080885728900,
+    "size_bytes": 5852,
     "fp_header": "[V3|util:C] | Čistá normalizácia relatívnych ciest a ochrana proti path traversal bez I/O.",
     "symbols": [
       "def _has_drive_or_unc_prefix",
@@ -1124,8 +1130,8 @@
   },
   "src/workflows/pack_workflow.py": {
     "rel_path": "src/workflows/pack_workflow.py",
-    "mtime_ns": 1798460295093866100,
-    "size_bytes": 19819,
+    "mtime_ns": 1798465977023733500,
+    "size_bytes": 21170,
     "fp_header": "[V3|wf:C] | Zabalenie kontextu cez context_budgeter (7-krokový kontrakt, limity, binárne prílohy) a WipStateRepository.",
     "symbols": [
       "class BudgetEstimate",
@@ -1271,8 +1277,8 @@
   },
   "tests/test_audit_fixes.py": {
     "rel_path": "tests/test_audit_fixes.py",
-    "mtime_ns": 1798456521267396400,
-    "size_bytes": 17976,
+    "mtime_ns": 1798466323135897600,
+    "size_bytes": 18144,
     "fp_header": "[V3|test:C] | Deterministické unit testy overujúce všetky opravy z auditu projektu (krok 1).",
     "symbols": [
       "def _ensure_qapp",
@@ -1313,8 +1319,8 @@
   },
   "tests/test_block_parser.py": {
     "rel_path": "tests/test_block_parser.py",
-    "mtime_ns": 1798460075206922600,
-    "size_bytes": 15561,
+    "mtime_ns": 1798465670029545000,
+    "size_bytes": 16923,
     "fp_header": "[V3|test:C] | Unit testy pre bez-JSON blokový parser, JSON deltu a rozšírený patch_planner (Krok 4).",
     "symbols": [
       "def _make_response",
@@ -1327,6 +1333,8 @@
       "def test_outer_fence_strips_only_first_and_last_lines",
       "def test_outer_fence_with_prose_and_missing_closing_fence_is_truncated",
       "def test_outer_fence_with_surrounding_prose_and_inner_fence",
+      "def test_parse_header_rejects_invalid_round",
+      "def test_parse_header_tolerant_missing_or_formatted_attributes",
       "def test_parse_ignores_stray_backtick_fences_outside_blocks",
       "def test_parse_replace_write_delete_and_delta_defaults",
       "def test_patch_planner_encoding_bom_and_mixed_newlines",
@@ -1379,8 +1387,8 @@
   },
   "tests/test_domain.py": {
     "rel_path": "tests/test_domain.py",
-    "mtime_ns": 1798452385526778200,
-    "size_bytes": 7744,
+    "mtime_ns": 1798466080962604300,
+    "size_bytes": 7735,
     "fp_header": "[V3|dom:C] | Deterministické unit testy pokrývajúce Result, Enumy, konštanty a všetky doménové DTOs.",
     "symbols": [
       "def test_constants_and_default_paths",
@@ -1435,8 +1443,8 @@
   },
   "tests/test_gui_main_window_and_entry.py": {
     "rel_path": "tests/test_gui_main_window_and_entry.py",
-    "mtime_ns": 1798463755776579300,
-    "size_bytes": 9511,
+    "mtime_ns": 1798465670068247300,
+    "size_bytes": 9967,
     "fp_header": "[V3|test:C] | Unit testy 3-panelového MainWindowView, MainWindowController a vstupného bodu src/main.py.",
     "symbols": [
       "def _ensure_qapp",
@@ -1459,8 +1467,8 @@
   },
   "tests/test_gui_step2_dialogs_and_controller.py": {
     "rel_path": "tests/test_gui_step2_dialogs_and_controller.py",
-    "mtime_ns": 1798457208629816300,
-    "size_bytes": 9567,
+    "mtime_ns": 1798466213412484700,
+    "size_bytes": 9857,
     "fp_header": "[V3|test:C] | Cielené GUI testy pre dialóg Nastavenia, ikonové tlačidlá a radič hlavného okna.",
     "symbols": [
       "def _app",
@@ -1600,8 +1608,8 @@
   },
   "tests/test_repositories.py": {
     "rel_path": "tests/test_repositories.py",
-    "mtime_ns": 1798459453321636900,
-    "size_bytes": 13146,
+    "mtime_ns": 1798466080970942100,
+    "size_bytes": 13126,
     "fp_header": "[V3|test:C] | Deterministické jednotkové testy perzistenčnej vrstvy src/repositories s tmp_path.",
     "symbols": [
       "def test_app_state_repo_roundtrip_and_recent_projects",

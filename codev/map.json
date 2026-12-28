@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 144,
     "py_count": 113,
-    "total_loc": 24401,
+    "total_loc": 24405,
     "max_cc": 54,
     "avg_cc": 9.8
   },
@@ -1714,9 +1714,9 @@
     },
     "tests/test_audit_fixes.py": {
       "fp": "",
-      "loc": 516,
+      "loc": 520,
       "cc": 15,
-      "updated_at": "2026-12-28T12:16:34",
+      "updated_at": "2026-12-28T14:58:52",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
