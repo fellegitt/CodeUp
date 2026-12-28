@@ -1562,7 +1562,7 @@
       "fp": "",
       "loc": 294,
       "cc": 13,
-      "updated_at": "2026-12-28T09:31:44",
+      "updated_at": "2026-12-28T10:15:20",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",

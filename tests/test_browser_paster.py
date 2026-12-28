@@ -288,7 +288,7 @@ def test_confirm_and_open_next_prompt_always_repacks_fresh(monkeypatch) -> None:
     assert profile.url == "https://studio.example/"
 
     MainWindowController.confirm_and_open_next_prompt(fake_ctrl, '{"ID":"T-1","codev_task_status":"COMPLETED"}')
-    fake_ctrl.handle_pack.assert_called_once_with(audit_mode=False)
+    fake_ctrl.handle_pack.assert_called_once_with()
 
     MainWindowController.handle_retry_paste(fake_ctrl)
     assert fake_ctrl.handle_pack.call_count == 2
