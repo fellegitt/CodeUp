@@ -13,7 +13,21 @@ from src.gui.theme.app_icon import get_icon_path, load_app_icon
 from src.repositories.app_state_repo import AppStateRepository
 from src.repositories.project_fs_repo import ProjectFsRepository
 from src.services.command_runner import run_command
-from src.services.local_installer import InstallOptions, install_local, uninstall_local
+import pytest
+
+import installer.src.installer as gui_installer
+import src.services.local_installer as local_installer
+from src.domain.result import Result
+from src.services.local_installer import (
+    APP_ICON_REL_PATH,
+    InstallOptions,
+    ensure_app_icon,
+    get_desktop_shortcut_path,
+    get_start_menu_shortcut_path,
+    install_local,
+    resolve_app_icon_path,
+    uninstall_local,
+)
 
 
 def _ensure_qapp() -> QApplication:
@@ -117,3 +131,109 @@ def test_icon_and_root_launchers_integrity() -> None:
     assert icon_path.is_file()
     icon = load_app_icon()
     assert not icon.isNull()
+
+
+def test_canonical_icon_and_shortcut_paths_support_custom_names(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    assert APP_ICON_REL_PATH == "src/gui/icons/codeup_app.ico"
+    assert resolve_app_icon_path(tmp_path) == tmp_path / "src" / "gui" / "icons" / "codeup_app.ico"
+
+    custom_ico = tmp_path / "assets" / "custom.ico"
+    custom_ico.parent.mkdir(parents=True)
+    custom_ico.write_bytes(b"ICO")
+    assert resolve_app_icon_path(tmp_path, "assets/custom.ico") == custom_ico
+    assert resolve_app_icon_path(tmp_path, "assets/missing.ico") == tmp_path / APP_ICON_REL_PATH
+
+    generated_ico = ensure_app_icon(tmp_path)
+    assert generated_ico == tmp_path / APP_ICON_REL_PATH
+    assert generated_ico.is_file()
+
+    desktop_root = tmp_path / "Desktop"
+    programs_root = tmp_path / "AppData" / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+    monkeypatch.setattr(local_installer, "get_desktop_dir", lambda: desktop_root)
+    monkeypatch.setattr(local_installer, "get_start_menu_programs_dir", lambda: programs_root)
+
+    assert get_desktop_shortcut_path() == desktop_root / "CodeUp.lnk"
+    assert get_desktop_shortcut_path("Moja Skratka") == desktop_root / "Moja Skratka.lnk"
+    assert get_start_menu_shortcut_path() == programs_root / "CodeUp" / "CodeUp.lnk"
+    assert get_start_menu_shortcut_path("Moja Skratka.lnk") == programs_root / "CodeUp" / "Moja Skratka.lnk"
+    assert get_start_menu_shortcut_path("Moja Skratka", app_subdir=None) == programs_root / "Moja Skratka.lnk"
+
+
+def test_installer_and_local_installer_share_paths_and_uninstall_script(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    src_root = tmp_path / "source"
+    (src_root / "src").mkdir(parents=True)
+    (src_root / "config.json").write_text("{}", encoding="utf-8")
+    (src_root / "start.pyw").write_text("print('ok')\n", encoding="utf-8")
+
+    local_app_data = tmp_path / "LocalAppData"
+    desktop_root = tmp_path / "Desktop"
+    programs_root = tmp_path / "StartMenu" / "Programs"
+    monkeypatch.setenv("LOCALAPPDATA", str(local_app_data))
+    monkeypatch.setattr(local_installer, "get_desktop_dir", lambda: desktop_root)
+    monkeypatch.setattr(local_installer, "get_start_menu_programs_dir", lambda: programs_root)
+    monkeypatch.setattr(gui_installer, "get_desktop_shortcut_path", local_installer.get_desktop_shortcut_path)
+    monkeypatch.setattr(gui_installer, "get_start_menu_shortcut_path", local_installer.get_start_menu_shortcut_path)
+    monkeypatch.setattr(gui_installer, "get_start_menu_programs_dir", local_installer.get_start_menu_programs_dir)
+
+    cfg = {
+        "app_name": "CodeUp",
+        "app_version": "1.2.3",
+        "install_subdir": "CodeUp",
+        "entry_script": "start.pyw",
+        "shortcut_name": "CodeUp Custom.lnk",
+        "icon_path": APP_ICON_REL_PATH,
+    }
+    monkeypatch.setattr(gui_installer, "load_config", lambda: cfg)
+    monkeypatch.setattr(gui_installer, "_resolve_local_source_root", lambda _cfg: src_root)
+    monkeypatch.setattr(gui_installer.winreg, "CreateKey", lambda *_args: (_ for _ in ()).throw(OSError("skip reg")))
+
+    recorded_calls: list[tuple[Path, Path, Path | None]] = []
+
+    def _fake_create_shortcut(
+        shortcut_path: Path,
+        target_exe: Path,
+        arguments: str = "",
+        working_dir: Path | None = None,
+        icon_path: Path | None = None,
+        description: str = "",
+    ) -> Result[Path]:
+        del target_exe, arguments, working_dir, description
+        recorded_calls.append((shortcut_path, shortcut_path.parent, icon_path))
+        return Result.ok(shortcut_path)
+
+    monkeypatch.setattr(gui_installer, "_canonical_create_windows_shortcut", _fake_create_shortcut)
+
+    _pyw, run_script = gui_installer.execute_local_installation()
+    install_dir = local_app_data / "CodeUp"
+    expected_desktop = get_desktop_shortcut_path("CodeUp Custom.lnk")
+    expected_start_menu = get_start_menu_shortcut_path("CodeUp Custom.lnk")
+    expected_icon = resolve_app_icon_path(install_dir)
+
+    assert run_script == install_dir / "run.pyw"
+    assert expected_icon.is_file()
+    assert [item[0] for item in recorded_calls] == [expected_desktop, expected_start_menu]
+    assert all(item[2] == expected_icon for item in recorded_calls)
+
+    uninstall_bat = (install_dir / "uninstall.bat").read_text(encoding="utf-8")
+    assert str(expected_desktop) in uninstall_bat
+    assert str(expected_start_menu) in uninstall_bat
+    assert f'rd "{expected_start_menu.parent}"' in uninstall_bat
+
+
+def test_installer_create_windows_shortcut_raises_on_canonical_failure(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(
+        gui_installer,
+        "_canonical_create_windows_shortcut",
+        lambda **_kwargs: Result.fail("Chyba zástupcu", "SHORTCUT_FAILED"),
+    )
+    with pytest.raises(RuntimeError, match="Chyba zástupcu"):
+        gui_installer.create_windows_shortcut(tmp_path / "pythonw.exe", tmp_path / "CodeUp.lnk", "CodeUp")
