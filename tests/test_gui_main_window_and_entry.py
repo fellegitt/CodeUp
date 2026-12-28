@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
 
 from src.domain.models_patch import TestResult
 from src.domain.models_wip import (
@@ -62,10 +62,13 @@ def test_create_main_window_and_render_wip_questionnaire(tmp_path: Path) -> None
     finally:
         controller.shutdown()
         container.task_runner.shutdown(wait=True)
+        view.close()
+        view.deleteLater()
 
 
-def test_prepare_fix_prompt_and_controls(tmp_path: Path) -> None:
+def test_prepare_fix_prompt_and_controls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _ensure_qapp()
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args, **kwargs: QMessageBox.StandardButton.Ok)
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests" / "test_fail.py").write_text("def test_x(): assert False\n", encoding="utf-8")
 
@@ -115,6 +118,8 @@ def test_prepare_fix_prompt_and_controls(tmp_path: Path) -> None:
     finally:
         controller.shutdown()
         container.task_runner.shutdown(wait=True)
+        view.close()
+        view.deleteLater()
 
 
 def test_install_error_hooks_ingests_dump_and_closes_idempotently(tmp_path: Path) -> None:
