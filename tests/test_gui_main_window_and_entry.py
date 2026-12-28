@@ -7,7 +7,9 @@ import pytest
 
 pytest.importorskip("PySide6")
 
-from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
+from types import SimpleNamespace
+
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from src.domain.models_patch import TestResult
 from src.domain.models_wip import (
@@ -66,9 +68,8 @@ def test_create_main_window_and_render_wip_questionnaire(tmp_path: Path) -> None
         view.deleteLater()
 
 
-def test_prepare_fix_prompt_and_controls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_prepare_fix_prompt_and_controls(tmp_path: Path) -> None:
     _ensure_qapp()
-    monkeypatch.setattr(QMessageBox, "warning", lambda *args, **kwargs: QMessageBox.StandardButton.Ok)
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests" / "test_fail.py").write_text("def test_x(): assert False\n", encoding="utf-8")
 
@@ -142,3 +143,93 @@ def test_install_error_hooks_ingests_dump_and_closes_idempotently(tmp_path: Path
 
     assert sys.excepthook is prev_sys_hook
     assert threading.excepthook is prev_thread_hook
+
+
+def test_handle_open_settings_dialog_saves_accent_color_and_updates_view(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _ensure_qapp()
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "app.py").write_text("x = 1\n", encoding="utf-8")
+
+    container, view, controller = create_main_window(project_root=tmp_path)
+    try:
+        open_res = container.project_workflow.open_project()
+        assert open_res.is_ok
+        stored = open_res.unwrap().config
+        global_cfg = container.project_workflow.load_global_config().unwrap_or(None)
+
+        fake_payload = SimpleNamespace(
+            max_tokens_per_file=stored.profile.max_tokens_per_file,
+            max_files=stored.profile.max_files,
+            test_command=stored.profile.test_command,
+            lint_command=stored.profile.lint_command,
+            show_tooltips=stored.show_tooltips,
+            blacklist=stored.profile.blacklist,
+            gemini_url=stored.gemini_url,
+            ai_studio_url=stored.ai_studio_url,
+            platform=stored.profile.platform,
+            project_manifest=stored.profile.project_manifest,
+            project_sections=stored.profile.project_sections,
+            overrides=stored.profile.overrides,
+            global_config=global_cfg,
+            accent_color="#2563EB",
+        )
+
+        class _FakeSettingsDialog:
+            class DialogCode:
+                Accepted = 1
+
+            def __init__(self, _stored: object, global_config: object = None, parent: object = None) -> None:
+                self._payload = fake_payload
+
+            def exec(self) -> int:
+                return self.DialogCode.Accepted
+
+            def result_payload(self) -> SimpleNamespace:
+                return self._payload
+
+        theme_calls: list[str] = []
+        header_calls: list[tuple[str, str, str]] = []
+        recent_calls: list[tuple[tuple[str, ...], str, dict[str, str] | None]] = []
+        orig_apply_theme = view.apply_accent_theme
+        orig_set_header = view.set_project_header
+        orig_set_recent = view.set_recent_projects
+
+        def _spy_theme(accent_color: str) -> None:
+            theme_calls.append(accent_color)
+            orig_apply_theme(accent_color)
+
+        def _spy_header(name: str, platform: str, accent_color: str = "") -> None:
+            header_calls.append((name, platform, accent_color))
+            orig_set_header(name, platform, accent_color=accent_color)
+
+        def _spy_recent(
+            paths: tuple[str, ...],
+            current_path: str = "",
+            project_colors: dict[str, str] | None = None,
+        ) -> None:
+            recent_calls.append((tuple(paths), current_path, dict(project_colors) if project_colors else None))
+            orig_set_recent(paths, current_path=current_path, project_colors=project_colors)
+
+        monkeypatch.setattr("src.gui.main_window.events.SettingsDialog", _FakeSettingsDialog)
+        monkeypatch.setattr(view, "apply_accent_theme", _spy_theme)
+        monkeypatch.setattr(view, "set_project_header", _spy_header)
+        monkeypatch.setattr(view, "set_recent_projects", _spy_recent)
+
+        controller.handle_open_settings_dialog()
+
+        reloaded = container.project_workflow.load_config()
+        assert reloaded.is_ok
+        assert reloaded.unwrap().profile.accent_color == "#2563EB"
+        assert theme_calls == ["#2563EB"]
+        assert header_calls == [(stored.profile.name, stored.profile.platform.value, "#2563EB")]
+        assert len(recent_calls) == 1
+        assert recent_calls[0][2] is not None
+        assert recent_calls[0][2].get(stored.profile.root_path) == "#2563EB"
+    finally:
+        controller.shutdown()
+        container.task_runner.shutdown(wait=True)
+        view.close()
+        view.deleteLater()

@@ -422,11 +422,21 @@ class MainWindowController:
             project_sections=payload.project_sections,
             overrides=payload.overrides,
             global_config=payload.global_config,
+            accent_color=payload.accent_color,
         )
         if save_res.is_fail:
             self._show_error("Nastavenia", save_res.error or "Uloženie nastavení zlyhalo.")
             return
-        self._apply_blacklist_to_tree(save_res.unwrap().profile.blacklist)
+        saved_cfg = save_res.unwrap()
+        accent_color = saved_cfg.profile.accent_color
+        self.view.apply_accent_theme(accent_color)
+        self.view.set_project_header(
+            saved_cfg.profile.name,
+            saved_cfg.profile.platform.value,
+            accent_color=accent_color,
+        )
+        self._refresh_recent_projects_menu(saved_cfg.profile.root_path, accent_color)
+        self._apply_blacklist_to_tree(saved_cfg.profile.blacklist)
         self.view.set_tooltips_enabled(payload.show_tooltips)
         self._update_budget_meter()
         self.view.set_status_text("Nastavenia projektu a blacklist boli uložené.")
@@ -618,29 +628,33 @@ class MainWindowController:
         if startup_res.is_ok and startup_res.unwrap().has_issue:
             self._clipboard_scanner.stop()
             self._show_error("Neukončená transakcia", startup_res.unwrap().message)
-        rec = self.container.project_workflow.record_recent_project()
-        if rec.is_ok and rec.unwrap() is not None:
-            state = rec.unwrap()
-            assert state is not None
-            project_colors = {
-                path: (
-                    accent_color
-                    if path == res.config.profile.root_path
-                    else deterministic_project_accent(path)
-                )
-                for path in state.recent_projects
-            }
-            self.view.set_recent_projects(
-                state.recent_projects,
-                current_path=state.last_project_path,
-                project_colors=project_colors,
-            )
+        self._refresh_recent_projects_menu(res.config.profile.root_path, accent_color)
         shots = self.container.pack_workflow.list_screenshots().unwrap_or(())
         self.view.prompt_edit.set_screenshots(shots)
         wip_res = self.container.loop_workflow.load_wip_engine_state()
         if wip_res.is_ok:
             self._update_wip_badge(wip_res.unwrap())
         self.view.set_status_text(f"Projekt {res.config.profile.name} pripravený.")
+
+    def _refresh_recent_projects_menu(self, root_path: str, accent_color: str) -> None:
+        rec = self.container.project_workflow.record_recent_project()
+        if rec.is_fail or rec.unwrap() is None:
+            return
+        state = rec.unwrap()
+        assert state is not None
+        project_colors = {
+            path: (
+                accent_color
+                if path == root_path
+                else deterministic_project_accent(path)
+            )
+            for path in state.recent_projects
+        }
+        self.view.set_recent_projects(
+            state.recent_projects,
+            current_path=state.last_project_path,
+            project_colors=project_colors,
+        )
 
     def _apply_refresh_result(self, res: ProjectMapSnapshot) -> None:
         self._apply_map_snapshot([e.rel_path for e in res.entries], preserve_checked=True)
