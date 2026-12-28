@@ -16,8 +16,8 @@ from src.domain.models_wip import (
     QuestionItem,
     QuestionOption,
     Questionnaire,
+    RoundStats,
     VerifyReport,
-    WipRoundStats as RoundStats,
     WipState,
     WipTask,
 )
