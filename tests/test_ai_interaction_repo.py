@@ -396,7 +396,6 @@ def test_events_controller_logs_send_and_receive_phases(tmp_path: Path, monkeypa
                 total_attachments=1,
             ),
             written_paths=(out_file,),
-            prompt_text="Uprav modul",
             selected_files=("src/app.py",),
             screenshot_paths=(),
         )
