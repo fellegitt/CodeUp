@@ -4,9 +4,9 @@
   "stats": {
     "files_count": 135,
     "py_count": 110,
-    "total_loc": 23615,
+    "total_loc": 23582,
     "max_cc": 54,
-    "avg_cc": 10.21
+    "avg_cc": 10.17
   },
   "files": {
     ".gitignore": {
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T13:30:07"
+      "updated_at": "2026-12-28T13:33:27"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -329,7 +329,6 @@
         "tests/test_browser_paster.py",
         "tests/test_domain.py",
         "tests/test_gui_components_and_dialogs.py",
-        "tests/test_gui_main_window_and_entry.py",
         "tests/test_gui_smoke.py",
         "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_loop_workflow.py",
@@ -1813,11 +1812,10 @@
     },
     "tests/test_gui_main_window_and_entry.py": {
       "fp": "",
-      "loc": 172,
-      "cc": 27,
-      "updated_at": "2026-12-28T13:30:07",
+      "loc": 139,
+      "cc": 23,
+      "updated_at": "2026-12-28T13:33:27",
       "imports": [
-        "src/domain/enums.py",
         "src/domain/models_patch.py",
         "src/domain/models_wip.py",
         "src/main.py",

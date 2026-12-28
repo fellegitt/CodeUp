@@ -9,17 +9,12 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QApplication, QPushButton
 
-from src.domain.enums import ImprovementCategory, QuestionType, WipStatus
 from src.domain.models_patch import TestResult
 from src.domain.models_wip import (
-    ImprovementProposal,
-    QuestionItem,
-    QuestionOption,
-    Questionnaire,
     RoundStats,
     VerifyReport,
+    WipEngineState,
     WipState,
-    WipTask,
 )
 import sys
 import threading
@@ -49,42 +44,21 @@ def test_create_main_window_and_render_wip_questionnaire(tmp_path: Path) -> None
         assert view.pack_btn.toolTip() == ""
         view.set_tooltips_enabled(True)
 
-        controller._update_wip_ui(WipState(), increment_round=False)
-        assert "Kolo #1" in view.wip_panel.stats_label.text()
+        controller._update_wip_badge(WipEngineState())
+        assert view.wip_badge_label.text() == "0"
 
-        task = WipTask(task_id="t1", title="Pridať strom", status=WipStatus.IN_PROGRESS, files=("src/app.py",), priority=2)
-        prop = ImprovementProposal(
-            proposal_id="p1",
-            title="Zrýchliť štart",
-            description="Optimalizovať načítanie.",
-            category=ImprovementCategory.UI_UX,
-        )
-        q = Questionnaire(
-            questionnaire_id="q1",
-            title="Upresnenie",
-            questions=(
-                QuestionItem(
-                    question_id="q_item",
-                    prompt="Použiť cache?",
-                    question_type=QuestionType.SINGLE_CHOICE,
-                    options=(QuestionOption(option_id="o1", label="Áno"),),
-                ),
-            ),
-        )
-        view.render_wip_tasks((task,))
-        view.render_proposals((prop,))
-        view.render_questionnaire(q)
-        assert view.center_tabs.currentWidget() is view.questionnaire_panel
+        view.set_wip_badge(2, 1)
+        assert view.wip_badge_label.text() == "2 (1!)"
+        assert view.wip_badge_label.property("failed") == "true"
 
-        view.center_tabs.setCurrentWidget(view.wip_panel)
-        view.render_questionnaire(q)
-        assert view.center_tabs.currentWidget() is view.wip_panel
+        view.set_wip_badge(1, 0)
+        assert view.wip_badge_label.text() == "1"
+        assert view.wip_badge_label.property("failed") == "false"
 
-        assert view.wip_list.count() == 1
-        assert view.proposals_list.count() == 1
-        answers, _global_comment = view.collect_questionnaire_answers()
-        assert len(answers) == 1
-        assert answers[0].question_id == "q_item"
+        view.show_auto_continue_banner(3)
+        assert "3 s" in view.auto_continue_label.text()
+        view.hide_auto_continue_banner()
+        assert view.auto_continue_banner.isVisible() is False
     finally:
         controller.shutdown()
         container.task_runner.shutdown(wait=True)
@@ -110,17 +84,15 @@ def test_prepare_fix_prompt_and_controls(tmp_path: Path) -> None:
         controller.handle_prepare_fix_prompt()
         assert view.file_tree.checked_files() == ("tests/test_fail.py",)
         assert "AssertionError" in view.prompt_edit.toPlainText()
-        assert view.include_overview_check.isChecked() is True
+        assert view.copy_as_text_check.isChecked() is False
 
-        nav_events: list[int] = []
         sidebar_events: list[bool] = []
-        view.signals.navigation_changed.connect(nav_events.append)
         view.signals.sidebar_toggled.connect(sidebar_events.append)
-        view.nav_wip_btn.click()
-        assert nav_events == [1]
-        assert view.center_tabs.currentWidget() is view.wip_panel
         view.right_sidebar.toggle()
-        assert sidebar_events == [False]
+        assert sidebar_events == [True]
+        assert view.toggle_files_btn.isChecked() is True
+        view.right_sidebar.toggle()
+        assert sidebar_events == [True, False]
 
         controller.handle_screenshot_pasted(b"\x89PNG\r\n\x1a\n", "test_shot.png")
         assert len(view.prompt_edit.screenshots()) == 1
@@ -128,21 +100,16 @@ def test_prepare_fix_prompt_and_controls(tmp_path: Path) -> None:
         assert view.prompt_edit.screenshots() == ()
 
         assert view.findChildren(QPushButton) == []
-        assert view.nav_prompt_btn.text() == ""
-        assert view.nav_wip_btn.text() == ""
-        assert view.nav_questionnaire_btn.text() == ""
-        assert view.nav_prompt_btn.toolTip() != ""
         assert view.prompt_target_combo.itemText(0) == "Gemini"
         assert view.prompt_target_combo.itemText(1) == "AI Studio"
         action_texts = [a.text() for a in view.file_menu.actions() if not a.isSeparator()]
-        assert "Projekt" in action_texts
-        assert "Inštrukcie" in action_texts
+        assert "Vytvoriť projekt..." in action_texts
+        assert "Otvoriť projekt..." in action_texts
+        assert "Naposledy otvorené projekty" in action_texts
+        assert "Obnoviť mapu projektu" in action_texts
+        assert "WIP úlohy..." in action_texts
         assert "Nastavenia..." in action_texts
-        proj_texts = [a.text() for a in view.project_menu.actions()]
-        assert "Vytvoriť projekt..." in proj_texts
-        assert "Otvoriť projekt..." in proj_texts
-        assert "Naposledy otvorené projekty" in proj_texts
-        assert view.pack_btn.text() == ""
+        assert view.pack_btn.text() == "Štart"
         assert view.clipboard_scan_btn.isCheckable() is True
         assert view.clipboard_scan_btn.isChecked() is False
     finally:
