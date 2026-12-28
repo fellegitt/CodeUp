@@ -80,6 +80,17 @@ class Win32AdapterProtocol(Protocol):
     def send_ctrl_v(self) -> bool: ...
 
 
+class _MOUSEINPUT(ctypes.Structure):
+    _fields_ = [
+        ("dx", ctypes.c_long),
+        ("dy", ctypes.c_long),
+        ("mouseData", ctypes.c_ulong),
+        ("dwFlags", ctypes.c_ulong),
+        ("time", ctypes.c_ulong),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+
 class _KEYBDINPUT(ctypes.Structure):
     _fields_ = [
         ("wVk", ctypes.c_ushort),
@@ -91,11 +102,26 @@ class _KEYBDINPUT(ctypes.Structure):
 
 
 class _INPUTUNION(ctypes.Union):
-    _fields_ = [("ki", _KEYBDINPUT)]
+    _fields_ = [("mi", _MOUSEINPUT), ("ki", _KEYBDINPUT)]
 
 
 class _INPUT(ctypes.Structure):
     _fields_ = [("type", ctypes.c_ulong), ("union", _INPUTUNION)]
+
+
+def _load_user32() -> ctypes.WinDLL:
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.GetForegroundWindow.argtypes = []
+    user32.GetForegroundWindow.restype = ctypes.c_void_p
+    user32.GetWindowTextLengthW.argtypes = [ctypes.c_void_p]
+    user32.GetWindowTextLengthW.restype = ctypes.c_int
+    user32.GetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int]
+    user32.GetWindowTextW.restype = ctypes.c_int
+    user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+    user32.GetAsyncKeyState.restype = ctypes.c_short
+    user32.SendInput.argtypes = [ctypes.c_uint, ctypes.POINTER(_INPUT), ctypes.c_int]
+    user32.SendInput.restype = ctypes.c_uint
+    return user32
 
 
 class Win32BrowserAdapter:
@@ -107,8 +133,8 @@ class Win32BrowserAdapter:
     def get_foreground_window(self) -> tuple[int, str]:
         if not self.is_available():
             return (0, "")
-        user32 = ctypes.WinDLL("user32", use_last_error=True)
-        hwnd = int(user32.GetForegroundWindow())
+        user32 = _load_user32()
+        hwnd = int(user32.GetForegroundWindow() or 0)
         if hwnd == 0:
             return (0, "")
         length = int(user32.GetWindowTextLengthW(hwnd))
@@ -121,13 +147,13 @@ class Win32BrowserAdapter:
     def are_modifiers_pressed(self) -> bool:
         if not self.is_available():
             return False
-        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32 = _load_user32()
         return any((int(user32.GetAsyncKeyState(vk)) & 0x8000) != 0 for vk in _MODIFIER_VKS)
 
     def send_ctrl_v(self) -> bool:
         if not self.is_available():
             return False
-        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32 = _load_user32()
         events = (
             _INPUT(type=_INPUT_KEYBOARD, union=_INPUTUNION(ki=_KEYBDINPUT(_VK_CONTROL, 0, 0, 0, 0))),
             _INPUT(type=_INPUT_KEYBOARD, union=_INPUTUNION(ki=_KEYBDINPUT(_VK_V, 0, 0, 0, 0))),
@@ -135,7 +161,7 @@ class Win32BrowserAdapter:
             _INPUT(type=_INPUT_KEYBOARD, union=_INPUTUNION(ki=_KEYBDINPUT(_VK_CONTROL, 0, _KEYEVENTF_KEYUP, 0, 0))),
         )
         arr = (_INPUT * len(events))(*events)
-        sent = int(user32.SendInput(len(events), ctypes.byref(arr), ctypes.sizeof(_INPUT)))
+        sent = int(user32.SendInput(len(events), ctypes.cast(arr, ctypes.POINTER(_INPUT)), ctypes.sizeof(_INPUT)))
         return sent == len(events)
 
 

@@ -17,6 +17,7 @@ root/
   map_cache.json
   project.json
   prompt.txt
+  wip.json
   wip.txt
   wip_state.json
   backups/
@@ -35,8 +36,6 @@ root/
      ba52e3fe42f2644fdf3227566391ca6daad704e7bd9da632a3c864625ebe7f3b.bak
      bc37d034bad564583790a46f19d807abfe519c5671395fd494d8cce506c42947.bak
      e8b7fc6664086efaaee012a6e557a1937e5772b0da19ca1d25252ce99feae388.bak
-  screenshots/
-   screenshot_20261228_140244_b9ce.webp
  docs/
   OVERVIEW.md
  installer/
