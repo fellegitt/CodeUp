@@ -72,3 +72,22 @@
 - Ponechať Strangler bez zapojenia do GUI: Áno
 - Rozšíriť tests/test_response_and_patch.py v ďalšom kole: Áno
 - Poznámka: -
+
+## Stav kroku (Krok 5 – dokončený bokom)
+- Krok 5: Nový WIP engine, Test-Gated done, perzistencia session/round a `wip_compiler` (bokom, bez zásahu do existujúceho GUI).
+- Hotové zmeny:
+  - `src/domain/enums.py`: pridaný `WipTaskStatus` (`pending`, `in_progress`, `awaiting_test`, `test_failed`, `blocked`, `done`).
+  - `src/domain/constants.py`: pridané `WIP_STATE_PATH`, `WIP_TXT_PATH`, `WIP_MAX_TOKENS` (30000), `MAX_STAGNATION_ROUNDS` (2), `MAX_CONSECUTIVE_NEED_FILES_ROUNDS` (2), `STAGNATION_LOCK_MARKER`.
+  - `src/domain/models_wip.py`: pridané nemenné DTO (`@dataclass(frozen=True, slots=True)`): `WipEngineTask`, `WipFileNote`, `WipQuestion`, `WipIdea`, `WipCompactionRecord`, `WipEngineState`, `WipRoundOutcome`.
+  - `src/services/wip_compiler.py`: vytvorený kompilátor `.codeup/wip.txt` (EN hlavičky, SK obsah, `STAGNATION_LOCK` na začiatku po 2 kolách stagnácie) a deterministická lokálna kompakcia pri prekročení 30 000 tokenov s výstupom `wip_compaction`.
+  - `src/services/wip_state_engine.py`: pridané `evaluate_test_gated_status`, `manually_close_awaiting_test`, `apply_engine_round`, anti-stagnácia, limit 2 `need_files` kôl po sebe a blokovanie duplicitného `session:round` proti perzistovanému `applied_rounds`.
+  - `src/repositories/wip_repo.py`: pridaná serializácia/deserializácia a `WipStateRepository` pre atomické ukladanie/načítanie `.codeup/wip_state.json` a `.codeup/wip.txt`.
+  - `src/utils/json_utils.py`: spresnený `#FP:` komentár (súbor nebol pre Krok 5 potrebný).
+  - `tests/test_wip_engine_v2.py`: deterministické unit testy pre všetky scenáre Kroku 5 z `plan.md`.
+- Poznámka: vývojový `root/wip.md` ostáva striktne oddelený od produkčných `.codeup/wip_state.json` a `.codeup/wip.txt`.
+
+### Post-commit odpovede (2026-12-28 09:42:45)
+- Test-Gated done bez testov -> awaiting_test: Áno
+- Anti-stagnácia + STAGNATION_LOCK po 2 kolách: Áno
+- Oddelenie wip.md od .codeup/wip_state.json a .codeup/wip.txt: Áno
+- Poznámka: -

@@ -78,3 +78,14 @@ class IdeaCategory(StrEnum):
     UX = "UX"
     STABILITA = "STABILITA"
     INE = "INE"
+
+
+class WipTaskStatus(StrEnum):
+    """Stavy úlohy v novom WIP engine (.codeup/wip_state.json)."""
+
+    PENDING = "pending"
+    IN_PROGRESS = "in_progress"
+    AWAITING_TEST = "awaiting_test"
+    TEST_FAILED = "test_failed"
+    BLOCKED = "blocked"
+    DONE = "done"

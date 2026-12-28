@@ -1,5 +1,5 @@
 from __future__ import annotations
-#FP: [V3|util:C] | Bezpečná extrakcia a parsovanie JSON objektov z textu a 3+/4+ backtick blokov.
+#FP: [V3|util:C] | Extrakcia a parsovanie JSON z textu/backtick blokov; nezabezpečuje atomický zápis ani schému wip_state.json.
 
 import json
 import re
