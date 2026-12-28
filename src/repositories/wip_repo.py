@@ -109,9 +109,18 @@ def _deser_task(raw: Any) -> WipTask:
 
 def _ser_stats(s: RoundStats) -> dict[str, Any]:
     return {
-        "round_number": s.round_number, "prompt_tokens": s.prompt_tokens, "response_tokens": s.response_tokens,
-        "attached_files_count": s.attached_files_count, "wasted_files": list(s.wasted_files),
-        "duration_sec": s.duration_sec, "succeeded": s.succeeded,
+        "round_number": s.round_number,
+        "prompt_tokens": s.prompt_tokens,
+        "response_tokens": s.response_tokens,
+        "attached_files_count": s.attached_files_count,
+        "wasted_files": list(s.wasted_files),
+        "duration_sec": s.duration_sec,
+        "succeeded": s.succeeded,
+        "done_count": s.done_count,
+        "failed_count": s.failed_count,
+        "added_count": s.added_count,
+        "auto_tech_count": s.auto_tech_count,
+        "active_count": s.active_count,
     }
 
 
@@ -125,6 +134,11 @@ def _deser_stats(raw: Any) -> RoundStats:
         wasted_files=_as_str_tuple(d.get("wasted_files"), "wasted_files"),
         duration_sec=_as_float(d.get("duration_sec"), "duration_sec"),
         succeeded=_as_bool(d.get("succeeded"), "succeeded", True),
+        done_count=_as_int(d.get("done_count"), "done_count"),
+        failed_count=_as_int(d.get("failed_count"), "failed_count"),
+        added_count=_as_int(d.get("added_count"), "added_count"),
+        auto_tech_count=_as_int(d.get("auto_tech_count"), "auto_tech_count"),
+        active_count=_as_int(d.get("active_count"), "active_count"),
     )
 
 

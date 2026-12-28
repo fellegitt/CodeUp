@@ -1,6 +1,6 @@
 from __future__ import annotations
 #FP: [V3|svc:C] | Čistý stavový automat pre Test-Gated WIP, návrhy vylepšení, RoundStats a validáciu dotazníka.
-#FD: id=svc.wip_state_engine | triggers=request_task_completion,apply_verify_report,apply_improvement_proposals | inputs=WipState,VerifyReport,ImprovementProposal | outputs=WipState,WipRoundStats
+#FD: id=svc.wip_state_engine | triggers=request_task_completion,apply_verify_report,apply_improvement_proposals | inputs=WipState,VerifyReport,ImprovementProposal | outputs=WipState,RoundStats
 #FD: id=svc.wip_state_engine.ui | triggers=approve_proposal,reject_proposal,toggle_task_priority,clear_completed_tasks,save_questionnaire_answers | inputs=WipState,Questionnaire,QuestionAnswerInput | outputs=Result[WipState]
 
 from collections.abc import Sequence
@@ -20,6 +20,7 @@ from src.domain.models_wip import (
     QuestionItem,
     Questionnaire,
     QuestionnaireSubmission,
+    RoundStats,
     VerifyReport,
     WipEngineState,
     WipEngineTask,
@@ -27,7 +28,6 @@ from src.domain.models_wip import (
     WipIdea,
     WipQuestion,
     WipRoundOutcome,
-    WipRoundStats,
     WipState,
     WipTask,
     is_high_priority,
@@ -202,16 +202,30 @@ def advance_round(state: WipState) -> WipState:
 
 
 def compute_round_stats(
-    previous_state: WipState, current_state: WipState, round_number: int | None = None
-) -> WipRoundStats:
-    """Čisto vypočíta WipRoundStats porovnaním predchádzajúceho a aktuálneho WIP stavu."""
+    previous_state: WipState,
+    current_state: WipState,
+    round_number: int | None = None,
+    *,
+    duration_sec: float = 0.0,
+    succeeded: bool = True,
+) -> RoundStats:
+    """Čisto vypočíta RoundStats porovnaním predchádzajúceho a aktuálneho WIP stavu."""
     prev_map = {task.task_id: task for task in previous_state.tasks}
     done = sum(1 for t in current_state.tasks if t.status == WipStatus.DONE and (t.task_id not in prev_map or prev_map[t.task_id].status != WipStatus.DONE))
     failed = sum(1 for t in current_state.tasks if t.status == WipStatus.TEST_FAILED and (t.task_id not in prev_map or prev_map[t.task_id].status != WipStatus.TEST_FAILED))
     added = [t for t in current_state.tasks if t.task_id not in prev_map]
     auto_tech = sum(1 for t in added if t.title.startswith(TECH_TASK_PREFIX))
     active = sum(1 for t in current_state.tasks if t.status != WipStatus.DONE)
-    return WipRoundStats(round_number if round_number is not None else current_state.round_number, done, failed, len(added), auto_tech, active)
+    return RoundStats(
+        round_number=round_number if round_number is not None else current_state.round_number,
+        duration_sec=duration_sec,
+        succeeded=succeeded,
+        done_count=done,
+        failed_count=failed,
+        added_count=len(added),
+        auto_tech_count=auto_tech,
+        active_count=active,
+    )
 
 
 def _validate_choice_answer(question: QuestionItem, answer: QuestionAnswerInput) -> Result[QuestionAnswerInput]:

@@ -525,7 +525,9 @@ class MainWindowController:
         def _calc(token: CancelToken) -> Result[tuple[int, int, str, str]]:
             if token.is_cancelled:
                 return Result.fail("Výpočet tokenov zrušený.", "CANCELLED")
-            used_tokens, limit_tokens = self.container.pack_workflow.estimate_budget(prompt_text, selected)
+            estimate = self.container.pack_workflow.estimate_budget(prompt_text, selected)
+            used_tokens = estimate.used_tokens
+            limit_tokens = estimate.max_tokens
             exceeds_limit = limit_tokens > 0 and used_tokens > limit_tokens
             near_limit = limit_tokens > 0 and used_tokens >= int(limit_tokens * 0.8)
             level = "danger" if exceeds_limit else ("warning" if near_limit else "normal")
@@ -697,8 +699,8 @@ class MainWindowController:
             if decision is not None:
                 if decision.answers or decision.idea_decisions:
                     save_res = self.container.loop_workflow.apply_turn_review_decisions(
-                        tuple((ans.question_id, tuple(ans.values), ans.comment) for ans in decision.answers),
-                        tuple((item.idea_id, item.action, item.reason) for item in decision.idea_decisions),
+                        decision.answers,
+                        decision.idea_decisions,
                     )
                     if save_res.is_ok:
                         self._update_wip_badge(save_res.unwrap())

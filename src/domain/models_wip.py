@@ -50,7 +50,7 @@ class WipTask:
 
 @dataclass(frozen=True, slots=True)
 class RoundStats:
-    """Štatistiky jedného kola spracovania AI odpovede."""
+    """Zjednotené štatistiky jedného kola spracovania AI odpovede a WIP stavu."""
 
     round_number: int
     prompt_tokens: int = 0
@@ -59,6 +59,11 @@ class RoundStats:
     wasted_files: tuple[str, ...] = ()
     duration_sec: float = 0.0
     succeeded: bool = True
+    done_count: int = 0
+    failed_count: int = 0
+    added_count: int = 0
+    auto_tech_count: int = 0
+    active_count: int = 0
 
     def __post_init__(self) -> None:
         if self.round_number < 1:
@@ -69,6 +74,9 @@ class RoundStats:
             raise ValueError("attached_files_count nesmie byť záporný.")
         if self.duration_sec < 0.0:
             raise ValueError("duration_sec nesmie byť záporný.")
+        counts = (self.done_count, self.failed_count, self.added_count, self.auto_tech_count, self.active_count)
+        if any(count < 0 for count in counts):
+            raise ValueError("Počítadlá RoundStats nesmú byť záporné.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,25 +205,6 @@ class VerifyReport:
     def passed(self) -> bool:
         """Vráti True, ak testy skončili úspešne s exit kódom 0."""
         return self.exit_code == 0
-
-
-@dataclass(frozen=True, slots=True)
-class WipRoundStats:
-    """Štatistiky jedného kola spracovania WIP stavu."""
-
-    round_number: int
-    done_count: int = 0
-    failed_count: int = 0
-    added_count: int = 0
-    auto_tech_count: int = 0
-    active_count: int = 0
-
-    def __post_init__(self) -> None:
-        if self.round_number < 1:
-            raise ValueError("round_number musí byť aspoň 1.")
-        counts = (self.done_count, self.failed_count, self.added_count, self.auto_tech_count, self.active_count)
-        if any(count < 0 for count in counts):
-            raise ValueError("Počítadlá WipRoundStats nesmú byť záporné.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -378,6 +367,24 @@ class WipEngineState:
     @property
     def is_stagnation_locked(self) -> bool:
         return self.stagnation_rounds >= MAX_STAGNATION_ROUNDS
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewQuestionAnswer:
+    """Odpoveď používateľa na otázku AI z dialógu revízie kola."""
+
+    question_id: str
+    values: tuple[str, ...] = ()
+    comment: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewIdeaDecision:
+    """Rozhodnutie používateľa k nápadu AI z dialógu revízie kola."""
+
+    idea_id: str
+    action: str  # approve | priority | reject | skip
+    reason: str = ""
 
 
 @dataclass(frozen=True, slots=True)

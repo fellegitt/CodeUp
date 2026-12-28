@@ -7,7 +7,579 @@ Pri kontrole importov boli zistené nasledujúce chyby:
 - Súbor `tests/test_gui_smoke.py:24`: Lokálny modul 'src.gui.dialogs.rules_editor' neexistuje na disku. (modul `src.gui.dialogs.rules_editor`)
 - Súbor `tests/test_project_detector_and_mapper.py:9`: Lokálny modul 'src.services.overview_generator' neexistuje na disku. (modul `src.services.overview_generator`)
 
+## Runtime chyby importov:
+- Modul `src.bootstrap` (src/bootstrap.py): cannot import name 'WipRoundStats' from 'src.domain.models_wip' (D:\Dev\CodeUp\src\domain\models_wip.py)
+```
+Traceback (most recent call last):
+  File "<string>", line 6, in <module>
+    importlib.import_module(m)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Users\tibor.PC\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py", line 88, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1398, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1371, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1342, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 938, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 759, in exec_module
+  File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
+  File "D:\Dev\CodeUp\src\bootstrap.py", line 22, in <module>
+    from src.workflows.wip_workflow import WipWorkflow
+  File "D:\Dev\CodeUp\src\workflows\wip_workflow.py", line 10, in <module>
+    from src.domain.models_wip import (
+    ...<8 lines>...
+    )
+ImportError: cannot import name 'WipRoundStats' from 'src.domain.models_wip' (D:\Dev\CodeUp\src\domain\models_wip.py)
+```
+- Modul `src.main` (src/main.py): cannot import name 'WipRoundStats' from 'src.domain.models_wip' (D:\Dev\CodeUp\src\domain\models_wip.py)
+```
+Traceback (most recent call last):
+  File "<string>", line 6, in <module>
+    importlib.import_module(m)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Users\tibor.PC\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py", line 88, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1398, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1371, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1342, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 938, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 759, in exec_module
+  File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
+  File "D:\Dev\CodeUp\src\main.py", line 12, in <module>
+    from src.bootstrap import AppContainer, build_app_container
+  File "D:\Dev\CodeUp\src\bootstrap.py", line 22, in <module>
+    from src.workflows.wip_workflow import WipWorkflow
+  File "D:\Dev\CodeUp\src\workflows\wip_workflow.py", line 10, in <module>
+    from src.domain.models_wip import (
+    ...<8 lines>...
+    )
+ImportError: cannot import name 'WipRoundStats' from 'src.domain.models_wip' (D:\Dev\CodeUp\src\domain\models_wip.py)
+```
+- Modul `src.gui.components.wip_card_panel` (src/gui/components/wip_card_panel.py): cannot import name 'WipRoundStats' from 'src.domain.models_wip' (D:\Dev\CodeUp\src\domain\models_wip.py)
+```
+Traceback (most recent call last):
+  File "<string>", line 6, in <module>
+    importlib.import_module(m)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Users\tibor.PC\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py", line 88, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1398, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1371, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1342, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 938, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 759, in exec_module
+  File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
+  File "D:\Dev\CodeUp\src\gui\components\wip_card_panel.py", line 20, in <module>
+    from src.domain.models_wip import (
+    ...<5 lines>...
+    )
+ImportError: cannot import name 'WipRoundStats' from 'src.domain.models_wip' (D:\Dev\CodeUp\src\domain\models_wip.py)
+```
+- Modul `src.gui.main_window.events` (src/gui/main_window/events.py): cannot import name 'WipRoundStats' from 'src.domain.models_wip' (D:\Dev\CodeUp\src\domain\models_wip.py)
+```
+Traceback (most recent call last):
+  File "<string>", line 6, in <module>
+    importlib.import_module(m)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Users\tibor.PC\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py", line 88, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1398, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1371, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1342, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 938, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 759, in exec_module
+  File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
+  File "D:\Dev\CodeUp\src\gui\main_window\events.py", line 13, in <module>
+    from src.bootstrap import AppContainer, build_app_container
+  File "D:\Dev\CodeUp\src\bootstrap.py", line 22, in <module>
+    from src.workflows.wip_workflow import WipWorkflow
+  File "D:\Dev\CodeUp\src\workflows\wip_workflow.py", line 10, in <module>
+    from src.domain.models_wip import (
+    ...<8 lines>...
+    )
+ImportError: cannot import name 'WipRoundStats' from 'src.domain.models_wip' (D:\Dev\CodeUp\src\domain\models_wip.py)
+```
+- Modul `src.workflows.wip_workflow` (src/workflows/wip_workflow.py): cannot import name 'WipRoundStats' from 'src.domain.models_wip' (D:\Dev\CodeUp\src\domain\models_wip.py)
+```
+Traceback (most recent call last):
+  File "<string>", line 6, in <module>
+    importlib.import_module(m)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Users\tibor.PC\AppData\Local\Programs\Python\Python314\Lib\importlib\__init__.py", line 88, in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen importlib._bootstrap>", line 1398, in _gcd_import
+  File "<frozen importlib._bootstrap>", line 1371, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1342, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 938, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 759, in exec_module
+  File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
+  File "D:\Dev\CodeUp\src\workflows\wip_workflow.py", line 10, in <module>
+    from src.domain.models_wip import (
+    ...<8 lines>...
+    )
+ImportError: cannot import name 'WipRoundStats' from 'src.domain.models_wip' (D:\Dev\CodeUp\src\domain\models_wip.py)
+```
+
 ## Skeletony dotknutých súborov (importy a signatúry):
+
+### src/bootstrap.py (skeleton)
+```python
+from __future__ import annotations
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from src.background.task_runner import BackgroundTaskRunner
+from src.repositories.app_state_repo import AppStateRepository, default_app_state_path
+from src.repositories.config_repo import ConfigRepository
+from src.repositories.global_config_repo import GlobalConfigRepository
+from src.repositories.history_repo import HistoryRepository
+from src.repositories.map_repo import MapRepository
+from src.repositories.project_fs_repo import ProjectFsRepository
+from src.repositories.rules_repo import RulesRepository
+from src.repositories.wip_repo import WipRepository, WipStateRepository
+from src.services.command_runner import run_commands
+from src.workflows.loop_workflow import LoopWorkflow
+from src.workflows.pack_workflow import PackWorkflow
+from src.workflows.project_workflow import ProjectWorkflow, regenerate_map
+from src.workflows.verify_workflow import VerifyWorkflow, build_verify_commands
+from src.workflows.wip_workflow import WipWorkflow
+
+@dataclass(frozen=True, slots=True)
+class AppContainer:
+    """Nemenný kontajner so zapojenými závislosťami bezhlavého jadra CodeUp."""
+    project_root: Path
+    config_repo: ConfigRepository
+    map_repo: MapRepository
+    rules_repo: RulesRepository
+    wip_repo: WipRepository
+    wip_state_repo: WipStateRepository
+    history_repo: HistoryRepository
+    fs_repo: ProjectFsRepository
+    task_runner: BackgroundTaskRunner
+    project_workflow: ProjectWorkflow
+    wip_workflow: WipWorkflow
+    pack_workflow: PackWorkflow
+    loop_workflow: LoopWorkflow
+    verify_workflow: VerifyWorkflow
+    app_state_repo: AppStateRepository | None = None
+    global_config_repo: GlobalConfigRepository | None = None
+
+def _build_loop_commands(config_repo: ConfigRepository, targets: Sequence[str], _level: str) -> tuple[tuple[str, ...], ...]:
+    pass
+
+def build_app_container(project_root: Path | str, app_root: Path | str | None=None, app_state_path: Path | str | None=None) -> AppContainer:
+    """Vytvorí a prepojí konkrétne inštancie jadra do AppContainer."""
+    pass
+```
+
+
+### src/gui/components/wip_card_panel.py (skeleton)
+```python
+from __future__ import annotations
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QToolButton, QVBoxLayout, QWidget
+from src.gui.theme.icons import get_icon
+from src.domain.enums import ImprovementCategory, WipStatus
+from src.domain.models_wip import PRIORITY_PREFIX, ImprovementProposal, WipRoundStats, WipTask, is_high_priority
+from src.gui.theme.stylesheet import apply_tooltip
+_VISIBLE_PROPOSAL_CATEGORIES = frozenset({ImprovementCategory.UI_UX, ImprovementCategory.WORKFLOW, ImprovementCategory.SIMPLICITY})
+
+def _task_sort_key(task: WipTask) -> tuple[int, int, int]:
+    pass
+
+def _build_task_tooltip(task: WipTask) -> str:
+    pass
+
+class ProposalRowWidget(QWidget):
+    """Dedikovaný widget jedného riadku návrhu vylepšenia so správou tooltipov a štýlov."""
+    approve_clicked = Signal(str)
+    reject_clicked = Signal(str)
+
+    def __init__(self, proposal: ImprovementProposal, tooltips_enabled: bool=True, parent: QWidget | None=None) -> None:
+        pass
+
+    def _create_action_button(self, icon_name: str, object_name: str) -> QToolButton:
+        pass
+
+    def set_tooltips_enabled(self, enabled: bool) -> None:
+        """Nastaví alebo skryje tooltipy nadpisu a tlačidiel riadku návrhu."""
+        pass
+
+class WipCardPanel(QWidget):
+    """Kompaktná WIP karta s prehľadom kola, krokmi a návrhmi vylepšení."""
+    add_task_requested = Signal(str)
+    toggle_priority_requested = Signal(str)
+    delete_task_requested = Signal(str)
+    clear_completed_requested = Signal()
+    approve_proposal_requested = Signal(str)
+    reject_proposal_requested = Signal(str)
+
+    def __init__(self, parent: QWidget | None=None) -> None:
+        pass
+
+    def _build_ui(self) -> None:
+        pass
+
+    def _build_quick_row(self) -> QHBoxLayout:
+        pass
+
+    def _build_wip_buttons(self) -> QHBoxLayout:
+        pass
+
+    def _connect_signals(self) -> None:
+        pass
+
+    def _emit_add_task(self) -> None:
+        pass
+
+    def _emit_toggle_priority(self) -> None:
+        pass
+
+    def _emit_delete_task(self) -> None:
+        pass
+
+    def render_round_stats(self, stats: WipRoundStats) -> None:
+        """Aktualizuje horný pruh štatistík aktuálneho kola."""
+        pass
+
+    def render_tasks(self, tasks: tuple[WipTask, ...]) -> None:
+        """Vykreslí WIP kroky zoradené podľa priority a stavu bez zdvojeného [!]."""
+        pass
+
+    def render_proposals(self, proposals: tuple[ImprovementProposal, ...]) -> None:
+        """Vykreslí návrhy vylepšení s 1-klik tlačidlami Pridať do WIP a Zamietnuť."""
+        pass
+
+    def _add_proposal_row(self, prop: ImprovementProposal) -> None:
+        pass
+
+    def set_tooltips_enabled(self, enabled: bool) -> None:
+        """Nastaví alebo skryje slovenské tooltipy všetkých prvkov WIP karty."""
+        pass
+```
+
+
+### src/gui/main_window/events.py (skeleton)
+```python
+from __future__ import annotations
+import logging
+from collections.abc import Callable
+from pathlib import Path
+from typing import TYPE_CHECKING
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QFileDialog, QMessageBox
+from src.bootstrap import AppContainer, build_app_container
+from src.domain.enums import WipTaskStatus
+from src.domain.models_project import AiTargetProfile, build_ai_target_profile
+from src.domain.models_wip import NORMAL_PRIORITY, WipEngineState
+from src.domain.result import Result
+from src.gui.components.browser_paster import BrowserPaster
+from src.gui.components.clipboard_io import ClipboardScanner, extract_contract_summary, read_ai_response_from_clipboard
+from src.gui.components.screenshot_strip import SCREENSHOT_DIR_REL, save_screenshot_webp
+from src.gui.dialogs.settings_dialog import SettingsDialog
+from src.gui.dialogs.turn_review_dialog import ReviewIdea, ReviewQuestion, TurnReviewDialog, TurnReviewInput
+from src.gui.dialogs.wip_dialog import WipDialog, WipDialogTask
+from src.gui.main_window.signals import BackgroundTaskResult, MainWindowSignals
+from src.gui.main_window.view import MainWindowView
+from src.gui.theme.icons import get_switch_icon
+from src.services.project_mapper import ProjectMapSnapshot
+from src.workflows.loop_workflow import LoopResult
+from src.workflows.pack_workflow import PackResult
+from src.workflows.project_workflow import OpenProjectResult
+from src.workflows.verify_workflow import VerifyResult
+if TYPE_CHECKING:
+    from src.background.task_runner import CancelToken
+    from src.domain.models_project import BlacklistConfig
+_LOG = logging.getLogger(__name__)
+_AUTO_MODE_WARNING = 'Lokálne testy môžu automaticky spúšťať kód vygenerovaný AI. Zapnutím Auto režimu povoľujete ich automatické vykonávanie.'
+_AUTO_CONTINUE_SECONDS = 3
+_AUTO_MAX_CONSECUTIVE_FAILURES = 3
+_AUTO_MAX_ROUNDS = 10
+type _BgPayload = OpenProjectResult | ProjectMapSnapshot | tuple[str, ...] | PackResult | LoopResult | VerifyResult
+
+class MainWindowController:
+    """Radič udalostí minimalistického hlavného okna bez priameho blokovania GUI."""
+
+    def __init__(self, container: AppContainer, view: MainWindowView, signals: MainWindowSignals, browser_paster: BrowserPaster | None=None, clipboard_scanner: ClipboardScanner | None=None) -> None:
+        pass
+
+    def _reset_session_state(self) -> None:
+        pass
+
+    def _wire_signals(self) -> None:
+        pass
+
+    def initialize_project(self) -> None:
+        """Spustí úvodné načítanie projektu na pozadí."""
+        pass
+
+    def handle_create_project(self) -> None:
+        """Vytvorí nový projekt vo vybranom priečinku a otvorí ho."""
+        pass
+
+    def handle_open_project(self, directory: str='') -> None:
+        """Otvorí vybraný priečinok projektu a znova zapojí AppContainer."""
+        pass
+
+    def handle_auto_mode_toggled(self, enabled: bool) -> None:
+        """Prepne Auto režim s povinným bezpečnostným upozornením a potvrdením používateľa."""
+        pass
+
+    def _pause_auto_mode(self, reason: str) -> None:
+        pass
+
+    def _start_auto_continue(self) -> None:
+        pass
+
+    def _cancel_auto_continue(self) -> None:
+        pass
+
+    def _trigger_auto_continue_now(self) -> None:
+        pass
+
+    def _on_auto_continue_tick(self) -> None:
+        pass
+
+    def _evaluate_auto_stop_reason(self, res: LoopResult) -> str:
+        pass
+
+    def handle_refresh_map(self) -> None:
+        """Spustí inkrementálnu obnovu map.txt."""
+        pass
+
+    def handle_screenshot_pasted(self, data: bytes, filename: str) -> None:
+        """Skonvertuje vložený screenshot na WebP do .codeup/screenshots/ a zobrazí miniatúru."""
+        pass
+
+    def handle_screenshot_removed(self, filename: str) -> None:
+        """Odstráni dočasný screenshot a aktualizuje lištu miniatúr."""
+        pass
+
+    def handle_pack(self) -> None:
+        """Zabalí čerstvý balík prompt_01..N.txt na pozadí a vloží ho do schránky."""
+        pass
+
+    def handle_apply_from_clipboard(self) -> None:
+        """Načíta AI odpoveď zo schránky a spustí transakciu LoopWorkflow na pozadí."""
+        pass
+
+    def handle_undo(self) -> None:
+        """Obnoví zdrojové súbory aj wip_state.json cez manuálny Rollback s kontrolou ROLLBACK_CONFLICT."""
+        pass
+
+    def handle_prepare_fix_prompt(self) -> None:
+        """Predvyplní opravný prompt a zlyhané súbory."""
+        pass
+
+    def handle_retry_paste(self) -> None:
+        """Vždy zostaví čerstvý balík a znova spustí otvorenie prehliadača s Ctrl+V."""
+        pass
+
+    def handle_cancel_background(self) -> None:
+        """Zruší aktívnu background úlohu aj prebiehajúci automat vkladania."""
+        pass
+
+    def _to_dialog_tasks(self, state: WipEngineState) -> list[WipDialogTask]:
+        pass
+
+    def handle_open_wip_dialog(self) -> None:
+        """Otvorí dialóg WipDialog s aktuálnymi úlohami projektu z wip_state.json."""
+        pass
+
+    def _on_wip_add_task(self, title: str, done_criteria: str) -> None:
+        pass
+
+    def _on_wip_close_awaiting(self, task_id: str) -> None:
+        pass
+
+    def handle_open_settings_dialog(self) -> None:
+        """Otvorí dialóg Nastavenia."""
+        pass
+
+    def handle_clipboard_scan_toggled(self, enabled: bool) -> None:
+        """Zapne alebo vypne event-driven skener schránky podľa kontraktu."""
+        pass
+
+    def _on_contract_detected(self, raw: str) -> None:
+        pass
+
+    def _apply_blacklist_to_tree(self, blacklist: BlacklistConfig) -> None:
+        pass
+
+    def resolve_target_profile(self) -> AiTargetProfile:
+        """Vráti profil vybraného cieľa AI (Gemini alebo AI Studio)."""
+        pass
+
+    def confirm_and_open_next_prompt(self, raw_payload: str) -> None:
+        """Po potvrdení vždy zostaví čerstvý balík a otvorí vybraný cieľ AI."""
+        pass
+
+    def _on_manual_paste_required(self, message: str) -> None:
+        pass
+
+    def _on_paste_completed(self, message: str) -> None:
+        pass
+
+    def shutdown(self) -> None:
+        """Čisto ukončí automat vkladania, skener, časovače, watcher a pracovné vlákno runnera."""
+        pass
+
+    def _submit_bg[T](self, op_name: str, fn: Callable[[CancelToken], Result[T]], busy_text: str) -> None:
+        pass
+
+    def _on_background_result(self, bg_result: BackgroundTaskResult) -> None:
+        pass
+
+    def _schedule_budget_update(self) -> None:
+        pass
+
+    def _update_budget_meter(self) -> None:
+        pass
+
+    def _on_budget_result(self, res: Result[tuple[int, int, str, str]]) -> None:
+        pass
+
+    def _apply_map_snapshot(self, rel_paths: list[str], preserve_checked: bool) -> None:
+        pass
+
+    def _apply_open_project_result(self, res: OpenProjectResult) -> None:
+        pass
+
+    def _apply_refresh_result(self, res: ProjectMapSnapshot) -> None:
+        pass
+
+    def _apply_pack_result(self, res: PackResult) -> None:
+        pass
+
+    def _trigger_auto_repair_pack(self, affected_files: tuple[str, ...]) -> None:
+        pass
+
+    def _resolve_show_tooltips(self) -> bool:
+        pass
+
+    def _apply_loop_result(self, res: LoopResult) -> None:
+        pass
+
+    def _apply_verify_result(self, res: VerifyResult) -> None:
+        pass
+
+    def _update_wip_badge(self, state: WipEngineState) -> None:
+        pass
+
+    def _refresh_wip_from_result(self, res: Result[WipEngineState]) -> None:
+        pass
+
+    def _show_error(self, title: str, message: str) -> None:
+        pass
+```
+
+
+### src/main.py (skeleton)
+```python
+from __future__ import annotations
+import logging
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from PySide6.QtWidgets import QApplication
+from src.bootstrap import AppContainer, build_app_container
+from src.gui.main_window.events import MainWindowController
+from src.gui.main_window.signals import MainWindowSignals
+from src.gui.main_window.view import MainWindowView
+from src.gui.theme.app_icon import load_app_icon, set_windows_app_id
+from src.gui.theme.stylesheet import apply_theme
+from src.repositories.app_state_repo import AppStateRepository
+
+def configure_logging(level: int=logging.INFO) -> None:
+    """Nastaví centrálne logovanie aplikácie CodeUp."""
+    pass
+
+def create_main_window(project_root: Path | str | None=None) -> tuple[AppContainer, MainWindowView, MainWindowController]:
+    """Vytvorí a prepojí AppContainer, MainWindowView a MainWindowController."""
+    pass
+
+def _resolve_startup_root(args: Sequence[str]) -> Path:
+    pass
+
+def main(argv: Sequence[str] | None=None) -> int:
+    """Spustí grafické rozhranie aplikácie CodeUp."""
+    pass
+if __name__ == '__main__':
+    raise SystemExit(main())
+```
+
+
+### src/workflows/wip_workflow.py (skeleton)
+```python
+from __future__ import annotations
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from src.domain.enums import WipStatus
+from src.domain.models_wip import COMMENT_PREFIX, NO_VALUE, YES_VALUE, QuestionAnswerInput, StoredQuestionAnswer, WipRoundStats, WipState, WipTask
+from src.domain.result import Result
+from src.services.wip_state_engine import add_task as engine_add_task, approve_proposal as engine_approve_proposal, clear_completed_tasks, compute_round_stats as engine_compute_round_stats, delete_task as engine_delete_task, reject_proposal as engine_reject_proposal, toggle_task_priority, validate_questionnaire_answers
+from src.workflows.protocols import WipRepoProtocol
+
+def select_active_wip_files(wip_state: WipState) -> tuple[str, ...]:
+    """Vráti unikátne cesty súborov z aktívnych (nedokončených) WIP úloh."""
+    pass
+
+def _encode_answer(ans: QuestionAnswerInput) -> StoredQuestionAnswer:
+    pass
+
+@dataclass(frozen=True, slots=True)
+class WipWorkflow:
+    """Workflow pre správu WIP úloh, návrhov vylepšení a odpovedí dotazníka."""
+    wip_repo: WipRepoProtocol
+
+    def load_state(self) -> Result[WipState]:
+        """Načíta stav WIP alebo vráti prázdny stav, ak wip.json ešte neexistuje."""
+        pass
+
+    def add_task(self, task: WipTask) -> Result[WipState]:
+        """Pridá novú WIP úlohu a uloží stav."""
+        pass
+
+    def toggle_priority(self, task_id: str) -> Result[WipState]:
+        """Prepne prioritu úlohy [!] a uloží stav."""
+        pass
+
+    def delete_task(self, task_id: str) -> Result[WipState]:
+        """Zmaže úlohu podľa task_id a uloží stav."""
+        pass
+
+    def clear_completed(self) -> Result[WipState]:
+        """Odstráni dokončené úlohy (status == done) a uloží stav."""
+        pass
+
+    def approve_proposal(self, proposal_id: str) -> Result[WipState]:
+        """Schváli návrh vylepšenia a pridá ho ako WIP úlohu."""
+        pass
+
+    def reject_proposal(self, proposal_id: str) -> Result[WipState]:
+        """Zamietne návrh vylepšenia a odstráni ho z čakajúcich návrhov."""
+        pass
+
+    def save_questionnaire_answers(self, answers: Sequence[QuestionAnswerInput], global_comment: str='') -> Result[WipState]:
+        """Zvaliduje a uloží odpovede aktívneho dotazníka do wip.json."""
+        pass
+
+    def get_auto_selected_files(self) -> Result[tuple[str, ...]]:
+        """Vráti unikátne cesty súborov z aktívnych (nedokončených) WIP úloh."""
+        pass
+
+    def compute_round_stats(self, previous: WipState, current: WipState, round_number: int) -> tuple[WipRoundStats, int]:
+        """Vypočíta štatistiky kola bez toho, aby GUI vrstva importovala služby."""
+        pass
+
+    def _mutate_engine(self, mutator: Callable[[WipState], Result[WipState]]) -> Result[WipState]:
+        pass
+```
+
 
 ### tests/test_gui_smoke.py (skeleton)
 ```python

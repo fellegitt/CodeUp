@@ -23,6 +23,8 @@ from src.domain.models_wip import (
     HIGH_PRIORITY,
     NORMAL_PRIORITY,
     PendingRepair,
+    ReviewIdeaDecision,
+    ReviewQuestionAnswer,
     WipEngineState,
     WipEngineTask,
     WipFileNote,
@@ -894,15 +896,15 @@ class LoopWorkflow:
 
     def apply_turn_review_decisions(
         self,
-        answers: Sequence[tuple[str, tuple[str, ...], str]],
-        idea_decisions: Sequence[tuple[str, str, str]],
+        answers: Sequence[ReviewQuestionAnswer],
+        idea_decisions: Sequence[ReviewIdeaDecision],
     ) -> Result[WipEngineState]:
         """Uloží odpovede na otázky a rozhodnutia k nápadom z TurnReviewDialog do wip_state.json."""
         state_res = self.load_wip_engine_state()
         if state_res.is_fail:
             return state_res
         state = state_res.unwrap()
-        ans_map = {q_id: (vals, cmt.strip()) for q_id, vals, cmt in answers}
+        ans_map = {ans.question_id: (ans.values, ans.comment.strip()) for ans in answers}
         updated_questions = []
         for q in state.questions:
             if q.question_id not in ans_map:
@@ -916,7 +918,7 @@ class LoopWorkflow:
             updated_questions.append(
                 replace(q, answer=text_ans, resolved=True) if text_ans else q
             )
-        dec_map = {i_id: (act, reason.strip()) for i_id, act, reason in idea_decisions}
+        dec_map = {dec.idea_id: (dec.action, dec.reason.strip()) for dec in idea_decisions}
         updated_ideas = []
         extra_tasks = list(state.tasks)
         existing_ids = {t.id for t in extra_tasks}

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.domain.models_wip import ReviewIdeaDecision, ReviewQuestionAnswer
 from src.gui.theme.icons import get_icon
 from src.gui.theme.stylesheet import apply_tooltip
 
@@ -54,20 +55,6 @@ class TurnReviewInput:
     diagnostics: str = ""
     questions: tuple[ReviewQuestion, ...] = ()
     ideas: tuple[ReviewIdea, ...] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class ReviewQuestionAnswer:
-    question_id: str
-    values: tuple[str, ...]
-    comment: str
-
-
-@dataclass(frozen=True, slots=True)
-class ReviewIdeaDecision:
-    idea_id: str
-    action: str  # approve | priority | reject | skip
-    reason: str
 
 
 @dataclass(frozen=True, slots=True)

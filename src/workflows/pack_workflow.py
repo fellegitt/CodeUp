@@ -52,6 +52,18 @@ _MAINTENANCE_SCAN_LIMIT: Final[int] = 20
 
 
 @dataclass(frozen=True, slots=True)
+class BudgetEstimate:
+    """Typovaný odhad použitých tokenov vzhľadom na limit balíka."""
+
+    used_tokens: int
+    max_tokens: int
+
+    def __post_init__(self) -> None:
+        if self.used_tokens < 0 or self.max_tokens < 0:
+            raise ValueError("Hodnoty BudgetEstimate nesmú byť záporné.")
+
+
+@dataclass(frozen=True, slots=True)
 class PackResult:
     """Výsledok zabalenia a zápisu prompt balíka."""
 
@@ -318,8 +330,11 @@ class PackWorkflow:
                 self._token_cache[norm] = (st.st_mtime_ns, st.st_size, tokens)
         return estimates
 
-    def estimate_budget(self, header_text: str, selected_files: Sequence[str]) -> tuple[int, int]:
-        """Vráti odhad tokenov (celkovo, limit balíka)."""
+    def estimate_budget(self, header_text: str, selected_files: Sequence[str]) -> BudgetEstimate:
+        """Vráti typovaný odhad použitých tokenov a limitu balíka."""
         header_tokens = estimate_tokens(header_text, DEFAULT_TOKEN_COEFFICIENT)
         files_tokens = sum(self.estimate_file_tokens(selected_files).values())
-        return header_tokens + files_tokens, PROMPT_BUNDLE_MAX_TOKENS
+        return BudgetEstimate(
+            used_tokens=header_tokens + files_tokens,
+            max_tokens=PROMPT_BUNDLE_MAX_TOKENS,
+        )

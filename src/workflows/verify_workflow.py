@@ -10,7 +10,7 @@ from pathlib import Path
 from src.domain.enums import WipStatus
 from src.domain.models_patch import TestResult
 from src.domain.models_project import ProjectProfile
-from src.domain.models_wip import RoundStats, VerifyReport, WipRoundStats, WipState, WipTask
+from src.domain.models_wip import RoundStats, VerifyReport, WipState, WipTask
 from src.domain.result import Result
 from src.services.prompt_renderer import build_fix_prompt_suggestion
 from src.services.wip_state_engine import (
@@ -36,7 +36,7 @@ class VerifyResult:
 
     report: VerifyReport
     test_results: tuple[TestResult, ...]
-    round_stats: WipRoundStats
+    round_stats: RoundStats
     wip_state: WipState
 
 
@@ -113,19 +113,20 @@ class VerifyWorkflow:
         failed = TestResult(command=display, passed=False, exit_code=1, stderr=err_msg)
         return (failed,), VerifyReport(exit_code=1, command=failed.command, error_output=err_msg)
 
-    def _update_wip_state(self, report: VerifyReport) -> Result[tuple[WipState, WipRoundStats]]:
+    def _update_wip_state(self, report: VerifyReport) -> Result[tuple[WipState, RoundStats]]:
         loaded = self.wip_repo.load()
         if loaded.is_fail and loaded.error_code not in ("NOT_FOUND", "FILE_NOT_FOUND"):
             return Result.fail(loaded.error or "Chyba čítania WIP.", loaded.error_code or "WIP_ERROR")
         prev_state = loaded.unwrap() if loaded.is_ok else WipState()
         next_state = apply_verify_report(prev_state, report)
-        stats = compute_round_stats(prev_state, next_state, round_number=prev_state.round_number)
-        repo_stat = RoundStats(
-            round_number=stats.round_number,
+        stats = compute_round_stats(
+            prev_state,
+            next_state,
+            round_number=prev_state.round_number,
             duration_sec=report.duration_sec,
             succeeded=report.passed,
         )
-        next_state = replace(next_state, round_stats=(*prev_state.round_stats, repo_stat))
+        next_state = replace(next_state, round_stats=(*prev_state.round_stats, stats))
         save_res = self.wip_repo.save(next_state)
         if save_res.is_fail:
             return Result.fail(save_res.error or "Uloženie WIP zlyhalo.", save_res.error_code or "IO_ERROR")
