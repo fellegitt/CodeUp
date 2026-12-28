@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T10:14:27"
+      "updated_at": "2026-12-28T10:16:45"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -1525,7 +1525,7 @@
       "fp": "",
       "loc": 119,
       "cc": 11,
-      "updated_at": "2026-12-24T16:45:09",
+      "updated_at": "2026-12-28T10:16:45",
       "imports": [
         "src/bootstrap.py",
         "src/gui/theme/app_icon.py",

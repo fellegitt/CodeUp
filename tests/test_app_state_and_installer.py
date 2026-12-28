@@ -97,7 +97,7 @@ def test_pack_workflow_budget_and_apply_undo_count(tmp_path: Path) -> None:
     assert tokens["mod.py"] >= 1
     budget = container.pack_workflow.estimate_budget("Zadanie", ["mod.py"])
     assert budget.total_tokens >= 1
-    assert container.apply_workflow.undo_count() == 0
+    assert ProjectFsRepository(project_root=tmp_path).count_undo_snapshots() == 0
 
 
 def test_command_runner_executes_python_without_console(tmp_path: Path) -> None:
