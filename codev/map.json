@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 129,
     "py_count": 107,
-    "total_loc": 20865,
+    "total_loc": 20885,
     "max_cc": 44,
     "avg_cc": 9.45
   },
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T10:52:45"
+      "updated_at": "2026-12-28T10:55:52"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -744,9 +744,9 @@
     },
     "src/gui/main_window/events.py": {
       "fp": "",
-      "loc": 734,
-      "cc": 39,
-      "updated_at": "2026-12-28T10:52:39",
+      "loc": 738,
+      "cc": 38,
+      "updated_at": "2026-12-28T10:55:52",
       "imports": [
         "src/background/task_runner.py",
         "src/bootstrap.py",
@@ -928,6 +928,7 @@
         "src/bootstrap.py",
         "src/workflows/project_workflow.py",
         "src/workflows/protocols.py",
+        "tests/test_audit_fixes.py",
         "tests/test_global_config_repo.py",
         "tests/test_gui_components_and_dialogs.py",
         "tests/test_gui_step2_dialogs_and_controller.py",
@@ -1553,9 +1554,9 @@
     },
     "tests/test_audit_fixes.py": {
       "fp": "",
-      "loc": 269,
-      "cc": 10,
-      "updated_at": "2026-12-28T10:51:14",
+      "loc": 285,
+      "cc": 11,
+      "updated_at": "2026-12-28T10:55:53",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -1569,6 +1570,7 @@
         "src/gui/main_window/events.py",
         "src/gui/main_window/signals.py",
         "src/gui/theme/icons.py",
+        "src/repositories/config_repo.py",
         "src/repositories/project_fs_repo.py",
         "src/repositories/wip_repo.py",
         "src/services/command_runner.py",

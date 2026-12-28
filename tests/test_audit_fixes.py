@@ -212,7 +212,12 @@ def test_main_window_controller_budget_timer_signal_and_turn_review(
         project_workflow=_StubProjectWorkflow(),
     )
 
-    controller = MainWindowController(view=view, signals=signals, container=container)
+    controller = MainWindowController(
+        view=view,
+        signals=signals,
+        container=container,
+        clipboard_scanner=MagicMock(),
+    )
     timer_before = controller._budget_debounce_timer
     timer_before.start(5000)
     assert timer_before.isActive()
