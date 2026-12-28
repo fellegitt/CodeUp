@@ -323,9 +323,21 @@ class _BrowserPasterStub:
         return None
 
 
+class _SignalStub:
+    def __init__(self) -> None:
+        self.callbacks: list[object] = []
+
+    def connect(self, callback: object) -> None:
+        self.callbacks.append(callback)
+
+    def disconnect(self, callback: object = None) -> None:
+        return None
+
+
 class _ClipboardScannerStub:
     def __init__(self) -> None:
         self.processed: list[str] = []
+        self.contract_detected = _SignalStub()
 
     def register_outgoing_hash(self, text: str) -> None:
         return None
