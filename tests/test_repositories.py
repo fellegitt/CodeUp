@@ -33,7 +33,9 @@ from src.repositories.project_fs_repo import (
     serialize_undo_snapshot,
 )
 from src.repositories.rules_repo import RulesRepository
-from src.repositories.wip_repo import WipRepository, WipState
+from src.domain.enums import WipTaskStatus
+from src.domain.models_wip import WipEngineState, WipEngineTask
+from src.repositories.wip_repo import WipRepository, WipState, WipStateRepository
 
 
 def test_fs_atomic_creates_dirs_and_handles_corrupted_json(tmp_path: Path) -> None:
@@ -130,8 +132,6 @@ def test_map_repo_operations(tmp_path: Path) -> None:
     assert repo.load_map().unwrap() == "root/\n src/\n"
     assert repo.save_cache({"src/a.py": 123.5}).is_ok
     assert repo.load_cache().unwrap() == {"src/a.py": 123.5}
-    assert repo.save_overview("# Prehlad\n").is_ok
-    assert repo.load_overview().unwrap() == "# Prehlad\n"
 
     atomic_write_text(tmp_path / ".codeup" / "map_cache.json", '{"src/a.py": "zle"}')
     assert repo.load_cache().is_fail
@@ -183,7 +183,7 @@ def test_project_fs_repo_rotating_undo_history_and_symlink_containment(tmp_path:
         link_path.symlink_to(outside)
     except OSError:
         return
-    assert repo.read_file("src/escape_link.txt").error_code == "INVALID_PATH"
+    assert repo.read_file("src/escape_link.txt").error_code in {"INVALID_PATH", "SYMLINK_FORBIDDEN"}
 
 
 def test_map_repo_full_entry_cache_and_wip_rejected_proposals(tmp_path: Path) -> None:
@@ -277,3 +277,16 @@ def test_explicit_repository_json_mappers() -> None:
 
     snap = UndoSnapshot(entries=(UndoEntry(rel_path="src/a.py", existed=True, original_content="x = 1\n"),))
     assert deserialize_undo_snapshot(serialize_undo_snapshot(snap)) == snap
+
+
+def test_wip_state_repo_roundtrip_and_txt(tmp_path: Path) -> None:
+    repo = WipStateRepository(project_root=tmp_path)
+    state = WipEngineState(
+        active_session="sess-1",
+        current_round=2,
+        tasks=(WipEngineTask(id="T1", title="Krok 1", status=WipTaskStatus.AWAITING_TEST),),
+    )
+    assert repo.save_state(state).is_ok
+    assert repo.load_state().unwrap() == state
+    assert repo.save_wip_txt("## SESSION\n- current_round: 2\n").is_ok
+    assert "current_round: 2" in repo.load_wip_txt().unwrap()

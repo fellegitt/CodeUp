@@ -1,30 +1,35 @@
 from __future__ import annotations
-#FP: [V3|wf:C] | Orchestrátor zabalenia súborov, kontextu, chýb testov a dotazníka do .codeup/out/prompt_01..N.txt.
-#FD: id=wf.pack | triggers=pack_prompt | inputs=user_prompt,selected_files,audit_mode | outputs=Result[PackResult]
+#FP: [V3|wf:C] | Zabalenie kontextu cez context_budgeter (7-krokový kontrakt, limity, binárne prílohy) a WipStateRepository.
+#FD: id=wf.pack | triggers=pack_prompt,estimate_file_tokens,estimate_budget | inputs=user_prompt,selected_files | outputs=Result[PackResult]
+#FD: id=wf.pack.screenshots | triggers=save_screenshot,list_screenshots,delete_screenshot,clear_screenshots | inputs=filename,data | outputs=Result[Path]
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Any, Final
 
-from src.domain.constants import MAX_FILES, MAX_TOKENS_PER_FILE
-from src.domain.enums import WipStatus
-from src.domain.models_project import (
-    GlobalConfig,
-    ProjectProfile,
-    format_enabled_sections,
-    resolve_effective_limits,
+from src.domain.constants import (
+    DEFAULT_TOKEN_COEFFICIENT,
+    PROMPT_BUNDLE_MAX_TOKENS,
+    PROMPT_FILE_PATH,
+    PROMPT_HARD_MAX_TOKENS,
+    PROMPT_MAX_ATTACHMENTS,
+    PROMPT_TARGET_TOKENS,
+    WIP_MAX_TOKENS,
 )
-from src.repositories.global_config_repo import GlobalConfigRepository
-from src.domain.models_wip import COMMENT_PREFIX, WipState
+from src.domain.enums import WipTaskStatus
+from src.domain.models_project import GlobalConfig, InstructionSection
+from src.domain.models_wip import WipEngineState
 from src.domain.result import Result
-from src.services.prompt_renderer import PromptRenderInput, QuestionnaireAnswer, render_prompt
-from src.services.prompt_splitter import (
-    PackBudgetEstimate,
-    PromptSourceFile,
-    SplitPromptBundle,
-    estimate_pack_budget,
-    split_prompt_context,
+from src.services.context_budgeter import (
+    AttachmentCandidate,
+    BudgetedPromptResult,
+    BudgetLimits,
+    ContextBudgetInput,
+    build_budgeted_prompt,
 )
+from src.services.wip_compiler import compile_wip_txt
+from src.utils.path_utils import normalize_slashes
 from src.utils.token_utils import estimate_tokens
 from src.workflows.protocols import (
     ConfigRepoProtocol,
@@ -34,48 +39,59 @@ from src.workflows.protocols import (
     WipRepoProtocol,
     WipStateRepoProtocol,
 )
-from src.workflows.wip_workflow import select_active_wip_files
+
+AUTO_WIP_PROMPT: Final[str] = "Pokračuj v riešení najprioritnejšej otvorenej WIP úlohy podľa .codeup/wip.txt."
+MAINTENANCE_PROMPT: Final[str] = (
+    "WIP fronta je prázdna. Vykonaj udržiavacie kolo: skontroluj priložené nezmapované "
+    "alebo zastarané súbory a navrhni prípadné zlepšenia."
+)
+_MAINTENANCE_SKIP_DIRS: Final[frozenset[str]] = frozenset({".git", ".codeup", ".venv", "venv", "__pycache__"})
+_MAINTENANCE_EXTS: Final[frozenset[str]] = frozenset({".py", ".md", ".json", ".toml", ".dart", ".kt", ".java", ".ts"})
+_MAINTENANCE_SCAN_LIMIT: Final[int] = 20
 
 
 @dataclass(frozen=True, slots=True)
 class PackResult:
-    """Výsledok zabalenia promptu do súborov .codeup/out/prompt_01..N.txt."""
+    """Výsledok zabalenia a zápisu prompt balíka."""
 
-    bundle: SplitPromptBundle
+    bundle: BudgetedPromptResult
     written_paths: tuple[Path, ...]
     selected_files: tuple[str, ...]
     screenshot_paths: tuple[Path, ...] = ()
     prompt_txt_path: Path | None = None
+    attached_binary_files: tuple[str, ...] = ()
+    dropped_files: tuple[str, ...] = ()
+    warnings: tuple[str, ...] = ()
+    round_number: int = 1
 
 
-def _build_renderer_answers(wip_state: WipState) -> tuple[QuestionnaireAnswer, ...]:
-    if not wip_state.answers:
-        return ()
-    q_prompts = {}
-    if wip_state.questionnaire is not None:
-        q_prompts = {q.question_id: q.prompt for q in wip_state.questionnaire.questions}
-    rendered: list[QuestionnaireAnswer] = []
-    for ans in wip_state.answers:
-        options = [v for v in ans.values if not v.startswith(COMMENT_PREFIX)]
-        comments = [v[len(COMMENT_PREFIX):] for v in ans.values if v.startswith(COMMENT_PREFIX)]
-        prompt_text = "Globálny komentár" if ans.question_id == "__global__" else q_prompts.get(ans.question_id, ans.question_id)
-        rendered.append(
-            QuestionnaireAnswer(
-                question_id=ans.question_id,
-                prompt=prompt_text,
-                selected_options=tuple(options),
-                comment=" ".join(comments),
-            )
-        )
-    return tuple(rendered)
+def _enabled_sections(sections: Sequence[InstructionSection]) -> tuple[str, ...]:
+    return tuple(
+        f"### {sec.title}\n{sec.content}".strip()
+        for sec in sections
+        if sec.enabled and sec.content.strip()
+    )
 
 
+def _wip_priority_paths(state: WipEngineState) -> tuple[str, ...]:
+    open_tasks = sorted(
+        (task for task in state.tasks if task.status != WipTaskStatus.DONE),
+        key=lambda task: (-task.priority, task.id),
+    )
+    ordered: list[str] = []
+    seen: set[str] = set()
+    for task in open_tasks:
+        for rel in task.files:
+            norm = normalize_slashes(rel)
+            if norm not in seen:
+                seen.add(norm)
+                ordered.append(norm)
+    return tuple(ordered)
 
 
-
-@dataclass(frozen=True, slots=True)
+@dataclass(slots=True)
 class PackWorkflow:
-    """Workflow pre prípravu a rozdelenie AI promptu do výstupného priečinka."""
+    """Orchestruje zostavenie kontextového balíka cez context_budgeter a WipStateRepository."""
 
     config_repo: ConfigRepoProtocol
     map_repo: MapRepoProtocol
@@ -83,99 +99,99 @@ class PackWorkflow:
     wip_repo: WipRepoProtocol
     fs_repo: ProjectFsRepoProtocol
     project_root: Path | None = None
-    global_config_repo: GlobalConfigRepository | None = None
+    global_config_repo: Any | None = None
     wip_state_repo: WipStateRepoProtocol | None = None
-    _token_cache: dict[str, tuple[int, int, int]] = field(default_factory=dict, compare=False, repr=False)
-
-    def _load_pack_context(self) -> Result[tuple[ProjectProfile, str, WipState]]:
-        prof_res = self.config_repo.load_profile()
-        if prof_res.is_fail:
-            return Result.fail(prof_res.error or "Chýba profil projektu.", prof_res.error_code or "CONFIG_ERROR")
-        rules_res = self.rules_repo.load_rules()
-        if rules_res.is_fail:
-            return Result.fail(rules_res.error or "Chýbajú Coding Rules.", rules_res.error_code or "RULES_ERROR")
-        wip_res = self.wip_repo.load()
-        if wip_res.is_fail and wip_res.error_code not in ("NOT_FOUND", "FILE_NOT_FOUND"):
-            return Result.fail(wip_res.error or "Chyba čítania WIP.", wip_res.error_code or "WIP_ERROR")
-        return Result.ok((prof_res.unwrap(), rules_res.unwrap(), wip_res.unwrap() if wip_res.is_ok else WipState()))
+    _token_cache: dict[str, tuple[int, int, int]] = field(default_factory=dict)
 
     def save_screenshot(self, filename: str, data: bytes) -> Result[Path]:
-        """Uloží dočasný screenshot cez repozitár projektu."""
+        """Uloží dočasný screenshot do .codeup/screenshots."""
         return self.fs_repo.save_screenshot(filename, data)
 
     def list_screenshots(self) -> Result[tuple[Path, ...]]:
-        """Načíta zoznam existujúcich screenshotov projektu."""
+        """Vráti zoznam dočasných screenshotov projektu."""
         return self.fs_repo.list_screenshots()
 
     def delete_screenshot(self, filename: str) -> Result[bool]:
-        """Odstráni dočasný screenshot podľa názvu súboru."""
+        """Zmaže vybraný dočasný screenshot."""
         return self.fs_repo.delete_screenshot(filename)
 
     def clear_screenshots(self) -> Result[int]:
-        """Odstráni všetky dočasné screenshoty projektu z .codeup/screenshots."""
-        listed = self.list_screenshots()
+        """Odstráni všetky dočasné screenshoty v .codeup/screenshots."""
+        listed = self.fs_repo.list_screenshots()
         if listed.is_fail:
-            return Result.fail(listed.error or "Chyba čítania screenshotov.", listed.error_code or "IO_ERROR")
+            return Result.fail(listed.error or "Chyba načítania screenshotov.", listed.error_code or "IO_ERROR")
         removed = 0
         for path in listed.unwrap():
-            del_res = self.delete_screenshot(path.name)
-            if del_res.is_fail:
-                return Result.fail(del_res.error or f"Mazanie {path.name} zlyhalo.", del_res.error_code or "IO_ERROR")
-            if del_res.unwrap():
+            del_res = self.fs_repo.delete_screenshot(path.name)
+            if del_res.is_ok and del_res.unwrap():
                 removed += 1
         return Result.ok(removed)
 
-    def _resolve_screenshots(self, screenshot_paths: Sequence[Path | str] | None) -> tuple[Path, ...]:
-        raw = self.fs_repo.list_screenshots().unwrap_or(()) if screenshot_paths is None else screenshot_paths
-        resolved: list[Path] = []
-        for item in raw:
-            p = Path(item)
-            if p.is_file():
-                resolved.append(p)
-        return tuple(dict.fromkeys(resolved))
+    def _load_global_config(self) -> GlobalConfig:
+        if self.global_config_repo is None:
+            return GlobalConfig()
+        res = self.global_config_repo.load()
+        return res.unwrap() if res.is_ok else GlobalConfig()
 
-    def _render_and_split(
-        self,
-        user_prompt: str,
-        profile: ProjectProfile,
-        rules: str,
-        wip_state: WipState,
-        sources: tuple[PromptSourceFile, ...],
-        audit_mode: bool,
-        include_overview: bool,
-        screenshot_names: tuple[str, ...] = (),
-    ) -> Result[SplitPromptBundle]:
-        active_tasks = tuple(t for t in wip_state.tasks if t.status != WipStatus.DONE)
-        render_res = render_prompt(PromptRenderInput(
-            user_prompt=user_prompt, coding_rules=rules, project_profile=profile, overview_markdown="",
-            include_overview=False, audit_mode=audit_mode, map_text=self.map_repo.load_map().unwrap_or(""),
-            wip_tasks=active_tasks, questionnaire_answers=_build_renderer_answers(wip_state),
-            last_test_result=wip_state.last_verify, screenshot_paths=screenshot_names,
-        ))
-        if render_res.is_fail:
-            return Result.fail(render_res.error or "Renderovanie zlyhalo.", render_res.error_code or "RENDER_ERROR")
-        global_cfg = self.global_config_repo.load().unwrap_or(GlobalConfig()) if self.global_config_repo is not None else None
-        extra_blocks: list[str] = []
-        if global_cfg is not None:
-            if global_cfg.global_manifest.strip():
-                extra_blocks.append(f"## GLOBAL MANIFEST (EN)\n{global_cfg.global_manifest.strip()}")
-            extra_blocks.extend(format_enabled_sections(global_cfg.global_sections))
-        if profile.project_manifest.strip():
-            extra_blocks.append(f"## PROJECT MANIFEST (EN)\n{profile.project_manifest.strip()}")
-        extra_blocks.extend(format_enabled_sections(profile.project_sections))
-        header_text = render_res.unwrap()
-        if extra_blocks:
-            header_text = "\n\n".join((*extra_blocks, header_text))
-        eff_limits = (
-            resolve_effective_limits(global_cfg, profile.overrides)
-            if global_cfg is not None
-            else profile.limits
-        )
-        split_res = split_prompt_context(
-            header_text=header_text, source_files=sources,
-            max_tokens_per_file=eff_limits.max_tokens_per_file, max_files=eff_limits.max_files,
-        )
-        return split_res if split_res.is_ok else Result.fail(split_res.error or "Delenie promptu zlyhalo.", split_res.error_code or "SPLIT_ERROR")
+    def _prepare_wip_state(self) -> Result[tuple[WipEngineState, str, bool]]:
+        if self.wip_state_repo is None:
+            return Result.ok((WipEngineState(), "", True))
+        existed = self.wip_state_repo.state_path.is_file()
+        loaded = self.wip_state_repo.load_state() if existed else Result.ok(WipEngineState())
+        if loaded.is_fail:
+            return Result.fail(loaded.error or "Chyba čítania wip_state.json", loaded.error_code or "WIP_STATE_ERROR")
+        current = loaded.unwrap()
+        next_round = current.current_round + 1 if existed else current.current_round
+        updated = replace(current, current_round=next_round)
+        wip_txt = compile_wip_txt(updated)
+        save_s = self.wip_state_repo.save_state(updated)
+        if save_s.is_fail:
+            return Result.fail(save_s.error or "Chyba zápisu wip_state.json", save_s.error_code or "IO_ERROR")
+        save_t = self.wip_state_repo.save_wip_txt(wip_txt)
+        if save_t.is_fail:
+            return Result.fail(save_t.error or "Chyba zápisu wip.txt", save_t.error_code or "IO_ERROR")
+        wip_empty = not any(task.status != WipTaskStatus.DONE for task in updated.tasks)
+        return Result.ok((updated, wip_txt, wip_empty))
+
+    def _collect_candidates(self, rel_paths: Sequence[str]) -> tuple[AttachmentCandidate, ...]:
+        items: list[AttachmentCandidate] = []
+        seen: set[str] = set()
+        for raw_rel in rel_paths:
+            norm = normalize_slashes(raw_rel)
+            if not norm or norm in seen:
+                continue
+            seen.add(norm)
+            if self.project_root is not None:
+                target = self.project_root / norm
+                if target.is_file():
+                    items.append(AttachmentCandidate(rel_path=norm, raw_bytes=target.read_bytes()))
+                continue
+            read_res = self.fs_repo.read_file(norm)
+            if read_res.is_ok:
+                items.append(AttachmentCandidate(rel_path=norm, content=read_res.unwrap()))
+        return tuple(items)
+
+    def _scan_maintenance_candidates(self) -> tuple[AttachmentCandidate, ...]:
+        if self.project_root is None or not self.project_root.is_dir():
+            return ()
+        items: list[AttachmentCandidate] = []
+        for path in sorted(self.project_root.rglob("*")):
+            if not path.is_file() or path.suffix.lower() not in _MAINTENANCE_EXTS:
+                continue
+            rel_parts = path.relative_to(self.project_root).parts
+            if any(part in _MAINTENANCE_SKIP_DIRS for part in rel_parts):
+                continue
+            rel = normalize_slashes("/".join(rel_parts))
+            items.append(AttachmentCandidate(rel_path=rel, raw_bytes=path.read_bytes()))
+            if len(items) >= _MAINTENANCE_SCAN_LIMIT:
+                break
+        return tuple(items)
+
+    def _resolve_screenshots(self, screenshot_paths: Sequence[Path] | None) -> tuple[Path, ...]:
+        if screenshot_paths is not None:
+            return tuple(screenshot_paths)
+        listed = self.list_screenshots()
+        return listed.unwrap() if listed.is_ok else ()
 
     def pack_prompt(
         self,
@@ -183,81 +199,106 @@ class PackWorkflow:
         selected_files: Sequence[str] | None = None,
         audit_mode: bool = False,
         include_overview: bool = True,
-        screenshot_paths: Sequence[Path | str] | None = None,
+        screenshot_paths: Sequence[Path] | None = None,
+        need_files: Sequence[str] | None = None,
+        is_manual_round: bool = True,
     ) -> Result[PackResult]:
-        """Vyrenderuje hlavičku, pribalí súbory aj screenshoty a zapíše prompt_01..N.txt."""
-        ctx_res = self._load_pack_context()
-        if ctx_res.is_fail:
-            return Result.fail(ctx_res.error or "Chyba načítania kontextu.", ctx_res.error_code or "CONFIG_ERROR")
-        profile, rules, wip_state = ctx_res.unwrap()
-        resolved = tuple(dict.fromkeys(selected_files)) if selected_files is not None else select_active_wip_files(wip_state)
-        src_res = self._load_source_files(resolved)
-        if src_res.is_fail:
-            return Result.fail(src_res.error or "Chyba čítania súborov.", src_res.error_code or "IO_ERROR")
+        """Zostaví kontextový balík v 7-krokovom poradí cez context_budgeter a zapíše ho na disk."""
+        _ = (audit_mode, include_overview)
+        cfg_res = self.config_repo.load_config()
+        if cfg_res.is_fail:
+            return Result.fail(cfg_res.error or "Chyba načítania konfigurácie.", cfg_res.error_code or "CONFIG_ERROR")
+        profile = cfg_res.unwrap().profile
+        global_cfg = self._load_global_config()
+        wip_res = self._prepare_wip_state()
+        if wip_res.is_fail:
+            return Result.fail(wip_res.error or "Chyba WIP stavu.", wip_res.error_code or "WIP_STATE_ERROR")
+        engine_state, wip_txt, wip_empty = wip_res.unwrap()
+
+        clean_prompt = user_prompt.strip()
+        if not clean_prompt:
+            clean_prompt = MAINTENANCE_PROMPT if wip_empty else AUTO_WIP_PROMPT
+
+        map_res = self.map_repo.load_map()
+        map_text = map_res.unwrap() if map_res.is_ok else ""
         shots = self._resolve_screenshots(screenshot_paths)
-        shot_names = tuple(p.name for p in shots)
-        bundle_res = self._render_and_split(user_prompt, profile, rules, wip_state, src_res.unwrap(), audit_mode, include_overview, shot_names)
-        if bundle_res.is_fail:
-            return Result.fail(bundle_res.error or "Zostavenie promptu zlyhalo.", bundle_res.error_code or "PACK_ERROR")
-        bundle = bundle_res.unwrap()
-        parts_content = [part.content for part in bundle.parts]
-        write_res = self.fs_repo.write_prompt_pack(parts_content)
+        maint_candidates = self._scan_maintenance_candidates() if (is_manual_round and wip_empty) else ()
+
+        budget_input = ContextBudgetInput(
+            user_request=clean_prompt,
+            global_manifest=global_cfg.global_manifest,
+            global_sections=_enabled_sections(global_cfg.global_sections),
+            project_manifest=profile.project_manifest,
+            project_sections=_enabled_sections(profile.project_sections),
+            wip_text=wip_txt,
+            map_text=map_text,
+            manual_files=self._collect_candidates(selected_files or ()),
+            wip_priority_files=self._collect_candidates(_wip_priority_paths(engine_state)),
+            need_files=self._collect_candidates(need_files or ()),
+            maintenance_candidates=maint_candidates,
+            screenshot_paths=tuple(p.name for p in shots),
+            is_manual_round=is_manual_round,
+            wip_is_empty=wip_empty,
+            limits=BudgetLimits(
+                target_tokens_per_part=PROMPT_TARGET_TOKENS,
+                hard_max_tokens_per_part=PROMPT_HARD_MAX_TOKENS,
+                bundle_max_tokens=PROMPT_BUNDLE_MAX_TOKENS,
+                wip_max_tokens=WIP_MAX_TOKENS,
+                max_attachments=PROMPT_MAX_ATTACHMENTS,
+                chars_per_token=DEFAULT_TOKEN_COEFFICIENT,
+            ),
+        )
+        budget_res = build_budgeted_prompt(budget_input)
+        if budget_res.is_fail:
+            return Result.fail(budget_res.error or "Zostavenie balíka zlyhalo.", budget_res.error_code or "BUDGET_ERROR")
+        budgeted = budget_res.unwrap()
+        part_texts = [part.content for part in budgeted.parts]
+        write_res = self.fs_repo.write_prompt_pack(part_texts)
         if write_res.is_fail:
             return Result.fail(write_res.error or "Zápis promptov zlyhal.", write_res.error_code or "IO_ERROR")
-        return Result.ok(PackResult(bundle=bundle, written_paths=write_res.unwrap(), selected_files=resolved, screenshot_paths=shots, prompt_txt_path=None))
-
-    def _estimate_single_file_tokens(self, rel_path: str) -> int | None:
-        if self.project_root is None:
-            read_res = self.fs_repo.read_file(rel_path)
-            return estimate_tokens(read_res.unwrap()) if read_res.is_ok else None
-        full_path = self.project_root / rel_path
-        try:
-            stat_info = full_path.stat()
-        except OSError:
-            self._token_cache.pop(rel_path, None)
-            return None
-        cached = self._token_cache.get(rel_path)
-        if cached is not None and cached[0] == stat_info.st_mtime_ns and cached[1] == stat_info.st_size:
-            return cached[2]
-        read_res = self.fs_repo.read_file(rel_path)
-        if read_res.is_fail:
-            self._token_cache.pop(rel_path, None)
-            return None
-        count = estimate_tokens(read_res.unwrap())
-        self._token_cache[rel_path] = (stat_info.st_mtime_ns, stat_info.st_size, count)
-        return count
-
-    def estimate_file_tokens(self, rel_paths: Sequence[str]) -> dict[str, int]:
-        """Odhadne počet tokenov pre každý čitateľný súbor s mtime_ns + size_bytes cache."""
-        tokens: dict[str, int] = {}
-        for rel_path in rel_paths:
-            count = self._estimate_single_file_tokens(rel_path)
-            if count is not None:
-                tokens[rel_path] = count
-        return tokens
-
-    def estimate_budget(self, header_text: str, selected_files: Sequence[str]) -> PackBudgetEstimate:
-        """Vypočíta živý odhad tokenového rozpočtu pre vybrané súbory a limity projektu."""
-        prof_res = self.config_repo.load_profile()
-        max_tokens = prof_res.unwrap().limits.max_tokens_per_file if prof_res.is_ok else MAX_TOKENS_PER_FILE
-        max_files = prof_res.unwrap().limits.max_files if prof_res.is_ok else MAX_FILES
-        sources: list[PromptSourceFile] = []
-        for rel_path in selected_files:
-            read_res = self.fs_repo.read_file(rel_path)
-            if read_res.is_ok:
-                sources.append(PromptSourceFile(rel_path=rel_path, content=read_res.unwrap()))
-        return estimate_pack_budget(
-            header_text=header_text.strip() or "Zadanie",
-            source_files=tuple(sources),
-            max_tokens_per_file=max_tokens or MAX_TOKENS_PER_FILE,
-            max_files=max_files or MAX_FILES,
+        written = write_res.unwrap()
+        txt_res = self.fs_repo.write_file(PROMPT_FILE_PATH, "\n\n".join(part_texts))
+        prompt_txt_path = txt_res.unwrap() if txt_res.is_ok else None
+        return Result.ok(
+            PackResult(
+                bundle=budgeted,
+                written_paths=written,
+                selected_files=budgeted.included_files,
+                screenshot_paths=shots,
+                prompt_txt_path=prompt_txt_path,
+                attached_binary_files=budgeted.attached_binary_files,
+                dropped_files=budgeted.dropped_files,
+                warnings=budgeted.warnings,
+                round_number=engine_state.current_round,
+            )
         )
 
-    def _load_source_files(self, rel_paths: tuple[str, ...]) -> Result[tuple[PromptSourceFile, ...]]:
-        loaded: list[PromptSourceFile] = []
-        for rel_path in rel_paths:
-            read_res = self.fs_repo.read_file(rel_path)
+    def estimate_file_tokens(self, rel_paths: Sequence[str]) -> dict[str, int]:
+        """Odhadne tokeny súborov s cache podľa mtime_ns a veľkosti."""
+        estimates: dict[str, int] = {}
+        for raw_rel in rel_paths:
+            norm = normalize_slashes(raw_rel)
+            if self.project_root is not None:
+                target = self.project_root / norm
+                if not target.is_file():
+                    continue
+                st = target.stat()
+                cached = self._token_cache.get(norm)
+                if cached is not None and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+                    estimates[norm] = cached[2]
+                    continue
+            read_res = self.fs_repo.read_file(norm)
             if read_res.is_fail:
-                return Result.fail(read_res.error or f"Chyba čítania {rel_path}.", read_res.error_code or "IO_ERROR")
-            loaded.append(PromptSourceFile(rel_path=rel_path, content=read_res.unwrap()))
-        return Result.ok(tuple(loaded))
+                continue
+            tokens = estimate_tokens(read_res.unwrap(), DEFAULT_TOKEN_COEFFICIENT)
+            estimates[norm] = tokens
+            if self.project_root is not None:
+                st = (self.project_root / norm).stat()
+                self._token_cache[norm] = (st.st_mtime_ns, st.st_size, tokens)
+        return estimates
+
+    def estimate_budget(self, header_text: str, selected_files: Sequence[str]) -> tuple[int, int]:
+        """Vráti odhad tokenov (celkovo, limit balíka)."""
+        header_tokens = estimate_tokens(header_text, DEFAULT_TOKEN_COEFFICIENT)
+        files_tokens = sum(self.estimate_file_tokens(selected_files).values())
+        return header_tokens + files_tokens, PROMPT_BUNDLE_MAX_TOKENS

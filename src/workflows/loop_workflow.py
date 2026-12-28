@@ -39,6 +39,10 @@ from src.services.patch_planner import (
 from src.services.wip_compiler import compile_wip_txt
 from src.services.wip_state_engine import apply_engine_round
 from src.workflows.protocols import CommandRunnerProtocol
+from collections.abc import Sequence
+from dataclasses import replace
+from src.domain.models_wip import HIGH_PRIORITY, NORMAL_PRIORITY, WipEngineState, WipEngineTask
+from src.services.wip_state_engine import manually_close_awaiting_test as _engine_close_awaiting
 
 _LOG = logging.getLogger(__name__)
 _BACKUPS_DIR: Final[str] = ".codeup/backups"
@@ -703,3 +707,143 @@ class LoopWorkflow:
             reason=reason,
         )
         return Result.ok(tuple(restored))
+
+    def load_wip_engine_state(self) -> Result[WipEngineState]:
+        """Načíta aktuálny WipEngineState z .codeup/wip_state.json alebo vráti prázdny stav."""
+        if not self.wip_state_repo.state_path.is_file():
+            return Result.ok(WipEngineState())
+        return self.wip_state_repo.load_state()
+
+    def _persist_engine_state(self, state: WipEngineState) -> Result[WipEngineState]:
+        save_res = self.wip_state_repo.save_state(state)
+        if save_res.is_fail:
+            return Result.fail(save_res.error or "Chyba uloženia wip_state.json", save_res.error_code or "IO_ERROR")
+        txt_res = self.wip_state_repo.save_wip_txt(compile_wip_txt(state))
+        if txt_res.is_fail:
+            return Result.fail(txt_res.error or "Chyba zápisu wip.txt", txt_res.error_code or "IO_ERROR")
+        return Result.ok(state)
+
+    def add_engine_task(self, title: str, done_criteria: str = "") -> Result[WipEngineState]:
+        """Pridá novú WIP úlohu do wip_state.json a prekompiluje wip.txt."""
+        clean_title = title.strip()
+        if not clean_title:
+            return Result.fail("Názov WIP úlohy nesmie byť prázdny.", error_code="INVALID_TITLE")
+        state_res = self.load_wip_engine_state()
+        if state_res.is_fail:
+            return state_res
+        state = state_res.unwrap()
+        existing_ids = {task.id for task in state.tasks}
+        idx = len(state.tasks) + 1
+        while f"T{idx}" in existing_ids:
+            idx += 1
+        new_task = WipEngineTask(
+            id=f"T{idx}",
+            title=clean_title,
+            status=WipTaskStatus.PENDING,
+            done_criteria=done_criteria.strip(),
+        )
+        return self._persist_engine_state(replace(state, tasks=(*state.tasks, new_task)))
+
+    def toggle_engine_task_priority(self, task_id: str) -> Result[WipEngineState]:
+        """Prepne prioritu úlohy v wip_state.json a prekompiluje wip.txt."""
+        state_res = self.load_wip_engine_state()
+        if state_res.is_fail:
+            return state_res
+        state = state_res.unwrap()
+        if not any(task.id == task_id for task in state.tasks):
+            return Result.fail(f"Úloha '{task_id}' nebola nájdená.", error_code="TASK_NOT_FOUND")
+        updated = tuple(
+            replace(
+                task,
+                priority=NORMAL_PRIORITY if task.priority > NORMAL_PRIORITY else HIGH_PRIORITY,
+            )
+            if task.id == task_id
+            else task
+            for task in state.tasks
+        )
+        return self._persist_engine_state(replace(state, tasks=updated))
+
+    def delete_engine_task(self, task_id: str) -> Result[WipEngineState]:
+        """Odstráni úlohu z wip_state.json a prekompiluje wip.txt."""
+        state_res = self.load_wip_engine_state()
+        if state_res.is_fail:
+            return state_res
+        state = state_res.unwrap()
+        remaining = tuple(task for task in state.tasks if task.id != task_id)
+        if len(remaining) == len(state.tasks):
+            return Result.fail(f"Úloha '{task_id}' nebola nájdená.", error_code="TASK_NOT_FOUND")
+        return self._persist_engine_state(replace(state, tasks=remaining))
+
+    def manually_close_awaiting_test(self, task_id: str) -> Result[WipEngineState]:
+        """Ručne uzavrie úlohu v stave awaiting_test, uloží wip_state.json a prekompiluje wip.txt."""
+        state_res = self.load_wip_engine_state()
+        if state_res.is_fail:
+            return state_res
+        closed_res = _engine_close_awaiting(state_res.unwrap(), task_id)
+        if closed_res.is_fail:
+            return closed_res
+        return self._persist_engine_state(closed_res.unwrap())
+
+    def apply_turn_review_decisions(
+        self,
+        answers: Sequence[tuple[str, tuple[str, ...], str]],
+        idea_decisions: Sequence[tuple[str, str, str]],
+    ) -> Result[WipEngineState]:
+        """Uloží odpovede na otázky a rozhodnutia k nápadom z TurnReviewDialog do wip_state.json."""
+        state_res = self.load_wip_engine_state()
+        if state_res.is_fail:
+            return state_res
+        state = state_res.unwrap()
+        ans_map = {q_id: (vals, cmt.strip()) for q_id, vals, cmt in answers}
+        updated_questions = []
+        for q in state.questions:
+            if q.question_id not in ans_map:
+                updated_questions.append(q)
+                continue
+            vals, cmt = ans_map[q.question_id]
+            parts = [", ".join(vals)] if vals else []
+            if cmt:
+                parts.append(cmt)
+            text_ans = " | ".join(parts)
+            updated_questions.append(
+                replace(q, answer=text_ans, resolved=True) if text_ans else q
+            )
+        dec_map = {i_id: (act, reason.strip()) for i_id, act, reason in idea_decisions}
+        updated_ideas = []
+        extra_tasks = list(state.tasks)
+        existing_ids = {t.id for t in extra_tasks}
+        for idea in state.ideas:
+            if idea.idea_id not in dec_map:
+                updated_ideas.append(idea)
+                continue
+            act, reason = dec_map[idea.idea_id]
+            if act == "reject":
+                desc = f"{idea.description} (Zamietnuté: {reason})" if reason else idea.description
+                updated_ideas.append(replace(idea, status="rejected", description=desc))
+            elif act in ("approve", "priority"):
+                updated_ideas.append(replace(idea, status="approved"))
+                tid = f"idea-{idea.idea_id}"
+                suffix = 2
+                while tid in existing_ids:
+                    tid = f"idea-{idea.idea_id}-{suffix}"
+                    suffix += 1
+                existing_ids.add(tid)
+                prio = HIGH_PRIORITY if act == "priority" else NORMAL_PRIORITY
+                extra_tasks.append(
+                    WipEngineTask(
+                        id=tid,
+                        title=idea.title,
+                        status=WipTaskStatus.PENDING,
+                        done_criteria=reason or idea.description,
+                        priority=prio,
+                    )
+                )
+            else:
+                updated_ideas.append(idea)
+        next_state = replace(
+            state,
+            tasks=tuple(extra_tasks),
+            questions=tuple(updated_questions),
+            ideas=tuple(updated_ideas),
+        )
+        return self._persist_engine_state(next_state)

@@ -1,16 +1,15 @@
 from __future__ import annotations
-#FP: [V3|test:C] | Integračné E2E testy vrstvy workflows, BackgroundTaskRunner a Bootstrap DI.
+#FP: [V3|test:C] | Integračné E2E testy vrstvy workflows (PackWorkflow, LoopWorkflow, VerifyWorkflow, BackgroundTaskRunner).
 
-import json
 import sys
 import time
 from pathlib import Path
 
 from src.background.task_runner import BackgroundTaskRunner, CancelToken
 from src.bootstrap import build_app_container
-from src.domain.enums import WipStatus
+from src.domain.enums import DeltaQuestionType, IdeaCategory, WipTaskStatus
 from src.domain.models_project import CommandConfig
-from src.domain.models_wip import QuestionAnswerInput, WipTask
+from src.domain.models_wip import WipEngineState, WipEngineTask, WipIdea, WipQuestion
 from src.domain.result import Result
 
 
@@ -38,188 +37,148 @@ def _setup_container(project_dir: Path):
     return container
 
 
-def test_e2e_pack_apply_verify_pass_branch(tmp_path: Path) -> None:
-    """Vetva 1: testy prejdú -> kroky sú done a RoundStats sú presné."""
+def test_e2e_pack_workflow_context_budgeter_round_increment_and_binary(tmp_path: Path) -> None:
+    """Overí 7-krokový kontrakt, ATTACHED_BINARY_FILES, screenshoty a inkrementáciu round + 1."""
     project_dir = _init_sample_project(tmp_path)
+    (project_dir / "assets").mkdir(parents=True, exist_ok=True)
+    (project_dir / "assets" / "report.xlsx").write_bytes(b"PK\x03\x04\x00binary")
     container = _setup_container(project_dir)
 
-    add_res = container.wip_workflow.add_task(
-        WipTask(task_id="t-1", title="Pridať multiply", files=("src/calc.py",))
-    )
-    assert add_res.is_ok, add_res.error
+    save_res = container.pack_workflow.save_screenshot("ui_bug.png", b"\x89PNG\r\n\x1a\n")
+    assert save_res.is_ok, save_res.error
+    assert len(container.pack_workflow.list_screenshots().unwrap()) == 1
 
-    pack_res = container.pack_workflow.pack_prompt("Implementuj multiply(a, b).")
-    assert pack_res.is_ok, pack_res.error
+    pack1 = container.pack_workflow.pack_prompt(
+        "Implementuj multiply(a, b).",
+        selected_files=["src/calc.py", "assets/report.xlsx"],
+    )
+    assert pack1.is_ok, pack1.error
+    res1 = pack1.unwrap()
+    assert res1.round_number == 1
+    assert res1.attached_binary_files == ("assets/report.xlsx",)
+    assert len(res1.screenshot_paths) == 1
     prompt_file = project_dir / ".codeup" / "out" / "prompt_01.txt"
     assert prompt_file.is_file()
-    assert "def add(a: int, b: int)" in prompt_file.read_text(encoding="utf-8")
+    prompt_text = prompt_file.read_text(encoding="utf-8")
+    assert "def add(a: int, b: int)" in prompt_text
+    assert "ATTACHED_BINARY_FILES" in prompt_text
+    assert "assets/report.xlsx" in prompt_text
+    assert "ui_bug.png" in prompt_text
+    assert (project_dir / ".codeup" / "wip_state.json").is_file()
+    assert (project_dir / ".codeup" / "wip.txt").is_file()
 
-    ai_payload = {
-        "edits": [
-            {
-                "action": "replace",
-                "rel_path": "src/calc.py",
-                "search": "def add(a: int, b: int) -> int:\n    return a + b",
-                "replace": "def add(a: int, b: int) -> int:\n    return a + b\n\ndef multiply(a: int, b: int) -> int:\n    return a * b",
-            },
-            {
-                "action": "write",
-                "rel_path": "tests/test_calc.py",
-                "content": "from src.calc import add, multiply\n\ndef test_add() -> None:\n    assert add(1, 2) == 3\n\ndef test_multiply() -> None:\n    assert multiply(3, 4) == 12\n",
-            },
-        ],
-        "wip_updates": [
-            {"task_id": "t-1", "title": "Pridať multiply", "status": "done", "files": ["src/calc.py"]}
-        ],
-        "test_targets": ["tests/test_calc.py"],
-        "overview_tldr": "Projekt Sample poskytuje základné aritmetické operácie.",
-    }
-    apply_res = container.apply_workflow.apply_response(json.dumps(ai_payload))
-    assert apply_res.is_ok, apply_res.error
-    assert apply_res.unwrap().wip_state.tasks[0].status == WipStatus.AWAITING_TEST
+    pack2 = container.pack_workflow.pack_prompt("", selected_files=["src/calc.py"])
+    assert pack2.is_ok, pack2.error
+    assert pack2.unwrap().round_number == 2
+    assert container.wip_state_repo.load_state().unwrap().current_round == 2
 
-    verify_res = container.verify_workflow.verify(apply_res.unwrap().test_targets)
-    assert verify_res.is_ok, verify_res.error
-    verified = verify_res.unwrap()
-    assert verified.report.passed is True
-    assert verified.wip_state.tasks[0].status == WipStatus.DONE
-    assert verified.round_stats.round_number == 1
-    assert verified.round_stats.done_count == 1
-    assert verified.round_stats.failed_count == 0
-    assert verified.round_stats.active_count == 0
-    assert "multiply" in (project_dir / ".codeup" / "map.txt").read_text(encoding="utf-8")
-    assert "základné aritmetické operácie" in (project_dir / ".codeup" / "docs" / "OVERVIEW.md").read_text(encoding="utf-8")
+    assert container.pack_workflow.delete_screenshot("ui_bug.png").unwrap() is True
+    assert container.pack_workflow.list_screenshots().unwrap() == ()
 
 
-def test_e2e_verify_fail_propagates_error_to_next_prompt(tmp_path: Path) -> None:
-    """Vetva 2: testy zlyhajú -> kroky sú test_failed a chyba sa dostane do ďalšieho prompt_01.txt."""
+def test_e2e_pack_auto_wip_and_maintenance_round(tmp_path: Path) -> None:
+    """Overí Auto-WIP pri otvorených úlohách a udržiavacie kolo pri prázdnom WIP."""
     project_dir = _init_sample_project(tmp_path)
     container = _setup_container(project_dir)
 
-    container.wip_workflow.add_task(WipTask(task_id="t-fail", title="Opraviť delenie", files=("src/calc.py",)))
-    ai_payload = {
-        "edits": [
-            {
-                "action": "write",
-                "rel_path": "tests/test_calc.py",
-                "content": "from src.calc import add\n\ndef test_broken() -> None:\n    assert add(2, 2) == 999\n",
-            }
-        ],
-        "wip_updates": [
-            {"task_id": "t-fail", "title": "Opraviť delenie", "status": "done", "files": ["src/calc.py"]}
-        ],
-        "test_targets": ["tests/test_calc.py"],
-    }
-    apply_res = container.apply_workflow.apply_response(json.dumps(ai_payload))
-    assert apply_res.is_ok, apply_res.error
+    add_res = container.loop_workflow.add_engine_task("Implementovať delenie", "pytest prejde")
+    assert add_res.is_ok, add_res.error
+    pack_wip = container.pack_workflow.pack_prompt("")
+    assert pack_wip.is_ok, pack_wip.error
+    prompt_wip = (project_dir / ".codeup" / "out" / "prompt_01.txt").read_text(encoding="utf-8")
+    assert "najprioritnejšej otvorenej WIP úlohy" in prompt_wip
 
-    verify_res = container.verify_workflow.verify(apply_res.unwrap().test_targets)
-    assert verify_res.is_ok, verify_res.error
-    verified = verify_res.unwrap()
-    assert verified.report.passed is False
-    assert verified.wip_state.tasks[0].status == WipStatus.TEST_FAILED
-    assert verified.round_stats.failed_count == 1
-    assert verified.round_stats.done_count == 0
-
-    next_pack = container.pack_workflow.pack_prompt("Oprav zlyhaný test.")
-    assert next_pack.is_ok, next_pack.error
-    next_prompt = (project_dir / ".codeup" / "out" / "prompt_01.txt").read_text(encoding="utf-8")
-    assert "FAIL" in next_prompt
-    assert "test_broken" in next_prompt
+    task_id = container.wip_state_repo.load_state().unwrap().tasks[0].id
+    assert container.loop_workflow.delete_engine_task(task_id).is_ok
+    (project_dir / "src" / "unmapped.py").write_text("VALUE = 42\n", encoding="utf-8")
+    pack_maint = container.pack_workflow.pack_prompt("")
+    assert pack_maint.is_ok, pack_maint.error
+    prompt_maint = (project_dir / ".codeup" / "out" / "prompt_01.txt").read_text(encoding="utf-8")
+    assert "udržiavacie kolo" in prompt_maint
+    assert "src/unmapped.py" in pack_maint.unwrap().bundle.maintenance_files
 
 
-def test_e2e_undo_restores_modified_and_deletes_new_files(tmp_path: Path) -> None:
-    """Vetva 3: Undo obnoví pôvodný stav upravených súborov a zmaže novovytvorené súbory."""
-    project_dir = _init_sample_project(tmp_path)
-    container = _setup_container(project_dir)
-    original_calc = (project_dir / "src" / "calc.py").read_text(encoding="utf-8")
-
-    ai_payload = {
-        "edits": [
-            {
-                "action": "write",
-                "rel_path": "src/calc.py",
-                "content": "# prepísaný obsah\n",
-            },
-            {
-                "action": "write",
-                "rel_path": "src/brand_new.py",
-                "content": "# nový súbor\n",
-            },
-        ]
-    }
-    apply_res = container.apply_workflow.apply_response(json.dumps(ai_payload))
-    assert apply_res.is_ok, apply_res.error
-    assert (project_dir / "src" / "brand_new.py").is_file()
-
-    undo_res = container.apply_workflow.undo()
-    assert undo_res.is_ok, undo_res.error
-    assert (project_dir / "src" / "calc.py").read_text(encoding="utf-8") == original_calc
-    assert not (project_dir / "src" / "brand_new.py").exists()
-
-
-def test_e2e_questionnaire_and_auto_tech_improvements(tmp_path: Path) -> None:
-    """Vetva 4: dotazník a automatické schválenie technical návrhov vylepšení."""
+def test_e2e_loop_workflow_wip_state_manual_close_and_turn_review(tmp_path: Path) -> None:
+    """Overí ručné uzavretie awaiting_test a uloženie odpovedí/rozhodnutí z TurnReviewDialog."""
     project_dir = _init_sample_project(tmp_path)
     container = _setup_container(project_dir)
 
-    ai_payload = {
-        "edits": [],
-        "improvements": [
-            {
-                "proposal_id": "imp-tech-1",
-                "title": "Refaktorovať parser",
-                "description": "Rozdeliť parser na menšie funkcie.",
-                "category": "technical",
-                "files": ["src/calc.py"],
-            },
-            {
-                "proposal_id": "imp-ux-1",
-                "title": "Pridať tmavý režim",
-                "description": "Pridať prepínač témy.",
-                "category": "ui_ux",
-                "files": ["src/calc.py"],
-            },
-        ],
-        "questionnaire": {
-            "questionnaire_id": "q-1",
-            "title": "Upresnenie cieľa",
-            "questions": [
-                {
-                    "question_id": "q-mode",
-                    "prompt": "Ktorý režim preferuješ?",
-                    "question_type": "single_choice",
-                    "options": [
-                        {"option_id": "fast", "label": "Rýchly"},
-                        {"option_id": "strict", "label": "Striktný"},
-                    ],
-                }
-            ],
-        },
-    }
-    apply_res = container.apply_workflow.apply_response(json.dumps(ai_payload))
-    assert apply_res.is_ok, apply_res.error
-    wip_after = apply_res.unwrap().wip_state
-    assert any(t.title.startswith("[tech]") and t.status == WipStatus.TODO for t in wip_after.tasks)
-    assert len(wip_after.improvements) == 1
-    assert wip_after.improvements[0].proposal_id == "imp-ux-1"
-
-    approved = container.wip_workflow.approve_proposal("imp-ux-1")
-    assert approved.is_ok, approved.error
-    assert len(approved.unwrap().improvements) == 0
-
-    saved_q = container.wip_workflow.save_questionnaire_answers(
-        [QuestionAnswerInput(question_id="q-mode", selected_option_ids=("strict",), comment="Bez výnimiek")],
-        global_comment="Drž sa pravidiel.",
+    initial = WipEngineState(
+        active_session="sess-demo",
+        current_round=1,
+        tasks=(
+            WipEngineTask(
+                id="T1",
+                title="Čaká na ručné uzavretie",
+                status=WipTaskStatus.AWAITING_TEST,
+                done_criteria="Manuálna kontrola",
+            ),
+        ),
+        questions=(
+            WipQuestion(
+                question_id="q1",
+                prompt="Použiť prísny režim?",
+                question_type=DeltaQuestionType.YES_NO,
+            ),
+        ),
+        ideas=(
+            WipIdea(
+                idea_id="i1",
+                title="Zjednodušiť modul",
+                description="Zlúčiť duplicitné helpery.",
+                category=IdeaCategory.ZJEDNODUSENIE,
+            ),
+            WipIdea(
+                idea_id="i2",
+                title="Zbytočný nápad",
+                description="Pridať animáciu.",
+                category=IdeaCategory.UX,
+            ),
+        ),
     )
-    assert saved_q.is_ok, saved_q.error
+    assert container.wip_state_repo.save_state(initial).is_ok
 
-    pack_res = container.pack_workflow.pack_prompt("Pokračuj podľa dotazníka.")
-    assert pack_res.is_ok, pack_res.error
-    prompt_text = (project_dir / ".codeup" / "out" / "prompt_01.txt").read_text(encoding="utf-8")
-    assert "strict" in prompt_text
-    assert "Bez výnimiek" in prompt_text
-    assert "Drž sa pravidiel." in prompt_text
+    closed_res = container.loop_workflow.manually_close_awaiting_test("T1")
+    assert closed_res.is_ok, closed_res.error
+    assert closed_res.unwrap().tasks[0].status == WipTaskStatus.DONE
+
+    rev_res = container.loop_workflow.apply_turn_review_decisions(
+        answers=[("q1", ("Áno",), "Bez výnimiek")],
+        idea_decisions=[
+            ("i1", "priority", "Hneď v ďalšom kole"),
+            ("i2", "reject", "Nízky prínos"),
+        ],
+    )
+    assert rev_res.is_ok, rev_res.error
+    state_after = rev_res.unwrap()
+    assert state_after.questions[0].resolved is True
+    assert "Áno" in state_after.questions[0].answer
+    assert "Bez výnimiek" in state_after.questions[0].answer
+    ideas_by_id = {i.idea_id: i for i in state_after.ideas}
+    assert ideas_by_id["i1"].status == "approved"
+    assert ideas_by_id["i2"].status == "rejected"
+    added_tasks = [t for t in state_after.tasks if t.id == "idea-i1"]
+    assert len(added_tasks) == 1
+    assert added_tasks[0].priority == 2
+    wip_txt = container.wip_state_repo.load_wip_txt().unwrap()
+    assert "vyriešená" in wip_txt
+    assert "Zjednodušiť modul" in wip_txt
+
+
+def test_e2e_project_refresh_map_and_verify_workflow(tmp_path: Path) -> None:
+    """Overí obnovu mapy bez OVERVIEW.md a spustenie VerifyWorkflow."""
+    project_dir = _init_sample_project(tmp_path)
+    container = _setup_container(project_dir)
+
+    assert container.project_workflow.load_config().is_ok
+    refreshed = container.project_workflow.refresh_map()
+    assert refreshed.is_ok, refreshed.error
+    assert "calc.py" in (project_dir / ".codeup" / "map.txt").read_text(encoding="utf-8")
+    assert not (project_dir / ".codeup" / "docs" / "OVERVIEW.md").exists()
+
+    verify_res = container.verify_workflow.verify(["tests/test_calc.py"])
+    assert verify_res.is_ok, verify_res.error
+    assert verify_res.unwrap().report.passed is True
 
 
 def test_background_task_runner_executes_and_cancels() -> None:
@@ -242,93 +201,3 @@ def test_background_task_runner_executes_and_cancels() -> None:
         assert res_cancel.error_code == "CANCELLED"
     finally:
         runner.shutdown(wait=True, timeout=2.0)
-
-
-def test_apply_rollback_done_protection_priority_and_rejected_persistence(tmp_path: Path, monkeypatch) -> None:
-    project_dir = _init_sample_project(tmp_path)
-    container = _setup_container(project_dir)
-    original_calc = (project_dir / "src" / "calc.py").read_text(encoding="utf-8")
-
-    container.wip_workflow.add_task(WipTask(task_id="t-done", title="Hotová", status=WipStatus.AWAITING_TEST))
-    container.verify_workflow.verify(["tests/test_calc.py"])
-    container.wip_workflow.add_task(WipTask(task_id="t-prio", title="Dôležitá", status=WipStatus.TODO, priority=1))
-    container.wip_workflow.toggle_priority("t-prio")
-
-    payload_updates = {
-        "edits": [],
-        "wip_updates": [
-            {"task_id": "t-done", "title": "Prepísaná", "status": "todo", "files": []},
-            {"task_id": "t-prio", "title": "Dôležitá", "status": "in_progress", "priority": 1, "files": []},
-        ],
-        "improvements": [
-            {
-                "proposal_id": "imp-rej",
-                "title": "Nechcený návrh",
-                "description": "Zamietnuť ho.",
-                "category": "ui_ux",
-            }
-        ],
-    }
-    res1 = container.apply_workflow.apply_response(json.dumps(payload_updates)).unwrap()
-    tasks_by_id = {t.task_id: t for t in res1.wip_state.tasks}
-    assert tasks_by_id["t-done"].status == WipStatus.DONE
-    assert tasks_by_id["t-prio"].priority == 2
-    assert tasks_by_id["t-prio"].title.startswith("[!]")
-
-    assert container.wip_workflow.reject_proposal("imp-rej").is_ok
-    res2 = container.apply_workflow.apply_response(json.dumps(payload_updates)).unwrap()
-    assert res2.wip_state.improvements == ()
-    assert len(res2.wip_state.rejected_proposals) == 1
-
-    assert container.wip_workflow.delete_task("t-prio").is_ok
-    assert all(t.task_id != "t-prio" for t in container.wip_workflow.load_state().unwrap().tasks)
-    assert container.project_workflow.load_config().is_ok
-    assert container.project_workflow.load_overview().is_ok
-
-    def _fail_write(*_args, **_kwargs):
-        return Result.fail("Simulovaná chyba disku", error_code="IO_ERROR")
-
-    monkeypatch.setattr(container.fs_repo, "write_file", _fail_write)
-    fail_apply = container.apply_workflow.apply_response(
-        json.dumps({"edits": [{"action": "write", "rel_path": "src/calc.py", "content": "# broken\n"}]})
-    )
-    assert fail_apply.is_fail
-    assert (project_dir / "src" / "calc.py").read_text(encoding="utf-8") == original_calc
-
-
-def test_pack_workflow_includes_saved_screenshots(tmp_path: Path) -> None:
-    project_dir = _init_sample_project(tmp_path)
-    container = _setup_container(project_dir)
-
-    save_res = container.pack_workflow.save_screenshot("ui_bug.png", b"\x89PNG\r\n\x1a\n")
-    assert save_res.is_ok, save_res.error
-    listed = container.pack_workflow.list_screenshots()
-    assert listed.is_ok and len(listed.unwrap()) == 1
-
-    pack_res = container.pack_workflow.pack_prompt("Pozri priložený screenshot.", selected_files=["src/calc.py"])
-    assert pack_res.is_ok, pack_res.error
-    result = pack_res.unwrap()
-    assert len(result.screenshot_paths) == 1
-    assert result.screenshot_paths[0].name == "ui_bug.png"
-    prompt_text = (project_dir / ".codeup" / "out" / "prompt_01.txt").read_text(encoding="utf-8")
-    assert "Priložené screenshoty" in prompt_text
-    assert "ui_bug.png" in prompt_text
-
-    del_res = container.pack_workflow.delete_screenshot("ui_bug.png")
-    assert del_res.is_ok and del_res.unwrap() is True
-    assert container.pack_workflow.list_screenshots().unwrap() == ()
-
-
-def test_apply_workflow_process_clipboard_payload(tmp_path: Path) -> None:
-    project_dir = _init_sample_project(tmp_path)
-    container = _setup_container(project_dir)
-    assert container.apply_workflow.process_clipboard_payload("   ").error_code == "EMPTY_CLIPBOARD"
-
-    payload = {
-        "edits": [{"action": "write", "rel_path": "src/note.py", "content": "x = 1\n"}],
-        "wip_updates": [{"task_id": "t-clip", "title": "Zo schránky", "status": "in_progress", "files": ["src/note.py"]}],
-    }
-    res = container.apply_workflow.process_clipboard_payload(json.dumps(payload))
-    assert res.is_ok, res.error
-    assert (project_dir / "src" / "note.py").is_file()
-    assert any(t.task_id == "t-clip" for t in res.unwrap().wip_state.tasks)

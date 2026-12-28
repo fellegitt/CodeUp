@@ -99,7 +99,7 @@ def test_clipboard_copy_urls_and_read_text(tmp_path: Path) -> None:
 def test_clipboard_scanner_detects_contract_once() -> None:
     app = _ensure_qapp()
     clipboard = app.clipboard()
-    scanner = ClipboardScanner(clipboard=clipboard, interval_ms=1000)
+    scanner = ClipboardScanner(clipboard=clipboard, debounce_ms=1000)
     detected: list[str] = []
     scanner.contract_detected.connect(detected.append)
 
