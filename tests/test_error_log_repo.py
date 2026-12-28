@@ -65,6 +65,25 @@ def test_error_log_repo_ingest_faulthandler_dump(tmp_path: Path) -> None:
     assert len(repo.load_entries().unwrap()) == 1
 
 
+def test_error_log_repo_snapshot_and_clear_resolved_hashes(tmp_path: Path) -> None:
+    repo = ErrorLogRepository(tmp_path)
+    assert repo.snapshot_hashes() == ()
+    assert repo.clear_resolved_hashes(("neexistuje",)) == ()
+
+    e1 = repo.record_error("sys.excepthook", "ValueError", "prva chyba").unwrap()
+    e2 = repo.record_error("qt_message_handler", "QtCriticalMsg", "druha chyba").unwrap()
+    snap = repo.snapshot_hashes()
+    assert snap == (e1.error_hash, e2.error_hash)
+
+    e3 = repo.record_error("threading.excepthook", "RuntimeError", "nova chyba po snimke").unwrap()
+    cleared = repo.clear_resolved_hashes(snap)
+    assert cleared == (e1.error_hash, e2.error_hash)
+    assert repo.clear_resolved_hashes(snap) == ()
+
+    remaining = repo.load_entries().unwrap()
+    assert [entry.error_hash for entry in remaining] == [e3.error_hash]
+
+
 def test_pack_workflow_prioritizes_runtime_errors(tmp_path: Path) -> None:
     error_repo = ErrorLogRepository(tmp_path)
     err = error_repo.record_error("sys.excepthook", "AttributeError", "StoredProjectConfig nemá profile").unwrap()

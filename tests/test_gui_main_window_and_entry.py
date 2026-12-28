@@ -21,7 +21,11 @@ from src.domain.models_wip import (
     WipState,
     WipTask,
 )
-from src.main import create_main_window
+import sys
+import threading
+
+from src.main import ErrorHooksHandle, create_main_window, install_error_hooks
+from src.repositories.error_log_repo import ErrorLogRepository
 from src.workflows.verify_workflow import VerifyResult
 
 
