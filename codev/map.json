@@ -4,9 +4,9 @@
   "stats": {
     "files_count": 129,
     "py_count": 107,
-    "total_loc": 20987,
+    "total_loc": 21039,
     "max_cc": 44,
-    "avg_cc": 9.5
+    "avg_cc": 9.53
   },
   "files": {
     ".gitignore": {
@@ -431,6 +431,7 @@
         "tests/test_loop_workflow.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py",
+        "tests/test_settings_and_turn_review.py",
         "tests/test_step2_security_and_manifest.py",
         "tests/test_wip_engine_v2.py",
         "tests/test_wip_state_and_questionnaire.py",
@@ -1427,7 +1428,8 @@
         "src/bootstrap.py",
         "src/gui/main_window/events.py",
         "tests/test_auto_repair.py",
-        "tests/test_step2_security_and_manifest.py"
+        "tests/test_step2_security_and_manifest.py",
+        "tests/test_workflows_integration.py"
       ]
     },
     "src/workflows/project_workflow.py": {
@@ -1653,9 +1655,9 @@
     },
     "tests/test_domain.py": {
       "fp": "",
-      "loc": 199,
-      "cc": 14,
-      "updated_at": "2026-12-24T20:49:57",
+      "loc": 221,
+      "cc": 16,
+      "updated_at": "2026-12-28T11:07:13",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -1832,9 +1834,9 @@
     },
     "tests/test_repositories.py": {
       "fp": "",
-      "loc": 292,
+      "loc": 304,
       "cc": 16,
-      "updated_at": "2026-12-28T10:33:01",
+      "updated_at": "2026-12-28T11:07:13",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_patch.py",
@@ -1864,11 +1866,12 @@
     },
     "tests/test_settings_and_turn_review.py": {
       "fp": "",
-      "loc": 90,
-      "cc": 9,
-      "updated_at": "2026-12-28T10:08:42",
+      "loc": 93,
+      "cc": 11,
+      "updated_at": "2026-12-28T11:07:13",
       "imports": [
         "src/domain/models_project.py",
+        "src/domain/models_wip.py",
         "src/gui/dialogs/settings_dialog.py",
         "src/gui/dialogs/turn_review_dialog.py",
         "src/repositories/config_repo.py",
@@ -1951,16 +1954,17 @@
     },
     "tests/test_workflows_integration.py": {
       "fp": "",
-      "loc": 203,
+      "loc": 218,
       "cc": 19,
-      "updated_at": "2026-12-28T10:33:01",
+      "updated_at": "2026-12-28T11:07:13",
       "imports": [
         "src/background/task_runner.py",
         "src/bootstrap.py",
         "src/domain/enums.py",
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
-        "src/domain/result.py"
+        "src/domain/result.py",
+        "src/workflows/pack_workflow.py"
       ],
       "imported_by": []
     }
