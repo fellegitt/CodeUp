@@ -5,7 +5,5 @@
   "functions": {
     "src/gui/theme/stylesheet.py:build_stylesheet": 235
   },
-  "nesting": {
-    "src/services/local_installer.py:uninstall_local": 4
-  }
+  "nesting": {}
 }

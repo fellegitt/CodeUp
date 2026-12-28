@@ -168,6 +168,7 @@ class BrowserPaster(QObject):
         clipboard_hash_reader: Callable[[], str] | None = None,
         ignored_hwnd_provider: Callable[[], int] | None = None,
         poll_interval_ms: int = POLL_INTERVAL_MS,
+        on_register_outgoing_hash: Callable[[str], None] | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -178,6 +179,7 @@ class BrowserPaster(QObject):
         self._clipboard_writer = clipboard_writer
         self._clipboard_hash_reader = clipboard_hash_reader
         self._ignored_hwnd_provider = ignored_hwnd_provider
+        self._on_register_outgoing_hash = on_register_outgoing_hash
         self._timer = QTimer(self)
         self._timer.setInterval(max(50, poll_interval_ms))
         self._timer.timeout.connect(self.tick)
@@ -213,6 +215,10 @@ class BrowserPaster(QObject):
         paths = tuple(file_paths)
         self._is_text_mode = not bool(paths)
         self._expected_hash = compute_bundle_sha256(text=text, file_paths=paths)
+        if self._on_register_outgoing_hash is not None:
+            self._on_register_outgoing_hash(self._expected_hash)
+            if self._is_text_mode and text:
+                self._on_register_outgoing_hash(hashlib.sha256(text.encode("utf-8")).hexdigest())
         self._profile = profile
         self._target_hwnd = 0
         self._ignored_hwnd = ignored_hwnd or (self._ignored_hwnd_provider() if self._ignored_hwnd_provider else 0)

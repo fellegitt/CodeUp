@@ -2,6 +2,7 @@ from __future__ import annotations
 #FP: [V3|ui:C] | Natívne kopírovanie súborov aj čistého textu promptu do schránky a bezpečné čítanie AI odpovede.
 #FD: id=ui.clipboard | triggers=copy_prompt_files_to_clipboard,copy_prompt_text_to_clipboard,read_ai_response_from_clipboard | inputs=paths,text,QClipboard | outputs=Result[int],Result[str]
 
+import hashlib
 import json
 import logging
 import re
@@ -16,9 +17,15 @@ from PySide6.QtWidgets import QApplication
 from src.domain.result import Result
 
 _LOG = logging.getLogger(__name__)
-SCAN_INTERVAL_MS = 1000
+DEBOUNCE_MS = 150
+MAX_CLIPBOARD_BYTES = 2 * 1024 * 1024
 _CONTRACT_KEYS = ("codev_task_status", "edits", "wip_updates", "response_type")
 _JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```", re.DOTALL | re.IGNORECASE)
+
+
+def compute_payload_sha256(text: str) -> str:
+    """Vypočíta SHA-256 hash textového obsahu pre detekciu vlastného odchádzajúceho balíka."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _resolve_clipboard(clipboard: QClipboard | None) -> QClipboard | None:
@@ -106,10 +113,12 @@ def _extract_json_dict(raw_text: str) -> dict[str, object] | None:
 
 
 def is_contract_payload(raw_text: str) -> bool:
-    """Overí, či text v schránke obsahuje JSON alebo patch kód podľa kontraktu."""
+    """Overí, či text v schránke obsahuje blokový protokol, JSON alebo patch kód podľa kontraktu."""
     text = raw_text.strip()
     if not text:
         return False
+    if "#@@ HEADER" in text and "#!!#" in text:
+        return True
     parsed = _extract_json_dict(text)
     if parsed is not None and any(k in parsed for k in _CONTRACT_KEYS):
         return True
@@ -140,47 +149,97 @@ def open_ai_in_browser(url: str) -> Result[str]:
 
 
 class ClipboardScanner(QObject):
-    """1-sekundový skener schránky detegujúci prichádzajúci kód/JSON podľa kontraktu."""
+    """Event-driven skener schránky cez QClipboard.dataChanged so 150 ms debounce."""
 
     contract_detected = Signal(str)
 
     def __init__(
         self,
         clipboard: QClipboard | None = None,
-        interval_ms: int = SCAN_INTERVAL_MS,
+        debounce_ms: int = DEBOUNCE_MS,
+        max_bytes: int = MAX_CLIPBOARD_BYTES,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._clipboard = clipboard
+        self._debounce_ms = max(0, debounce_ms)
+        self._max_bytes = max(1, max_bytes)
+        self._active = False
+        self._connected_clipboard: QClipboard | None = None
+        self._debounce_seq = 0
         self._last_seen_text = ""
-        self._timer = QTimer(self)
-        self._timer.setInterval(max(200, interval_ms))
-        self._timer.timeout.connect(self.scan_once)
+        self._outgoing_hashes: set[str] = set()
 
     def is_active(self) -> bool:
-        """Vráti True, ak beží pravidelné skenovanie schránky."""
-        return self._timer.isActive()
+        """Vráti True, ak je event-driven sledovanie schránky aktívne."""
+        return self._active
 
     def start(self) -> None:
-        """Spustí 1-sekundové skenovanie schránky."""
-        if not self._timer.isActive():
-            self._timer.start()
+        """Pripojí sa na QClipboard.dataChanged bez pravidelného pollingu."""
+        if self._active:
+            return
+        self._active = True
+        target = _resolve_clipboard(self._clipboard)
+        if target is not None and self._connected_clipboard is not target:
+            target.dataChanged.connect(self._on_data_changed)
+            self._connected_clipboard = target
 
     def stop(self) -> None:
-        """Zastaví skenovanie schránky."""
-        self._timer.stop()
+        """Odpojí QClipboard.dataChanged a zruší čakajúci debounce."""
+        self._active = False
+        self._debounce_seq += 1
+        if self._connected_clipboard is not None:
+            try:
+                self._connected_clipboard.dataChanged.disconnect(self._on_data_changed)
+            except RuntimeError:
+                _LOG.debug("Signál dataChanged už bol odpojený.")
+            self._connected_clipboard = None
+
+    def register_outgoing_hash(self, sha256_hex: str) -> None:
+        """Zaregistruje SHA-256 odchádzajúceho balíka ešte pred zápisom do schránky."""
+        clean = sha256_hex.strip().lower()
+        if clean:
+            self._outgoing_hashes.add(clean)
+
+    def register_outgoing_text(self, text: str) -> str:
+        """Vypočíta a zaregistruje SHA-256 odchádzajúceho textu."""
+        digest = compute_payload_sha256(text)
+        self._outgoing_hashes.add(digest)
+        return digest
 
     def mark_processed(self, text: str) -> None:
         """Poznačí text ako už spracovaný, aby sa neopakovala detekcia."""
         self._last_seen_text = text
+        self.register_outgoing_text(text)
+
+    def _on_data_changed(self) -> None:
+        if not self._active:
+            return
+        self._debounce_seq += 1
+        seq = self._debounce_seq
+        QTimer.singleShot(self._debounce_ms, lambda: self._on_debounced(seq))
+
+    def _on_debounced(self, seq: int) -> None:
+        if not self._active or seq != self._debounce_seq:
+            return
+        self.scan_once()
 
     def scan_once(self) -> bool:
-        """Jednorazovo skontroluje schránku a pri zhode s kontraktom vyšle signál."""
+        """Jednorazovo skontroluje textový obsah schránky (max. 2 MB) a pri zhode vyšle signál."""
         target = _resolve_clipboard(self._clipboard)
         if target is None:
             return False
+        mime = target.mimeData()
+        if mime is not None and not mime.hasText():
+            return False
         raw_text = target.text() or ""
-        if not raw_text.strip() or raw_text == self._last_seen_text:
+        if not raw_text.strip():
+            return False
+        if len(raw_text.encode("utf-8")) > self._max_bytes:
+            return False
+        if compute_payload_sha256(raw_text) in self._outgoing_hashes:
+            return False
+        if raw_text == self._last_seen_text:
             return False
         if not is_contract_payload(raw_text):
             return False

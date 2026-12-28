@@ -12,13 +12,14 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from src.bootstrap import AppContainer, build_app_container
+from src.domain.enums import WipTaskStatus
 from src.domain.models_project import AiTargetProfile, build_ai_target_profile
 from src.domain.models_wip import WipTask, is_high_priority
 from src.domain.result import Result
 from src.gui.components.browser_paster import BrowserPaster
 from src.gui.components.clipboard_io import (
+    ClipboardScanner,
     extract_contract_summary,
-    is_contract_payload,
     read_ai_response_from_clipboard,
 )
 from src.gui.components.screenshot_strip import SCREENSHOT_DIR_REL, save_screenshot_webp
@@ -27,6 +28,7 @@ from src.gui.dialogs.turn_review_dialog import TurnReviewDialog, TurnReviewInput
 from src.gui.dialogs.wip_dialog import WipDialog, WipDialogTask
 from src.gui.main_window.signals import BackgroundTaskResult, MainWindowSignals
 from src.gui.main_window.view import MainWindowView
+from src.gui.theme.icons import get_switch_icon
 from src.workflows.loop_workflow import LoopResult
 from src.workflows.pack_workflow import PackResult
 from src.workflows.project_workflow import MapAndOverviewResult, OpenProjectResult
@@ -42,6 +44,9 @@ _AUTO_MODE_WARNING = (
     "Lokálne testy môžu automaticky spúšťať kód vygenerovaný AI. "
     "Zapnutím Auto režimu povoľujete ich automatické vykonávanie."
 )
+_AUTO_CONTINUE_SECONDS = 3
+_AUTO_MAX_CONSECUTIVE_FAILURES = 3
+_AUTO_MAX_ROUNDS = 10
 type _BgPayload = OpenProjectResult | MapAndOverviewResult | tuple[str, ...] | PackResult | LoopResult | VerifyResult
 
 
@@ -54,12 +59,18 @@ class MainWindowController:
         view: MainWindowView,
         signals: MainWindowSignals,
         browser_paster: BrowserPaster | None = None,
+        clipboard_scanner: ClipboardScanner | None = None,
     ) -> None:
         self.container = container
         self.view = view
         self.signals = signals
+        self._clipboard_scanner = (
+            clipboard_scanner if clipboard_scanner is not None else ClipboardScanner(parent=self.view)
+        )
+        self._clipboard_scanner.contract_detected.connect(self._on_contract_detected)
         self._browser_paster = browser_paster if browser_paster is not None else BrowserPaster(
             ignored_hwnd_provider=lambda: int(self.view.winId()),
+            on_register_outgoing_hash=self._clipboard_scanner.register_outgoing_hash,
             parent=self.view,
         )
         self._browser_paster.status_changed.connect(self.view.set_status_text)
@@ -67,6 +78,9 @@ class MainWindowController:
         self._browser_paster.paste_completed.connect(self._on_paste_completed)
         self._active_wip_dialog: WipDialog | None = None
         self._auto_mode_enabled = False
+        self._auto_continue_timer = QTimer(self.view)
+        self._auto_continue_timer.setInterval(1000)
+        self._auto_continue_timer.timeout.connect(self._on_auto_continue_tick)
         self._reset_session_state()
         self._wire_signals()
 
@@ -75,22 +89,23 @@ class MainWindowController:
         self._last_verify_result: VerifyResult | None = None
         self._round_number = 1
         self._last_scanned_clipboard = ""
+        self._auto_round_count = 0
+        self._auto_consecutive_failures = 0
+        self._auto_countdown_remaining = 0
+        self._auto_continue_timer.stop()
         self._budget_generation = 0
         self._budget_debounce_timer = QTimer(self.view)
         self._budget_debounce_timer.setSingleShot(True)
         self._budget_debounce_timer.setInterval(300)
         self._budget_debounce_timer.timeout.connect(self._update_budget_meter)
-        self._clipboard_timer = QTimer(self.view)
-        self._clipboard_timer.setInterval(1000)
-        self._clipboard_timer.timeout.connect(self._on_clipboard_timer_tick)
 
     def _wire_signals(self) -> None:
         s = self.signals
         s.create_project_requested.connect(self.handle_create_project)
         s.open_project_requested.connect(self.handle_open_project)
         s.auto_mode_toggled.connect(self.handle_auto_mode_toggled)
-        s.auto_continue_cancelled.connect(self.view.hide_auto_continue_banner)
-        s.auto_continue_now_requested.connect(lambda: self.handle_pack())
+        s.auto_continue_cancelled.connect(self._cancel_auto_continue)
+        s.auto_continue_now_requested.connect(self._trigger_auto_continue_now)
         s.clipboard_scan_toggled.connect(self.handle_clipboard_scan_toggled)
         s.refresh_map_requested.connect(self.handle_refresh_map)
         s.pack_requested.connect(self.handle_pack)
@@ -140,13 +155,72 @@ class MainWindowController:
         self.initialize_project()
 
     def handle_auto_mode_toggled(self, enabled: bool) -> None:
-        """Prepne Auto režim s povinným bezpečnostným upozornením."""
-        if enabled:
-            self.view.set_status_text(_AUTO_MODE_WARNING)
-        else:
-            self.view.hide_auto_continue_banner()
-            self.view.set_status_text("Auto režim je vypnutý.")
-        self._auto_mode_enabled = enabled
+        """Prepne Auto režim s povinným bezpečnostným upozornením a potvrdením používateľa."""
+        if not enabled:
+            self._pause_auto_mode("Auto režim je vypnutý.")
+            return
+        reply = QMessageBox.question(
+            self.view,
+            "Zapnúť Auto režim?",
+            _AUTO_MODE_WARNING,
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            self._pause_auto_mode("Auto režim nebol zapnutý.")
+            return
+        self._auto_mode_enabled = True
+        self._auto_round_count = 0
+        self._auto_consecutive_failures = 0
+        self.view.set_status_text(_AUTO_MODE_WARNING)
+
+    def _pause_auto_mode(self, reason: str) -> None:
+        self._auto_mode_enabled = False
+        self._auto_continue_timer.stop()
+        self.view.hide_auto_continue_banner()
+        self.view.auto_mode_btn.blockSignals(True)
+        self.view.auto_mode_btn.setChecked(False)
+        self.view.auto_mode_btn.setIcon(get_switch_icon(False))
+        self.view.auto_mode_btn.blockSignals(False)
+        self.view.set_status_text(reason)
+
+    def _start_auto_continue(self) -> None:
+        self._auto_countdown_remaining = _AUTO_CONTINUE_SECONDS
+        self.view.show_auto_continue_banner(self._auto_countdown_remaining)
+        self._auto_continue_timer.start()
+
+    def _cancel_auto_continue(self) -> None:
+        self._auto_continue_timer.stop()
+        self.view.hide_auto_continue_banner()
+        self.view.set_status_text("Automatické pokračovanie bolo zrušené.")
+
+    def _trigger_auto_continue_now(self) -> None:
+        self._auto_continue_timer.stop()
+        self.view.hide_auto_continue_banner()
+        self._auto_round_count += 1
+        self.handle_pack()
+
+    def _on_auto_continue_tick(self) -> None:
+        self._auto_countdown_remaining -= 1
+        if self._auto_countdown_remaining <= 0:
+            self._trigger_auto_continue_now()
+            return
+        self.view.show_auto_continue_banner(self._auto_countdown_remaining)
+
+    def _evaluate_auto_stop_reason(self, res: LoopResult) -> str:
+        if not res.tests_passed:
+            return "Testy zlyhali."
+        if res.repeated_error_detected:
+            return f"Detekované 2 zhodné error_hash chyby po sebe ({res.repeated_error_hash})."
+        if res.parsed.delta.questions:
+            return "AI položila otázky vyžadujúce odpoveď."
+        if not any(task.status != WipTaskStatus.DONE for task in res.wip_state.tasks):
+            return "WIP je prázdny (žiadne otvorené úlohy)."
+        if self._auto_consecutive_failures >= _AUTO_MAX_CONSECUTIVE_FAILURES:
+            return f"Dosiahnutý limit {_AUTO_MAX_CONSECUTIVE_FAILURES} zlyhaní po sebe."
+        if self._auto_round_count >= _AUTO_MAX_ROUNDS:
+            return f"Dosiahnutý limit {_AUTO_MAX_ROUNDS} automatických kôl."
+        return ""
 
     def handle_refresh_map(self) -> None:
         """Spustí inkrementálnu obnovu map.txt."""
@@ -303,22 +377,23 @@ class MainWindowController:
         self.handle_refresh_map()
 
     def handle_clipboard_scan_toggled(self, enabled: bool) -> None:
-        """Zapne alebo vypne skener schránky podľa kontraktu."""
+        """Zapne alebo vypne event-driven skener schránky podľa kontraktu."""
         if enabled:
-            self._clipboard_timer.start()
-            self.view.set_status_text("Skener schránky je zapnutý.")
+            self._clipboard_scanner.start()
+            self.view.set_status_text("Event-driven skener schránky je zapnutý.")
         else:
-            self._clipboard_timer.stop()
+            self._clipboard_scanner.stop()
             self.view.set_status_text("Skener schránky je vypnutý.")
 
-    def _on_clipboard_timer_tick(self) -> None:
-        clip_res = read_ai_response_from_clipboard()
-        if clip_res.is_fail:
-            return
-        raw = clip_res.unwrap()
-        if raw == self._last_scanned_clipboard or not is_contract_payload(raw):
-            return
+    def _on_contract_detected(self, raw: str) -> None:
         self._last_scanned_clipboard = raw
+        if self._auto_mode_enabled:
+            self._submit_bg(
+                "clipboard_apply",
+                lambda _t: self.container.loop_workflow.execute_round(raw),
+                "Auto režim: spracúvam pracovnú transakciu zo schránky...",
+            )
+            return
         summary = extract_contract_summary(raw)
         reply = QMessageBox.question(
             self.view,
@@ -368,9 +443,10 @@ class MainWindowController:
         self.view.set_retry_paste_enabled(False)
 
     def shutdown(self) -> None:
-        """Čisto ukončí automat vkladania, časovač, watcher a pracovné vlákno runnera."""
+        """Čisto ukončí automat vkladania, skener, časovače, watcher a pracovné vlákno runnera."""
         self._browser_paster.cancel()
-        self._clipboard_timer.stop()
+        self._clipboard_scanner.stop()
+        self._auto_continue_timer.stop()
         self.view.file_tree.stop_watching()
         self.container.task_runner.shutdown(wait=True)
 
@@ -388,8 +464,13 @@ class MainWindowController:
         op_name = bg_result.op_name
         result: Result[_BgPayload] = bg_result.result
         if result.is_fail:
-            self.view.set_status_text(result.error or "Operácia zlyhala.")
-            self._show_error("Operácia zlyhala", result.error or "Neznáma chyba.")
+            err_msg = result.error or "Operácia zlyhala."
+            if op_name in ("apply", "clipboard_apply"):
+                self._auto_consecutive_failures += 1
+                if self._auto_mode_enabled:
+                    self._pause_auto_mode(f"Auto režim zastavený: chyba protokolu/patchu ({err_msg}).")
+            self.view.set_status_text(err_msg)
+            self._show_error("Operácia zlyhala", err_msg)
             return
         match payload := result.unwrap():
             case OpenProjectResult():
@@ -400,7 +481,12 @@ class MainWindowController:
                 self._apply_pack_result(payload)
             case LoopResult():
                 self._apply_loop_result(payload)
-                if op_name == "clipboard_apply" and payload.tests_passed and not payload.repeated_error_detected:
+                if (
+                    op_name == "clipboard_apply"
+                    and not self._auto_mode_enabled
+                    and payload.tests_passed
+                    and not payload.repeated_error_detected
+                ):
                     self.confirm_and_open_next_prompt(self._last_scanned_clipboard)
             case VerifyResult():
                 self._apply_verify_result(payload)
@@ -448,7 +534,7 @@ class MainWindowController:
         self.view.set_undo_count(self.container.loop_workflow.backup_count())
         startup_res = self.container.loop_workflow.check_startup_transaction()
         if startup_res.is_ok and startup_res.unwrap().has_issue:
-            self._clipboard_timer.stop()
+            self._clipboard_scanner.stop()
             self._show_error("Neukončená transakcia", startup_res.unwrap().message)
         rec = self.container.project_workflow.record_recent_project()
         if rec.is_ok and rec.unwrap() is not None:
@@ -484,12 +570,16 @@ class MainWindowController:
         self.view.set_undo_count(self.container.loop_workflow.backup_count())
         if res.test_file_warnings:
             self._show_error("Upozornenie na zmenu testov", "\n".join(res.test_file_warnings))
+        self._auto_consecutive_failures = 0 if res.tests_passed else self._auto_consecutive_failures + 1
         if res.repeated_error_detected:
-            self._clipboard_timer.stop()
+            self._clipboard_scanner.stop()
             self._show_error(
                 "Opakovaná chyba",
                 f"Detekované 2 zhodné chyby po sebe (error_hash={res.repeated_error_hash}). Automatika zastavená.",
             )
+        auto_stop_reason = self._evaluate_auto_stop_reason(res) if self._auto_mode_enabled else ""
+        if auto_stop_reason:
+            self._pause_auto_mode(f"Auto režim zastavený: {auto_stop_reason}")
         p = res.planned
         status = "prešli" if res.tests_passed else "ZLYHALI (kód ostáva na disku, Rollback dostupný)"
         self.view.set_status_text(
@@ -501,17 +591,20 @@ class MainWindowController:
             self.view.prompt_edit.screenshot_strip.clear_screenshots()
             self.view.file_tree.clear_selection()
         self.handle_refresh_map()
-        should_review = (not self._auto_mode_enabled) or (not res.tests_passed) or res.repeated_error_detected
+        if self._auto_mode_enabled and not auto_stop_reason:
+            self._start_auto_continue()
+        should_review = (not self._auto_mode_enabled) or bool(auto_stop_reason) or (not res.tests_passed) or res.repeated_error_detected
         if should_review:
+            diag = auto_stop_reason or (
+                f"Opakovaná chyba ({res.repeated_error_hash})" if res.repeated_error_detected else ""
+            )
             review_dlg = TurnReviewDialog(
                 TurnReviewInput(
                     summary=res.parsed.delta.summary,
                     tests_passed=res.tests_passed,
                     test_details=res.error_output[:300] if res.error_output else "",
                     test_file_warnings=res.test_file_warnings,
-                    diagnostics=(
-                        f"Opakovaná chyba ({res.repeated_error_hash})" if res.repeated_error_detected else ""
-                    ),
+                    diagnostics=diag,
                 ),
                 parent=self.view,
             )

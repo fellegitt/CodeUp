@@ -3,6 +3,7 @@ from __future__ import annotations
 #FD: id=svc.local_installer | triggers=install_local,uninstall_local,default_install_dir | inputs=InstallOptions | outputs=Result[InstallResult]
 
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -17,6 +18,7 @@ from typing import Final
 from src.domain.constants import UTF8_ENCODING
 from src.domain.result import Result
 
+_LOG = logging.getLogger(__name__)
 APP_DISPLAY_NAME: Final[str] = "CodeUp"
 MANIFEST_FILENAME: Final[str] = "install_manifest.json"
 VENV_TIMEOUT_SEC: Final[int] = 180
@@ -248,20 +250,26 @@ def install_local(
     )
 
 
+def _remove_manifest_shortcuts(manifest_path: Path) -> None:
+    if not manifest_path.is_file():
+        return
+    try:
+        data = json.loads(manifest_path.read_text(encoding=UTF8_ENCODING))
+    except (OSError, json.JSONDecodeError) as exc:
+        _LOG.warning("Manifest inštalácie '%s' sa nepodarilo načítať: %s", manifest_path, exc)
+        return
+    shortcuts = data.get("shortcuts", []) if isinstance(data, dict) else []
+    for raw_sc in shortcuts:
+        sc_path = Path(str(raw_sc))
+        if sc_path.is_file():
+            sc_path.unlink(missing_ok=True)
+
+
 def uninstall_local(install_dir: Path) -> Result[bool]:
     """Odstráni lokálnu inštaláciu CodeUp a jej vytvorené skratky podľa manifestu."""
     if not install_dir.exists():
         return Result.ok(False)
-    manifest_path = install_dir / MANIFEST_FILENAME
-    if manifest_path.is_file():
-        try:
-            data = json.loads(manifest_path.read_text(encoding=UTF8_ENCODING))
-            for raw_sc in data.get("shortcuts", []):
-                sc_path = Path(str(raw_sc))
-                if sc_path.is_file():
-                    sc_path.unlink(missing_ok=True)
-        except (OSError, json.JSONDecodeError):
-            pass
+    _remove_manifest_shortcuts(install_dir / MANIFEST_FILENAME)
     try:
         shutil.rmtree(install_dir)
     except OSError as exc:

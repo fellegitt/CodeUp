@@ -154,3 +154,19 @@
 4. Na karte **Projekt** nastav Project Manifest (EN), platformu a otestuj null-inherit prepísanie limitu/blacklistu.
 5. Ulož nastavenia, klikni **Štart** a over, že zmeny sa okamžite prejavili v novo vygenerovanom `prompt_01.txt` / `prompt1.txt`.
 6. Po spracovaní kola over `TurnReviewDialog` (TL;DR, varovanie pri zmene `tests/`, radenie `ZJEDNODUSENIE` navrchu, Rollback/Zastaviť/Pokračovať).
+## Stav kroku (Krok 10 – čiastočne dokončený)
+- Krok 10: Event-driven schránka, Auto režim, kompakcia WIP, `local_installer.py` a `README.md`.
+- Hotové zmeny v tomto kole:
+  - `src/gui/components/clipboard_io.py`: prepísaný `ClipboardScanner` na event-driven `QClipboard.dataChanged` so 150 ms debounce (`QTimer.singleShot`), ignorovaním netextového obsahu a textu nad 2 MB, registráciou SHA-256 odchádzajúceho balíka ešte pred zápisom do schránky; odstránený 1-sekundový polling.
+  - `src/gui/components/browser_paster.py`: callback `on_register_outgoing_hash` volaný ešte pred zápisom do schránky.
+  - `src/gui/main_window/events.py`: odstránený 1 s `_clipboard_timer`, zapojený event-driven `ClipboardScanner`, implementovaný Auto režim s povinným upozornením (`QMessageBox.question`), 3 s zrušiteľný Auto-Continue banner (`Zrušiť`/`Hneď`) a všetky tvrdé brzdy (zlyhané testy, chyba protokolu/patchu, 2 zhodné `error_hash`, otázky AI, prázdny WIP, 3 zlyhania po sebe, 10 automatických kôl).
+  - `src/workflows/loop_workflow.py`: pridaný zápis zálohy `wip_pre_compact_*.json` do `.codeup/backups/` pri kompakcii nad 30 000 tokenov (`wip_compaction` záznam do append-only `.codeup/history.jsonl`).
+  - `src/services/local_installer.py`: extrahované `_remove_manifest_shortcuts` (hĺbka vnorenia <= 2), odstránený silent `except: pass`.
+  - `tests/arch_baseline.json`: odstránená položka `src/services/local_installer.py:uninstall_local`.
+  - `README.md`: vytvorená finálna dokumentácia.
+  - `tests/test_step10_clipboard_auto_compact.py`: pridané deterministické unit testy Kroku 10.
+- Zostáva dokončiť v ďalšom dočisťovacom kole pred úplným vyprázdnením `wip.md` a `COMPLETED`:
+  - [ ] Refaktorovať `src/gui/theme/stylesheet.py:build_stylesheet` (235 SLOC) pod limit 60 SLOC a úplne vyprázdniť `tests/arch_baseline.json`.
+  - [ ] Vyčistiť referencie Kroku 9 na zmazané dialógy v `src/workflows/protocols.py` a testoch (`test_gui_components_and_dialogs.py`, `test_gui_step2_dialogs_and_controller.py`, `test_gui_step8.py`, `test_imports.py`).
+  - [ ] Overiť `tests/test_gui_theme_and_clipboard.py` a rozšíriť `tests/test_response_and_patch.py` (rest z Kroku 4).
+  - [ ] Dokončiť finálny gap-audit proti `plan.md` v2.4, spustiť celú sadu `pytest -q`, `ruff check src tests` a architektonické guardy s prázdnym `tests/arch_baseline.json`.

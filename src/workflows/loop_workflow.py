@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+import datetime as dt
 import hashlib
 import json
 import logging
@@ -15,6 +16,7 @@ import tempfile
 from typing import Any, Final
 from uuid import uuid4
 
+from src.domain.constants import WIP_MAX_TOKENS
 from src.domain.enums import WipTaskStatus
 from src.domain.models_patch import ParsedBlockResponse, TestResult
 from src.domain.models_wip import (
@@ -172,6 +174,38 @@ def _backup_key(rel_path: str) -> str:
     return hashlib.sha256(rel_path.encode("utf-8")).hexdigest() + ".bak"
 
 
+def _write_pre_compact_backup(
+    backups_dir: Path,
+    state_path: Path,
+    session: str,
+    round_number: int,
+    tokens_before: int,
+    tokens_after: int,
+    archived_task_ids: Sequence[str],
+) -> Path:
+    backups_dir.mkdir(parents=True, exist_ok=True)
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    backup_path = backups_dir / f"wip_pre_compact_r{round_number}_{stamp}.json"
+    prev_state: object = None
+    if state_path.is_file():
+        try:
+            prev_state = json.loads(state_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            prev_state = None
+    payload: dict[str, Any] = {
+        "event_type": "wip_pre_compact",
+        "timestamp": stamp,
+        "session": session,
+        "round": round_number,
+        "tokens_before": tokens_before,
+        "tokens_after": tokens_after,
+        "archived_task_ids": list(archived_task_ids),
+        "previous_wip_state": prev_state,
+    }
+    _atomic_write_bytes(backup_path, json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8"))
+    return backup_path
+
+
 def _check_entry_conflict(project_root: Path, entry: dict[str, Any]) -> tuple[str | None, bool]:
     rel_path = str(entry["rel_path"])
     target = project_root / rel_path
@@ -218,6 +252,7 @@ class LoopWorkflow:
     refresh_map_callback: Callable[[], Result[object]] | None = None
     pack_next_callback: Callable[[str, int], Result[object]] | None = None
     timeout_sec: int = 120
+    wip_max_tokens: int = WIP_MAX_TOKENS
 
     @property
     def backups_dir(self) -> Path:
@@ -524,10 +559,22 @@ class LoopWorkflow:
             verify_command=cmd_str,
             verify_error=err_output,
             summary=parsed.delta.summary,
+            max_tokens=self.wip_max_tokens,
         )
         if outcome_res.is_fail:
             return Result.fail(outcome_res.error or "Aktualizácia WIP zlyhala.", outcome_res.error_code or "WIP_ERROR")
         outcome = outcome_res.unwrap()
+        if outcome.compaction_record is not None:
+            comp = outcome.compaction_record
+            _write_pre_compact_backup(
+                self.backups_dir,
+                self.wip_state_repo.state_path,
+                comp.session,
+                comp.round_number,
+                comp.tokens_before,
+                comp.tokens_after,
+                comp.archived_task_ids,
+            )
         next_round = max(outcome.state.current_round, parsed.delta.round) + 1
         final_state = replace(outcome.state, current_round=next_round)
         save_res = self.wip_state_repo.save_state(final_state)
