@@ -56,3 +56,19 @@
 - Ctrl+V bez Enter: Nie
 - Zrušenie pri zmene okna: Nie
 - Poznámka: -
+
+## Stav kroku (Krok 4 – čiastočne dokončený)
+- Krok 4: Nový bez-JSON blokový parser a rozšírený patch planner (bokom)
+- Hotové zmeny:
+  - `src/domain/enums.py`: pridané enumy `DeltaQuestionType` (`single`, `multiple`, `yes_no`) a `IdeaCategory` (`ZJEDNODUSENIE`, `UX`, `STABILITA`, `INE`).
+  - `src/domain/models_patch.py`: pridané `@dataclass(frozen=True, slots=True)` DTO: `BlockHeader`, `DeltaTask`, `DeltaFileNote`, `DeltaQuestion`, `DeltaIdea`, `BlockDelta`, `ParsedBlockResponse`.
+  - `src/services/block_parser.py`: implementovaný bez-JSON blokový parser (`~~~~` iba vonkajšie, `#@@ HEADER`, `REPLACE`, `SEARCH`, `WITH`, `WRITE`, `DELETE`, `END`, voliteľný delimiter `::token`, JSON delta za `#!!#`, `TRUNCATED_RESPONSE`, kontrola `session`/`round`/`applied_rounds`, limit max. 2 nápady/kolo).
+  - `src/services/patch_planner.py`: doplnená diagnostika `SEARCH_NOT_FOUND` cez `difflib.SequenceMatcher` (súbor, rozsah riadkov, % podobnosti, krátky kontext), `PlannedPatch.expected_post_hashes` a `plan_patch_bytes` so striktnou UTF-8 validáciou.
+  - `tests/test_block_parser.py`: vytvorené kompletné deterministické unit testy pre všetky scenáre Kroku 4.
+- Zostáva dokončiť v pokračovaní:
+  - Rozšíriť `tests/test_response_and_patch.py` po jeho priložení.
+
+### Post-commit odpovede (2026-12-28 09:36:10)
+- Ponechať Strangler bez zapojenia do GUI: Áno
+- Rozšíriť tests/test_response_and_patch.py v ďalšom kole: Áno
+- Poznámka: -

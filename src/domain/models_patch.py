@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.domain.enums import PatchAction
+from src.domain.enums import DeltaQuestionType, IdeaCategory, PatchAction
 from src.domain.models_wip import ImprovementProposal, RoundStats
 
 
@@ -76,3 +76,94 @@ class TestResult:
             raise ValueError("command nesmie byť prázdny.")
         if self.duration_sec < 0.0:
             raise ValueError("duration_sec nesmie byť záporný.")
+
+
+@dataclass(frozen=True, slots=True)
+class BlockHeader:
+    """Hlavička #@@ HEADER bez-JSON blokovej odpovede AI."""
+
+    session: str
+    round: int
+    mode: str = "WORK"
+
+    def __post_init__(self) -> None:
+        if not self.session.strip():
+            raise ValueError("session v hlavičke nesmie byť prázdna.")
+        if self.round < 0:
+            raise ValueError("round v hlavičke nesmie byť záporný.")
+        if not self.mode.strip():
+            raise ValueError("mode v hlavičke nesmie byť prázdny.")
+
+
+@dataclass(frozen=True, slots=True)
+class DeltaTask:
+    """Úloha z JSON delty blokového protokolu."""
+
+    id: str
+    title: str
+    status: str
+    parent: str = ""
+    done_criteria: str = ""
+    files: tuple[str, ...] = ()
+    note: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class DeltaFileNote:
+    """Poznámka k súboru z JSON delty blokového protokolu."""
+
+    path: str
+    note: str
+
+
+@dataclass(frozen=True, slots=True)
+class DeltaQuestion:
+    """Rozhodovacia otázka z JSON delty blokového protokolu."""
+
+    id: str
+    question: str
+    question_type: DeltaQuestionType
+    options: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class DeltaIdea:
+    """Návrh na zlepšenie z JSON delty (max. 2 na kolo)."""
+
+    category: IdeaCategory
+    title: str
+    description: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class BlockDelta:
+    """Validovaná JSON delta za oddeľovačom #!!#."""
+
+    session: str
+    round: int
+    summary: str
+    tasks: tuple[DeltaTask, ...] = ()
+    file_notes: tuple[DeltaFileNote, ...] = ()
+    lessons: tuple[str, ...] = ()
+    questions: tuple[DeltaQuestion, ...] = ()
+    ideas: tuple[DeltaIdea, ...] = ()
+    need_files: tuple[str, ...] = ()
+    tests: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.session.strip():
+            raise ValueError("session v delte nesmie byť prázdna.")
+        if self.round < 0:
+            raise ValueError("round v delte nesmie byť záporný.")
+        if not self.summary.strip():
+            raise ValueError("summary v delte nesmie byť prázdny.")
+
+
+@dataclass(frozen=True, slots=True)
+class ParsedBlockResponse:
+    """Kompletne zvalidovaná odpoveď z bez-JSON blokového protokolu."""
+
+    header: BlockHeader
+    operations: tuple[PatchOperation, ...]
+    delta: BlockDelta
+    raw_text: str = ""

@@ -61,3 +61,20 @@ class InstructionScope(StrEnum):
     GLOBAL = "global"
     PROJECT = "project"
     SYSTEM = "system"
+
+
+class DeltaQuestionType(StrEnum):
+    """Typy rozhodovacích otázok v JSON delte blokového protokolu."""
+
+    SINGLE = "single"
+    MULTIPLE = "multiple"
+    YES_NO = "yes_no"
+
+
+class IdeaCategory(StrEnum):
+    """Kategórie návrhov na zlepšenie v JSON delte blokového protokolu."""
+
+    ZJEDNODUSENIE = "ZJEDNODUSENIE"
+    UX = "UX"
+    STABILITA = "STABILITA"
+    INE = "INE"
