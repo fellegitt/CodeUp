@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 126,
     "py_count": 104,
-    "total_loc": 19922,
+    "total_loc": 19920,
     "max_cc": 38,
     "avg_cc": 9.25
   },
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T10:36:55"
+      "updated_at": "2026-12-28T10:37:55"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -351,9 +351,9 @@
     },
     "src/domain/models_project.py": {
       "fp": "",
-      "loc": 284,
+      "loc": 283,
       "cc": 7,
-      "updated_at": "2026-12-28T10:08:42",
+      "updated_at": "2026-12-28T10:37:50",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py"
@@ -896,9 +896,9 @@
     },
     "src/repositories/config_repo.py": {
       "fp": "",
-      "loc": 285,
+      "loc": 284,
       "cc": 7,
-      "updated_at": "2026-12-28T10:08:42",
+      "updated_at": "2026-12-28T10:37:50",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",

@@ -19,7 +19,6 @@ from src.domain.constants import (
     DEFAULT_PYTHON_VERSION,
     MAX_FILES,
     MAX_TOKENS_PER_FILE,
-    OVERVIEW_DOC_PATH,
     RULES_PATH,
     SCHEMA_VERSION,
     SYSTEM_LOCKED_INSTRUCTIONS,
@@ -151,7 +150,7 @@ class ProjectProfile:
     platform: PlatformType = PlatformType.PYTHON
     python_version: str = DEFAULT_PYTHON_VERSION
     rules_path: str = RULES_PATH
-    overview_path: str = OVERVIEW_DOC_PATH
+    overview_path: str = ""
     ignore_patterns: tuple[str, ...] = ()
     blacklist: BlacklistConfig = field(default_factory=BlacklistConfig)
     limits: ContextLimits = field(default_factory=ContextLimits)
