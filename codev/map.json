@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 133,
-    "py_count": 108,
-    "total_loc": 22943,
+    "files_count": 135,
+    "py_count": 110,
+    "total_loc": 23283,
     "max_cc": 49,
-    "avg_cc": 9.97
+    "avg_cc": 10.08
   },
   "files": {
     ".gitignore": {
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T13:14:51"
+      "updated_at": "2026-12-28T13:18:29"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -257,6 +257,7 @@
         "src/gui/theme/icons.py",
         "src/gui/theme/stylesheet.py",
         "src/repositories/config_repo.py",
+        "src/repositories/error_log_repo.py",
         "src/repositories/fs_atomic.py",
         "src/repositories/global_config_repo.py",
         "src/repositories/project_fs_repo.py",
@@ -278,6 +279,7 @@
         "tests/test_browser_paster.py",
         "tests/test_context_budgeter.py",
         "tests/test_domain.py",
+        "tests/test_error_log_repo.py",
         "tests/test_global_config_repo.py",
         "tests/test_gui_theme_and_clipboard.py",
         "tests/test_prompt_splitter_and_renderer.py",
@@ -372,9 +374,9 @@
     },
     "src/domain/models_project.py": {
       "fp": "",
-      "loc": 321,
+      "loc": 326,
       "cc": 7,
-      "updated_at": "2026-12-28T13:01:36",
+      "updated_at": "2026-12-28T13:18:24",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py"
@@ -405,6 +407,7 @@
         "tests/test_auto_repair.py",
         "tests/test_browser_paster.py",
         "tests/test_domain.py",
+        "tests/test_error_log_repo.py",
         "tests/test_global_config_repo.py",
         "tests/test_gui_components_and_dialogs.py",
         "tests/test_gui_smoke.py",
@@ -476,6 +479,7 @@
         "src/gui/main_window/signals.py",
         "src/repositories/app_state_repo.py",
         "src/repositories/config_repo.py",
+        "src/repositories/error_log_repo.py",
         "src/repositories/fs_atomic.py",
         "src/repositories/global_config_repo.py",
         "src/repositories/history_repo.py",
@@ -503,6 +507,7 @@
         "tests/test_auto_repair.py",
         "tests/test_browser_paster.py",
         "tests/test_domain.py",
+        "tests/test_error_log_repo.py",
         "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_loop_workflow.py",
         "tests/test_step10_clipboard_auto_compact.py",
@@ -982,6 +987,20 @@
         "tests/test_settings_and_turn_review.py"
       ]
     },
+    "src/repositories/error_log_repo.py": {
+      "fp": "",
+      "loc": 205,
+      "cc": 14,
+      "updated_at": "2026-12-28T13:18:24",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/result.py",
+        "src/repositories/fs_atomic.py"
+      ],
+      "imported_by": [
+        "tests/test_error_log_repo.py"
+      ]
+    },
     "src/repositories/fs_atomic.py": {
       "fp": "",
       "loc": 263,
@@ -994,6 +1013,7 @@
       "imported_by": [
         "src/repositories/app_state_repo.py",
         "src/repositories/config_repo.py",
+        "src/repositories/error_log_repo.py",
         "src/repositories/global_config_repo.py",
         "src/repositories/map_repo.py",
         "src/repositories/project_fs_repo.py",
@@ -1460,9 +1480,9 @@
     },
     "src/workflows/pack_workflow.py": {
       "fp": "",
-      "loc": 410,
-      "cc": 33,
-      "updated_at": "2026-12-28T12:16:34",
+      "loc": 444,
+      "cc": 37,
+      "updated_at": "2026-12-28T13:18:24",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -1481,6 +1501,7 @@
         "src/gui/main_window/events.py",
         "tests/test_audit_fixes.py",
         "tests/test_auto_repair.py",
+        "tests/test_error_log_repo.py",
         "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_step2_security_and_manifest.py",
         "tests/test_workflows_integration.py"
@@ -1728,6 +1749,20 @@
         "src/domain/models_wip.py",
         "src/domain/result.py",
         "src/utils/token_utils.py"
+      ],
+      "imported_by": []
+    },
+    "tests/test_error_log_repo.py": {
+      "fp": "",
+      "loc": 96,
+      "cc": 14,
+      "updated_at": "2026-12-28T13:18:29",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/models_project.py",
+        "src/domain/result.py",
+        "src/repositories/error_log_repo.py",
+        "src/workflows/pack_workflow.py"
       ],
       "imported_by": []
     },

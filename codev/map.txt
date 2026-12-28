@@ -82,6 +82,7 @@ root/
   repositories/
    app_state_repo.py
    config_repo.py
+   error_log_repo.py
    fs_atomic.py
    global_config_repo.py
    history_repo.py
@@ -125,6 +126,7 @@ root/
   test_browser_paster.py
   test_context_budgeter.py
   test_domain.py
+  test_error_log_repo.py
   test_global_config_repo.py
   test_gui_components_and_dialogs.py
   test_gui_main_window_and_entry.py

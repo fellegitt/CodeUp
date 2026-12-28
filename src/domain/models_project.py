@@ -274,8 +274,13 @@ class GlobalConfig:
     ai_targets: tuple[AiTargetProfile, ...] = ()
     limits: ContextLimits = field(default_factory=ContextLimits)
     show_tooltips: bool = True
+    paste_delay_ms: int = DEFAULT_PASTE_DELAY_MS
     blacklist_patterns: tuple[str, ...] = DEFAULT_GLOBAL_BLACKLIST
     schema_version: int = SCHEMA_VERSION
+
+    def __post_init__(self) -> None:
+        if self.paste_delay_ms < 0:
+            raise ValueError("paste_delay_ms nesmie byť záporné číslo.")
 
 
 def resolve_effective_limits(global_cfg: GlobalConfig, overrides: ProjectOverrides) -> ContextLimits:

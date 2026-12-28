@@ -140,6 +140,24 @@ def _wip_priority_paths(state: WipEngineState) -> tuple[str, ...]:
     return tuple(ordered)
 
 
+def _format_runtime_errors_prompt(entries: Sequence[Any]) -> str:
+    lines = [
+        "PRIORITNÁ OPRAVA RUNTIME CHÝB (.codeup/errors.json):",
+        "Najprv diagnostikuj a oprav nasledujúce nevyriešené runtime chyby:",
+    ]
+    for item in entries[:5]:
+        err_hash = str(item.error_hash)
+        source = str(item.source)
+        err_type = str(item.error_type)
+        msg = str(item.message).strip()
+        tb = str(item.traceback).strip()
+        lines.append(f"- [{err_hash}] ({source}) {err_type}: {msg}")
+        if tb:
+            tail = "\n".join(tb.splitlines()[-6:])
+            lines.append(f"  Traceback:\n  {tail.replace(chr(10), chr(10) + '  ')}")
+    return "\n".join(lines)
+
+
 @dataclass(slots=True)
 class PackWorkflow:
     """Orchestruje zostavenie kontextového balíka cez context_budgeter a WipStateRepository."""
@@ -152,6 +170,7 @@ class PackWorkflow:
     project_root: Path | None = None
     global_config_repo: Any | None = None
     wip_state_repo: WipStateRepoProtocol | None = None
+    error_log_repo: Any | None = None
     _token_cache: dict[str, tuple[int, int, int]] = field(default_factory=dict)
 
     def save_screenshot(self, filename: str, data: bytes) -> Result[Path]:
@@ -183,6 +202,12 @@ class PackWorkflow:
             return GlobalConfig()
         res = self.global_config_repo.load()
         return res.unwrap() if res.is_ok else GlobalConfig()
+
+    def _load_runtime_errors(self) -> tuple[Any, ...]:
+        if self.error_log_repo is None:
+            return ()
+        res = self.error_log_repo.load_entries()
+        return tuple(res.unwrap()) if res.is_ok else ()
 
     def _prepare_wip_state(self) -> Result[tuple[WipEngineState, str, bool]]:
         if self.wip_state_repo is None:
@@ -297,7 +322,9 @@ class PackWorkflow:
             return Result.fail(wip_res.error or "Chyba WIP stavu.", wip_res.error_code or "WIP_STATE_ERROR")
         engine_state, wip_txt, wip_empty = wip_res.unwrap()
         pending_repair = engine_state.pending_repair
+        runtime_errors = self._load_runtime_errors()
         clean_prompt = user_prompt.strip()
+        is_repair = pending_repair is not None or bool(runtime_errors)
         if pending_repair is not None:
             repair_prompt = build_priority_repair_prompt(pending_repair)
             clean_prompt = (
@@ -307,9 +334,16 @@ class PackWorkflow:
             )
             priority_selected = select_repair_files(pending_repair, selected_files or ())
         else:
-            if not clean_prompt:
+            if not clean_prompt and not runtime_errors:
                 clean_prompt = MAINTENANCE_PROMPT if wip_empty else AUTO_WIP_PROMPT
             priority_selected = tuple(selected_files or ())
+        if runtime_errors:
+            rt_prompt = _format_runtime_errors_prompt(runtime_errors)
+            clean_prompt = (
+                rt_prompt
+                if not clean_prompt
+                else f"{rt_prompt}\n\n---\n{clean_prompt}"
+            )
 
         map_res = self.map_repo.load_map()
         map_text = map_res.unwrap() if map_res.is_ok else ""
@@ -372,7 +406,7 @@ class PackWorkflow:
                 dropped_files=budgeted.dropped_files,
                 warnings=budgeted.warnings,
                 round_number=engine_state.current_round,
-                is_repair=pending_repair is not None,
+                is_repair=is_repair,
             )
         )
 
