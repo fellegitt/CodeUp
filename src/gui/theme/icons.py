@@ -1,12 +1,15 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | Generátor jednotných MS/VS Code SVG ikon pre QToolButton a QAction bez externých závislostí.
-#FD: id=ui.theme.icons | triggers=get_icon | inputs=icon_name,color,size | outputs=QIcon
+#FP: [V3|ui:C] | Generátor minimalistických SVG ikon v štýle coDev a farebných guličiek projektov.
+#FD: id=ui.theme.icons | triggers=get_icon,get_switch_icon,get_color_dot_icon | inputs=icon_name,color,accent_color,hex_color,size | outputs=QIcon
 
 from typing import Final
 
 from PySide6.QtCore import QByteArray, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
+
+from src.domain.constants import DEFAULT_PROJECT_ACCENT
+from src.domain.models_project import normalize_hex_color
 
 _SVG_PATHS: Final[dict[str, str]] = {
     "prompt": '<path d="M2 2h12v12H2V2zm1 1v10h10V3H3zm2 2h6v1H5V5zm0 2h6v1H5V7zm0 2h4v1H5V9z"/>',
@@ -48,49 +51,65 @@ _SVG_PATHS: Final[dict[str, str]] = {
 
 SWITCH_OFF_COLOR: Final[str] = "#858585"
 
+_ACCENT_ICON_NAMES: Final[frozenset[str]] = frozenset(
+    {
+        "prompt",
+        "refresh",
+        "overview",
+        "pack",
+        "copy",
+        "reset",
+        "search",
+        "browser",
+        "sidebar_right",
+    }
+)
+
 ICON_COLORS: Final[dict[str, str]] = {
-    "prompt": "#4FC1FF",
-    "wip": "#4EC9B0",
-    "questionnaire": "#C586C0",
-    "folder_open": "#DCB67A",
-    "new_project": "#89D185",
-    "refresh": "#4FC1FF",
-    "rules": "#C586C0",
-    "overview": "#75BEFF",
-    "play": "#89D185",
-    "settings": "#D7BA7D",
+    "prompt": DEFAULT_PROJECT_ACCENT,
+    "wip": "#5AA438",
+    "questionnaire": "#9E2EC4",
+    "folder_open": "#F08A17",
+    "new_project": "#5AA438",
+    "refresh": DEFAULT_PROJECT_ACCENT,
+    "rules": "#9E2EC4",
+    "overview": DEFAULT_PROJECT_ACCENT,
+    "play": "#5AA438",
+    "settings": "#B8BEC8",
     "book": "#4EC9B0",
-    "pack": "#4FC1FF",
-    "copy": "#4FC1FF",
-    "audit": "#CE9178",
-    "apply": "#89D185",
-    "undo": "#F48771",
-    "fix": "#CCA700",
+    "pack": DEFAULT_PROJECT_ACCENT,
+    "copy": DEFAULT_PROJECT_ACCENT,
+    "audit": "#EC5E1A",
+    "apply": "#5AA438",
+    "undo": "#E53924",
+    "fix": "#F4B41A",
     "close": "#F48771",
-    "add": "#89D185",
-    "priority": "#CCA700",
-    "trash": "#F48771",
-    "clear": "#CE9178",
-    "check": "#89D185",
-    "git": "#F14E32",
-    "reset": "#75BEFF",
-    "cancel": "#F48771",
-    "lock": "#CCA700",
-    "search": "#4FC1FF",
+    "add": "#5AA438",
+    "priority": "#F4B41A",
+    "trash": "#E53924",
+    "clear": "#EC5E1A",
+    "check": "#5AA438",
+    "git": "#EC5E1A",
+    "reset": DEFAULT_PROJECT_ACCENT,
+    "cancel": "#E53924",
+    "lock": "#F4B41A",
+    "search": DEFAULT_PROJECT_ACCENT,
     "save": "#4EC9B0",
-    "browser": "#75BEFF",
-    "sidebar_right": "#4FC1FF",
+    "browser": DEFAULT_PROJECT_ACCENT,
+    "sidebar_right": DEFAULT_PROJECT_ACCENT,
 }
 
 
-def get_icon(name: str, color: str | None = None, size: int = 20) -> QIcon:
-    """Vykreslí jednotnú MS/VS Code vektorovú SVG ikonu s predvolenou farbou podľa roly."""
-    resolved_color = color if color is not None else ICON_COLORS.get(name, "#CCCCCC")
-    body = _SVG_PATHS.get(name, _SVG_PATHS["overview"])
-    svg = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="{resolved_color}">'
-        f"{body}</svg>"
-    )
+def resolve_icon_color(name: str, accent_color: str | None = None) -> str:
+    """Vyberie výslednú farbu ikony s rešpektovaním aktívneho akcentu projektu."""
+    if name in _ACCENT_ICON_NAMES:
+        normalized = normalize_hex_color(accent_color)
+        if normalized is not None:
+            return normalized
+    return ICON_COLORS.get(name, "#E2E5E9")
+
+
+def _render_svg_icon(svg: str, size: int) -> QIcon:
     renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
@@ -100,8 +119,40 @@ def get_icon(name: str, color: str | None = None, size: int = 20) -> QIcon:
     return QIcon(pixmap)
 
 
-def get_switch_icon(checked: bool, active_color: str = "#4EC9B0", size: int = 24) -> QIcon:
+def get_icon(
+    name: str,
+    color: str | None = None,
+    size: int = 20,
+    accent_color: str | None = None,
+) -> QIcon:
+    """Vykreslí minimalistickú SVG ikonu v štýle coDev s predvolenou farbou alebo akcentom."""
+    resolved_color = color if color is not None else resolve_icon_color(name, accent_color)
+    body = _SVG_PATHS.get(name, _SVG_PATHS["overview"])
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="{resolved_color}">'
+        f"{body}</svg>"
+    )
+    return _render_svg_icon(svg, size)
+
+
+def get_switch_icon(
+    checked: bool,
+    active_color: str = DEFAULT_PROJECT_ACCENT,
+    size: int = 24,
+) -> QIcon:
     """Vykreslí prepínaciu ikonu (vo vypnutom stave vždy sivú)."""
     if checked:
-        return get_icon("switch_on", color=active_color, size=size)
+        resolved = normalize_hex_color(active_color) or DEFAULT_PROJECT_ACCENT
+        return get_icon("switch_on", color=resolved, size=size)
     return get_icon("switch_off", color=SWITCH_OFF_COLOR, size=size)
+
+
+def get_color_dot_icon(hex_color: str, size: int = 12) -> QIcon:
+    """Vykreslí kruhovú farebnú guličku projektu (QIcon) pre zadanú hex farbu."""
+    resolved = normalize_hex_color(hex_color) or DEFAULT_PROJECT_ACCENT
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">'
+        f'<circle cx="8" cy="8" r="6" fill="{resolved}" stroke="rgba(255,255,255,0.22)" stroke-width="0.9"/>'
+        "</svg>"
+    )
+    return _render_svg_icon(svg, size)

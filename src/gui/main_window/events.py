@@ -12,7 +12,11 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from src.bootstrap import AppContainer, build_app_container
 from src.domain.enums import WipTaskStatus
-from src.domain.models_project import AiTargetProfile, build_ai_target_profile
+from src.domain.models_project import (
+    AiTargetProfile,
+    build_ai_target_profile,
+    deterministic_project_accent,
+)
 from src.domain.models_wip import NORMAL_PRIORITY, WipEngineState
 from src.domain.result import Result
 from src.gui.components.browser_paster import BrowserPaster
@@ -588,7 +592,12 @@ class MainWindowController:
         self._update_budget_meter()
 
     def _apply_open_project_result(self, res: OpenProjectResult) -> None:
-        self.view.set_project_header(res.config.profile.name, res.config.profile.platform.value)
+        accent_color = res.config.profile.accent_color
+        self.view.set_project_header(
+            res.config.profile.name,
+            res.config.profile.platform.value,
+            accent_color=accent_color,
+        )
         self.view.set_tooltips_enabled(res.config.show_tooltips)
         self._apply_blacklist_to_tree(res.config.profile.blacklist)
         self.view.file_tree.watch_directory(Path(res.config.profile.root_path))
@@ -602,7 +611,19 @@ class MainWindowController:
         if rec.is_ok and rec.unwrap() is not None:
             state = rec.unwrap()
             assert state is not None
-            self.view.set_recent_projects(state.recent_projects, current_path=state.last_project_path)
+            project_colors = {
+                path: (
+                    accent_color
+                    if path == res.config.profile.root_path
+                    else deterministic_project_accent(path)
+                )
+                for path in state.recent_projects
+            }
+            self.view.set_recent_projects(
+                state.recent_projects,
+                current_path=state.last_project_path,
+                project_colors=project_colors,
+            )
         shots = self.container.pack_workflow.list_screenshots().unwrap_or(())
         self.view.prompt_edit.set_screenshots(shots)
         wip_res = self.container.loop_workflow.load_wip_engine_state()

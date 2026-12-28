@@ -1,32 +1,72 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | Profesionálna tmavá téma PySide6 v štýle VS Code bez čierneho textu a s podporou QToolButton.
-#FD: id=ui.theme | triggers=build_stylesheet,apply_theme,apply_tooltip | inputs=QApplication,QWidget,tooltip_text | outputs=QSS
+#FP: [V3|ui:C] | Tmavá téma PySide6 v štýle coDev s dynamickým akcentom aktívneho projektu a garantovaným kontrastom.
+#FD: id=ui.theme | triggers=build_palette,build_stylesheet,apply_theme,apply_tooltip | inputs=accent_color,QApplication,QWidget | outputs=QSS
 
 from typing import Final
 
 from PySide6.QtWidgets import QApplication, QWidget
 
+from src.domain.constants import DEFAULT_PROJECT_ACCENT
+from src.domain.models_project import normalize_hex_color
+
 PALETTE: Final[dict[str, str]] = {
-    "bg_main": "#1E1E1E",
-    "bg_panel": "#252526",
-    "bg_nav": "#333333",
-    "bg_input": "#3C3C3C",
-    "bg_hover": "#2A2D2E",
-    "border": "#3E3E42",
-    "text_primary": "#CCCCCC",
-    "text_muted": "#858585",
-    "accent": "#007ACC",
-    "accent_hover": "#1C97EA",
+    "bg_main": "#1B1C1E",
+    "bg_panel": "#212326",
+    "bg_nav": "#1E2023",
+    "bg_input": "#26282C",
+    "bg_hover": "#2D3035",
+    "border": "#32353A",
+    "text_primary": "#E2E5E9",
+    "text_muted": "#8E95A0",
+    "accent": DEFAULT_PROJECT_ACCENT,
+    "accent_hover": "#35A4DD",
     "accent_teal": "#4EC9B0",
     "accent_text": "#FFFFFF",
-    "badge_bg": "#1F3640",
-    "badge_border": "#007ACC",
+    "badge_bg": "#1F2E38",
+    "badge_border": DEFAULT_PROJECT_ACCENT,
     "danger": "#C53030",
     "danger_hover": "#9B2C2C",
-    "warning_text": "#CCA700",
+    "warning_text": "#F4B41A",
     "danger_text": "#F48771",
-    "success_text": "#89D185",
+    "success_text": "#5AA438",
 }
+
+
+def _hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
+    clean = normalize_hex_color(hex_color) or DEFAULT_PROJECT_ACCENT
+    return int(clean[1:3], 16), int(clean[3:5], 16), int(clean[5:7], 16)
+
+
+def _rgb_to_hex(rgb: tuple[int, int, int]) -> str:
+    r, g, b = (max(0, min(255, ch)) for ch in rgb)
+    return f"#{r:02X}{g:02X}{b:02X}"
+
+
+def _blend_hex(base: str, tint: str, factor: float) -> str:
+    br, bg, bb = _hex_to_rgb(base)
+    tr, tg, tb = _hex_to_rgb(tint)
+    inv = 1.0 - factor
+    return _rgb_to_hex((int(br * inv + tr * factor), int(bg * inv + tg * factor), int(bb * inv + tb * factor)))
+
+
+def readable_text_on_color(hex_color: str) -> str:
+    """Vráti svetlý alebo tmavý text s dobrým kontrastom voči zadanému pozadiu."""
+    r, g, b = _hex_to_rgb(hex_color)
+    luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+    return "#1B1C1E" if luminance > 0.62 else "#FFFFFF"
+
+
+def build_palette(accent_color: str | None = None) -> dict[str, str]:
+    """Vytvorí farebnú paletu coDev parametrizovanú aktívnym akcentom projektu."""
+    resolved = normalize_hex_color(accent_color) or DEFAULT_PROJECT_ACCENT
+    palette = dict(PALETTE)
+    palette["accent"] = resolved
+    palette["accent_hover"] = _blend_hex(resolved, "#FFFFFF", 0.14)
+    palette["accent_text"] = readable_text_on_color(resolved)
+    palette["badge_bg"] = _blend_hex(PALETTE["bg_panel"], resolved, 0.18)
+    palette["badge_border"] = resolved
+    palette["accent_teal"] = _blend_hex(resolved, "#FFFFFF", 0.25)
+    return palette
 
 
 def _qss_base_and_menus(p: dict[str, str]) -> str:
@@ -87,6 +127,8 @@ def _qss_inputs_and_views(p: dict[str, str]) -> str:
         f"border-radius: 3px; padding: 4px 6px; selection-background-color: {p['accent']}; "
         f"selection-color: {p['accent_text']}; }}\n"
         f"QPlainTextEdit, QTextBrowser, QTreeWidget, QListWidget {{ background-color: {p['bg_main']}; }}\n"
+        "QComboBox:focus, QLineEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, "
+        f"QTreeWidget:focus, QListWidget:focus {{ border: 1px solid {p['accent']}; }}\n"
         f"QComboBox QAbstractItemView {{ background-color: {p['bg_panel']}; color: {p['text_primary']}; "
         f"border: 1px solid {p['border']}; selection-background-color: {p['accent']}; "
         f"selection-color: {p['accent_text']}; }}\n"
@@ -99,7 +141,7 @@ def _qss_inputs_and_views(p: dict[str, str]) -> str:
         f"border: none; border-bottom: 1px solid {p['border']}; padding: 4px 6px; font-weight: 600; }}\n"
         f"QTreeWidget::item:hover, QListWidget::item:hover {{ background-color: {p['bg_hover']}; }}\n"
         f"QTreeWidget::item:selected, QListWidget::item:selected {{ background-color: {p['badge_bg']}; "
-        f"color: {p['accent_text']}; }}\n"
+        f"color: {p['text_primary']}; }}\n"
     )
 
 
@@ -116,13 +158,13 @@ def _qss_buttons(p: dict[str, str]) -> str:
         f"QToolButton#thumbRemoveBtn:hover {{ background-color: {p['bg_hover']}; }}\n"
         f"QToolButton#navButton {{ background-color: transparent; color: {p['text_muted']}; border: none; "
         "border-left: 2px solid transparent; border-radius: 0px; padding: 8px; }\n"
-        f"QToolButton#navButton:hover {{ background-color: {p['bg_hover']}; color: {p['accent_text']}; }}\n"
-        f'QToolButton#navButton[active="true"] {{ background-color: transparent; color: {p["accent_text"]}; '
+        f"QToolButton#navButton:hover {{ background-color: {p['bg_hover']}; color: {p['text_primary']}; }}\n"
+        f'QToolButton#navButton[active="true"] {{ background-color: {p["badge_bg"]}; color: {p["accent_teal"]}; '
         f"border-left: 2px solid {p['accent']}; }}\n"
         f"QToolButton#primaryButton {{ background-color: {p['accent']}; color: {p['accent_text']}; "
         "border: none; border-radius: 4px; padding: 5px 10px; font-weight: 600; }\n"
         f"QToolButton#primaryButton:hover {{ background-color: {p['accent_hover']}; }}\n"
-        f"QToolButton#dangerButton {{ background-color: {p['danger']}; color: {p['accent_text']}; "
+        f"QToolButton#dangerButton {{ background-color: {p['danger']}; color: #FFFFFF; "
         "border: none; border-radius: 4px; padding: 5px 10px; }\n"
         f"QToolButton#dangerButton:hover {{ background-color: {p['danger_hover']}; }}\n"
     )
@@ -142,9 +184,9 @@ def _qss_chrome(p: dict[str, str]) -> str:
     )
 
 
-def build_stylesheet() -> str:
-    """Vráti QSS štýl v štýle VS Code s garantovaným kontrastom bez QPushButton rámikov."""
-    p = PALETTE
+def build_stylesheet(accent_color: str | None = None) -> str:
+    """Vráti QSS štýl v tmavej schéme coDev s dynamickým akcentom aktívneho projektu."""
+    p = build_palette(accent_color)
     return "".join(
         (
             _qss_base_and_menus(p),
@@ -157,10 +199,10 @@ def build_stylesheet() -> str:
     )
 
 
-def apply_theme(app: QApplication) -> None:
-    """Aplikuje Fusion štýl a VS Code tému na inštanciu QApplication."""
+def apply_theme(app: QApplication, accent_color: str | None = None) -> None:
+    """Aplikuje Fusion štýl a coDev tému na inštanciu QApplication."""
     app.setStyle("Fusion")
-    app.setStyleSheet(build_stylesheet())
+    app.setStyleSheet(build_stylesheet(accent_color))
 
 
 def apply_tooltip(widget: QWidget, text: str, enabled: bool) -> None:

@@ -7,6 +7,22 @@ SCHEMA_VERSION: Final[int] = 1
 DEFAULT_PYTHON_VERSION: Final[str] = "3.14.3"
 UTF8_ENCODING: Final[str] = "utf-8"
 
+PROJECT_ACCENT_PALETTE: Final[tuple[str, ...]] = (
+    "#1D94D2",
+    "#2B62EA",
+    "#592DEA",
+    "#9E2EC4",
+    "#C72C68",
+    "#E53924",
+    "#EC5E1A",
+    "#F08A17",
+    "#F4B41A",
+    "#F5E227",
+    "#B3CC33",
+    "#5AA438",
+)
+DEFAULT_PROJECT_ACCENT: Final[str] = "#1D94D2"
+
 MAX_TOKENS_PER_FILE: Final[int] = 40000
 MAX_FILES: Final[int] = 10
 COMMAND_TIMEOUT_SEC: Final[int] = 120

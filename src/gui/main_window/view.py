@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QComboBox,
     QFrame,
@@ -20,14 +21,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.domain.constants import DEFAULT_PROJECT_ACCENT
 from src.domain.enums import PromptTarget
+from src.domain.models_project import deterministic_project_accent, normalize_hex_color
 from src.gui.components.collapsible_sidebar import CollapsibleSidebar
 from src.gui.components.file_tree import FileTreePanel
 from src.gui.components.prompt_editor import PromptEditor
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.theme.app_icon import load_app_icon
-from src.gui.theme.icons import get_icon, get_switch_icon
-from src.gui.theme.stylesheet import apply_tooltip
+from src.gui.theme.icons import get_color_dot_icon, get_icon, get_switch_icon
+from src.gui.theme.stylesheet import apply_theme, apply_tooltip, readable_text_on_color
 
 
 class MainWindowView(QMainWindow):
@@ -37,6 +40,7 @@ class MainWindowView(QMainWindow):
         super().__init__(parent)
         self.signals = signals
         self._tooltips_enabled = True
+        self._accent_color = DEFAULT_PROJECT_ACCENT
         self.setWindowTitle("CodeUp")
         self.setWindowIcon(load_app_icon())
         self.resize(1280, 780)
@@ -249,12 +253,30 @@ class MainWindowView(QMainWindow):
         return PromptTarget(raw)
 
     def _on_auto_mode_toggled(self, checked: bool) -> None:
-        self.auto_mode_btn.setIcon(get_switch_icon(checked))
+        self.auto_mode_btn.setIcon(get_switch_icon(checked, active_color=self._accent_color))
         self.signals.auto_mode_toggled.emit(checked)
 
     def _on_clipboard_scan_toggled(self, checked: bool) -> None:
-        self.clipboard_scan_btn.setIcon(get_switch_icon(checked))
+        self.clipboard_scan_btn.setIcon(get_switch_icon(checked, active_color=self._accent_color))
         self.signals.clipboard_scan_toggled.emit(checked)
+
+    def apply_accent_theme(self, accent_color: str) -> None:
+        """Dynamicky aplikuje farbu aktívneho projektu na stylesheet a akcentové ikonky."""
+        resolved = normalize_hex_color(accent_color) or DEFAULT_PROJECT_ACCENT
+        self._accent_color = resolved
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            apply_theme(app, resolved)
+        primary_icon_color = readable_text_on_color(resolved)
+        self.refresh_map_action.setIcon(get_icon("refresh", accent_color=resolved))
+        self.retry_paste_btn.setIcon(get_icon("refresh", accent_color=resolved))
+        self.toggle_files_btn.setIcon(get_icon("sidebar_right", accent_color=resolved))
+        self.pack_btn.setIcon(get_icon("pack", color=primary_icon_color))
+        self.auto_continue_now_btn.setIcon(get_icon("play", color=primary_icon_color))
+        self.auto_mode_btn.setIcon(get_switch_icon(self.auto_mode_btn.isChecked(), active_color=resolved))
+        self.clipboard_scan_btn.setIcon(
+            get_switch_icon(self.clipboard_scan_btn.isChecked(), active_color=resolved)
+        )
 
     def _on_toggle_files_clicked(self, checked: bool) -> None:
         self.right_sidebar.set_expanded(checked)
@@ -308,17 +330,25 @@ class MainWindowView(QMainWindow):
         if path:
             self.signals.open_project_requested.emit(path)
 
-    def set_recent_projects(self, paths: Sequence[str], current_path: str = "") -> None:
-        """Naplní zoznam nedávnych projektov v comboboxe aj vo File menu."""
+    def set_recent_projects(
+        self,
+        paths: Sequence[str],
+        current_path: str = "",
+        project_colors: dict[str, str] | None = None,
+    ) -> None:
+        """Naplní zoznam nedávnych projektov s farebnými guličkami v comboboxe aj v menu."""
+        color_map = project_colors or {}
         self.recent_projects_combo.blockSignals(True)
         self.recent_projects_combo.clear()
         self.recent_projects_menu.clear()
         for idx, raw_path in enumerate(paths):
             label = raw_path.replace("\\", "/").rstrip("/").split("/")[-1] or raw_path
-            self.recent_projects_combo.addItem(f"{label} — {raw_path}", raw_path)
+            dot_hex = color_map.get(raw_path) or deterministic_project_accent(raw_path)
+            dot_icon = get_color_dot_icon(dot_hex)
+            self.recent_projects_combo.addItem(dot_icon, f"{label} — {raw_path}", raw_path)
             if current_path and raw_path == current_path:
                 self.recent_projects_combo.setCurrentIndex(idx)
-            act = QAction(f"{label} — {raw_path}", self)
+            act = QAction(dot_icon, f"{label} — {raw_path}", self)
             act.triggered.connect(lambda _=False, p=raw_path: self.signals.open_project_requested.emit(p))
             self.recent_projects_menu.addAction(act)
         if not paths:
@@ -360,9 +390,11 @@ class MainWindowView(QMainWindow):
         for widget, text in tooltips.items():
             apply_tooltip(widget, text, enabled)
 
-    def set_project_header(self, name: str, platform: str) -> None:
-        """Nastaví titulok otvoreného projektu v hornej lište."""
+    def set_project_header(self, name: str, platform: str, accent_color: str = "") -> None:
+        """Nastaví titulok otvoreného projektu a voliteľne aplikuje jeho akcentovú farbu."""
         self.project_title_label.setText(f"Projekt: {name} ({platform})")
+        if accent_color:
+            self.apply_accent_theme(accent_color)
 
     def set_wip_badge(self, open_count: int, failed_count: int = 0) -> None:
         """Aktualizuje odznak otvorených a zlyhaných úloh pri ikone WIP."""

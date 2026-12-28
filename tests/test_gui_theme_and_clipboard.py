@@ -13,9 +13,29 @@ from src.gui.components.clipboard_io import (
     is_contract_payload,
     read_ai_response_from_clipboard,
 )
+from src.domain.constants import DEFAULT_PROJECT_ACCENT, PROJECT_ACCENT_PALETTE
+from src.domain.models_project import (
+    GlobalConfig,
+    ProjectProfile,
+    deterministic_project_accent,
+    normalize_hex_color,
+)
+from src.gui.dialogs.settings_project_tab import CUSTOM_COLOR_LABEL, SettingsProjectTab
 from src.gui.theme.app_icon import load_app_icon, set_windows_app_id
-from src.gui.theme.icons import ICON_COLORS, SWITCH_OFF_COLOR, get_icon, get_switch_icon
-from src.gui.theme.stylesheet import PALETTE, apply_tooltip, build_stylesheet
+from src.gui.theme.icons import (
+    ICON_COLORS,
+    SWITCH_OFF_COLOR,
+    get_color_dot_icon,
+    get_icon,
+    get_switch_icon,
+)
+from src.gui.theme.stylesheet import (
+    PALETTE,
+    apply_tooltip,
+    build_palette,
+    build_stylesheet,
+    readable_text_on_color,
+)
 
 
 def _ensure_qapp() -> QApplication:
@@ -121,3 +141,65 @@ def test_app_icon_loader_and_windows_app_id(tmp_path: Path) -> None:
     missing_icon = load_app_icon(app_root=tmp_path)
     assert missing_icon.isNull() is True
     set_windows_app_id("CodeUp.Test.App")
+
+
+def test_project_accent_palette_and_fallback() -> None:
+    expected = (
+        "#1D94D2",
+        "#2B62EA",
+        "#592DEA",
+        "#9E2EC4",
+        "#C72C68",
+        "#E53924",
+        "#EC5E1A",
+        "#F08A17",
+        "#F4B41A",
+        "#F5E227",
+        "#B3CC33",
+        "#5AA438",
+    )
+    assert PROJECT_ACCENT_PALETTE == expected
+    assert DEFAULT_PROJECT_ACCENT == "#1D94D2"
+    assert normalize_hex_color("ec5e1a") == "#EC5E1A"
+    assert normalize_hex_color("neplatna") is None
+
+    profile_default = ProjectProfile(name="Demo", root_path="D:/Dev/Demo")
+    assert profile_default.accent_color in PROJECT_ACCENT_PALETTE
+    assert profile_default.accent_color == deterministic_project_accent("D:/Dev/Demo")
+
+    profile_custom = ProjectProfile(name="Demo", root_path="D:/Dev/Demo", accent_color="#f5e227")
+    assert profile_custom.accent_color == "#F5E227"
+
+
+def test_color_dot_icons_and_dynamic_accent_stylesheet() -> None:
+    _ensure_qapp()
+    for color_hex in PROJECT_ACCENT_PALETTE:
+        dot = get_color_dot_icon(color_hex)
+        assert dot.isNull() is False
+        assert dot.pixmap(12, 12).isNull() is False
+
+    accent_icon = get_icon("refresh", accent_color="#9E2EC4")
+    assert accent_icon.isNull() is False
+
+    qss = build_stylesheet(accent_color="#C72C68")
+    assert "#C72C68" in qss
+    assert "#000000" not in qss
+    assert readable_text_on_color("#F5E227") == "#1B1C1E"
+    assert readable_text_on_color("#1D94D2") == "#FFFFFF"
+    palette = build_palette("#F5E227")
+    assert palette["accent_text"] == "#1B1C1E"
+
+
+def test_settings_project_tab_color_selector_and_tooltips() -> None:
+    _ensure_qapp()
+    profile = ProjectProfile(name="Demo", root_path="D:/Dev/Demo", accent_color="#2B62EA")
+    tab = SettingsProjectTab(profile=profile, global_config=GlobalConfig())
+    assert tab.accent_color_combo.count() == len(PROJECT_ACCENT_PALETTE) + 1
+    assert tab.accent_color_combo.itemText(tab.accent_color_combo.count() - 1) == CUSTOM_COLOR_LABEL
+    assert tab.selected_accent_color() == "#2B62EA"
+    assert tab.collect_project_data().accent_color == "#2B62EA"
+
+    tab.set_tooltips_enabled(True)
+    assert tab.accent_color_combo.toolTip() != ""
+    tab.set_tooltips_enabled(False)
+    assert tab.accent_color_combo.toolTip() == ""

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+import hashlib
 import json
 
 from src.domain.constants import (
@@ -16,13 +17,47 @@ from src.domain.constants import (
     DEFAULT_MAX_ATTACHMENTS,
     DEFAULT_PASTE_DELAY_MS,
     DEFAULT_PASTE_TIMEOUT_SEC,
+    DEFAULT_PROJECT_ACCENT,
     DEFAULT_PYTHON_VERSION,
     MAX_FILES,
     MAX_TOKENS_PER_FILE,
+    PROJECT_ACCENT_PALETTE,
     RULES_PATH,
     SCHEMA_VERSION,
     SYSTEM_LOCKED_INSTRUCTIONS,
 )
+
+_HEX_DIGITS = frozenset("0123456789ABCDEF")
+
+
+def normalize_hex_color(value: str | None) -> str | None:
+    """Normalizuje hex farbu na tvar #RRGGBB alebo vráti None pri neplatnom vstupe."""
+    if not value:
+        return None
+    clean = value.strip().upper()
+    if clean.startswith("#"):
+        clean = clean[1:]
+    if len(clean) != 6 or any(ch not in _HEX_DIGITS for ch in clean):
+        return None
+    return f"#{clean}"
+
+
+def deterministic_project_accent(seed: str) -> str:
+    """Vyberie deterministickú farbu z palety 12 projektových farieb podľa reťazca."""
+    clean_seed = seed.strip().lower()
+    if not clean_seed:
+        return DEFAULT_PROJECT_ACCENT
+    digest = hashlib.sha256(clean_seed.encode("utf-8")).digest()
+    idx = int.from_bytes(digest[:4], "big") % len(PROJECT_ACCENT_PALETTE)
+    return PROJECT_ACCENT_PALETTE[idx]
+
+
+def resolve_project_accent(raw_color: str | None, seed: str = "") -> str:
+    """Vráti validnú hex farbu projektu alebo deterministický fallback z palety."""
+    normalized = normalize_hex_color(raw_color)
+    if normalized is not None:
+        return normalized
+    return deterministic_project_accent(seed)
 from src.domain.enums import InstructionScope, PlatformType, PromptTarget
 
 
@@ -160,6 +195,7 @@ class ProjectProfile:
     project_manifest: str = ""
     project_sections: tuple[InstructionSection, ...] = ()
     overrides: ProjectOverrides = field(default_factory=ProjectOverrides)
+    accent_color: str = ""
 
     def __post_init__(self) -> None:
         if not self.name.strip():
@@ -170,6 +206,8 @@ class ProjectProfile:
             raise ValueError("python_version nesmie byť prázdna.")
         if self.schema_version < 1:
             raise ValueError("schema_version musí byť aspoň 1.")
+        resolved_accent = resolve_project_accent(self.accent_color, seed=self.root_path or self.name)
+        object.__setattr__(self, "accent_color", resolved_accent)
 
 
 @dataclass(frozen=True, slots=True)

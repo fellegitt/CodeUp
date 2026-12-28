@@ -5,8 +5,10 @@ import shlex
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
+    QColorDialog,
     QComboBox,
     QFormLayout,
     QHBoxLayout,
@@ -18,6 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.domain.constants import DEFAULT_PROJECT_ACCENT, PROJECT_ACCENT_PALETTE
 from src.domain.enums import PlatformType
 from src.domain.models_project import (
     BlacklistConfig,
@@ -25,10 +28,15 @@ from src.domain.models_project import (
     InstructionSection,
     ProjectOverrides,
     ProjectProfile,
+    normalize_hex_color,
 )
 from src.gui.dialogs.settings_sections import SectionListEditor
+from src.gui.theme.icons import get_color_dot_icon
 from src.gui.theme.stylesheet import apply_tooltip
 from src.utils.token_utils import estimate_tokens
+
+CUSTOM_COLOR_DATA = "__custom__"
+CUSTOM_COLOR_LABEL = "Vlastná..."
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,6 +49,7 @@ class ProjectTabData:
     overrides: ProjectOverrides
     blacklist: BlacklistConfig = field(default_factory=BlacklistConfig)
     blacklist_modified: bool = False
+    accent_color: str = DEFAULT_PROJECT_ACCENT
 
 
 def _parse_cmd(raw: str) -> tuple[str, ...]:
@@ -108,6 +117,8 @@ class SettingsProjectTab(QWidget):
         super().__init__(parent)
         self._on_tokens_changed = on_tokens_changed
         self._original_command_timeout_sec = profile.overrides.command_timeout_sec
+        self._selected_accent_color = normalize_hex_color(profile.accent_color) or DEFAULT_PROJECT_ACCENT
+        self._previous_accent_index = 0
         self._build_ui(profile, global_config)
 
     def _build_ui(self, profile: ProjectProfile, global_cfg: GlobalConfig) -> None:
@@ -173,12 +184,56 @@ class SettingsProjectTab(QWidget):
         self.override_files_check.setChecked(ov.max_files is not None)
         self.override_files_check.toggled.connect(self.override_files_spin.setEnabled)
 
+        self.accent_color_combo = self._build_accent_color_combo()
+        form.addRow("Farba projektu:", self.accent_color_combo)
         form.addRow("Platforma projektu:", self.platform_combo)
         form.addRow("Príkaz pre testy:", self.test_cmd_edit)
         form.addRow("Príkaz pre lint:", self.lint_cmd_edit)
         form.addRow(self.override_tokens_check, self.override_tokens_spin)
         form.addRow(self.override_files_check, self.override_files_spin)
         return form
+
+    def _build_accent_color_combo(self) -> QComboBox:
+        combo = QComboBox(self)
+        for color_hex in PROJECT_ACCENT_PALETTE:
+            combo.addItem(get_color_dot_icon(color_hex), color_hex, color_hex)
+        combo.addItem(get_color_dot_icon(self._selected_accent_color), CUSTOM_COLOR_LABEL, CUSTOM_COLOR_DATA)
+        idx = combo.findData(self._selected_accent_color)
+        if idx >= 0:
+            combo.setCurrentIndex(idx)
+            self._previous_accent_index = idx
+        else:
+            custom_idx = combo.count() - 1
+            combo.setCurrentIndex(custom_idx)
+            self._previous_accent_index = custom_idx
+        combo.activated.connect(self._on_accent_color_activated)
+        return combo
+
+    def _on_accent_color_activated(self, index: int) -> None:
+        raw_data = str(self.accent_color_combo.itemData(index) or "")
+        custom_idx = self.accent_color_combo.count() - 1
+        if raw_data == CUSTOM_COLOR_DATA:
+            chosen = QColorDialog.getColor(
+                QColor(self._selected_accent_color),
+                self,
+                "Vybrať vlastnú farbu projektu",
+            )
+            if not chosen.isValid():
+                self.accent_color_combo.setCurrentIndex(self._previous_accent_index)
+                return
+            resolved = normalize_hex_color(chosen.name()) or DEFAULT_PROJECT_ACCENT
+            self._selected_accent_color = resolved
+            self.accent_color_combo.setItemIcon(custom_idx, get_color_dot_icon(resolved))
+            self._previous_accent_index = custom_idx
+            return
+        resolved = normalize_hex_color(raw_data) or DEFAULT_PROJECT_ACCENT
+        self._selected_accent_color = resolved
+        self.accent_color_combo.setItemIcon(custom_idx, get_color_dot_icon(resolved))
+        self._previous_accent_index = index
+
+    def selected_accent_color(self) -> str:
+        """Vráti aktuálne zvolenú hex farbu projektu."""
+        return self._selected_accent_color
 
     def _update_manifest_tokens(self) -> None:
         count = estimate_tokens(self.manifest_edit.toPlainText())
@@ -195,6 +250,11 @@ class SettingsProjectTab(QWidget):
     def set_tooltips_enabled(self, enabled: bool) -> None:
         self.sections_editor.set_tooltips_enabled(enabled)
         apply_tooltip(self.manifest_edit, "Projektový manifest špecifický pre tento projekt (EN).", enabled)
+        apply_tooltip(
+            self.accent_color_combo,
+            "Výber farby projektu z palety 12 farieb alebo vlastnej farby. Používa sa ako hlavný akcent aplikácie.",
+            enabled,
+        )
         apply_tooltip(self.platform_combo, "Cieľová platforma projektu (python, flutter, android, generic).", enabled)
         apply_tooltip(self.test_cmd_edit, "Používateľský príkaz na spustenie testov.", enabled)
         apply_tooltip(self.lint_cmd_edit, "Používateľský príkaz na spustenie lintu.", enabled)
@@ -229,4 +289,5 @@ class SettingsProjectTab(QWidget):
             overrides=overrides,
             blacklist=parse_blacklist_patterns(raw_lines),
             blacklist_modified=blacklist_modified,
+            accent_color=self._selected_accent_color,
         )
