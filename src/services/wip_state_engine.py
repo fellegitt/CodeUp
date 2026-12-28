@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
-import hashlib
 from typing import Final
 
 from src.domain.constants import MAX_CONSECUTIVE_NEED_FILES_ROUNDS, WIP_MAX_TOKENS
@@ -36,6 +35,7 @@ from src.domain.models_wip import (
 )
 from src.domain.result import Result
 from src.services.command_runner import compact_error_output
+from src.services.repair_planner import plan_pending_repair
 from src.services.wip_compiler import compact_wip_engine_state
 from src.utils.text_utils import sanitize_text
 
@@ -524,14 +524,11 @@ def _next_pending_repair(
     if test_exit_code == 0:
         return None
     message = compact_error_output(verify_error, "") if verify_error else "Verifikačné testy zlyhali."
-    error_hash = hashlib.sha256(message.encode("utf-8")).hexdigest()[:12]
-    attempt = current.attempt_count + 1 if current is not None and current.error_hash == error_hash else 1
-    return PendingRepair(
+    return plan_pending_repair(
         error_code="TEST_FAILED",
         error_message=message,
         affected_files=affected_files,
-        error_hash=error_hash,
-        attempt_count=attempt,
+        previous_repair=current,
     )
 
 

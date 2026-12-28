@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 129,
     "py_count": 108,
-    "total_loc": 22425,
+    "total_loc": 22422,
     "max_cc": 49,
     "avg_cc": 9.88
   },
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T12:34:30"
+      "updated_at": "2026-12-28T12:37:08"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -1258,6 +1258,7 @@
         "src/utils/path_utils.py"
       ],
       "imported_by": [
+        "src/services/wip_state_engine.py",
         "src/workflows/loop_workflow.py",
         "src/workflows/pack_workflow.py",
         "tests/test_auto_repair.py"
@@ -1286,9 +1287,9 @@
     },
     "src/services/wip_state_engine.py": {
       "fp": "",
-      "loc": 636,
+      "loc": 633,
       "cc": 20,
-      "updated_at": "2026-12-28T12:34:27",
+      "updated_at": "2026-12-28T12:37:03",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -1296,6 +1297,7 @@
         "src/domain/models_wip.py",
         "src/domain/result.py",
         "src/services/command_runner.py",
+        "src/services/repair_planner.py",
         "src/services/wip_compiler.py",
         "src/utils/text_utils.py"
       ],
