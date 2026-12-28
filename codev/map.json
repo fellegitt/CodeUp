@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 129,
     "py_count": 107,
-    "total_loc": 20864,
+    "total_loc": 20865,
     "max_cc": 44,
     "avg_cc": 9.45
   },
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T10:45:50"
+      "updated_at": "2026-12-28T10:52:45"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -744,9 +744,9 @@
     },
     "src/gui/main_window/events.py": {
       "fp": "",
-      "loc": 733,
+      "loc": 734,
       "cc": 39,
-      "updated_at": "2026-12-28T10:51:13",
+      "updated_at": "2026-12-28T10:52:39",
       "imports": [
         "src/background/task_runner.py",
         "src/bootstrap.py",

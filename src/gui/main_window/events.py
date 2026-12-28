@@ -525,11 +525,12 @@ class MainWindowController:
         def _calc(token: CancelToken) -> Result[tuple[int, int, str, str]]:
             if token.is_cancelled:
                 return Result.fail("Výpočet tokenov zrušený.", "CANCELLED")
-            _used_tokens, _limit_tokens = self.container.pack_workflow.estimate_budget(prompt_text, selected)
-            near_limit = budget.estimated_parts >= max(1, budget.max_files - 1) and budget.estimated_parts > 1
-            level = "danger" if budget.exceeds_limits else ("warning" if near_limit else "normal")
-            summary = f"Vybrané: {len(selected)} súborov | ~{_used_tokens} tokenov | {budget.estimated_parts} častí"
-            return Result.ok((gen, _used_tokens, summary, level))
+            used_tokens, limit_tokens = self.container.pack_workflow.estimate_budget(prompt_text, selected)
+            exceeds_limit = limit_tokens > 0 and used_tokens > limit_tokens
+            near_limit = limit_tokens > 0 and used_tokens >= int(limit_tokens * 0.8)
+            level = "danger" if exceeds_limit else ("warning" if near_limit else "normal")
+            summary = f"Vybrané: {len(selected)} súborov | ~{used_tokens} / {limit_tokens} tokenov"
+            return Result.ok((gen, used_tokens, summary, level))
 
         self.container.task_runner.submit(_calc, on_done=self.signals.budget_result_ready.emit)
 
