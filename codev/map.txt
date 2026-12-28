@@ -27,6 +27,15 @@ root/
    iter_1/
     manifest.json
     wip_state.backup.json
+   iter_2/
+    manifest.json
+    wip_state.backup.json
+   iter_3/
+    manifest.json
+    wip_state.backup.json
+   iter_4/
+    manifest.json
+    wip_state.backup.json
   docs/
    OVERVIEW.md
   out/
@@ -88,6 +97,7 @@ root/
     icons.py
     stylesheet.py
   repositories/
+   ai_interaction_repo.py
    app_state_repo.py
    config_repo.py
    error_log_repo.py
@@ -127,6 +137,7 @@ root/
  tests/
   arch_baseline.json
   conftest.py
+  test_ai_interaction_repo.py
   test_app_state_and_installer.py
   test_architecture_guards.py
   test_audit_fixes.py

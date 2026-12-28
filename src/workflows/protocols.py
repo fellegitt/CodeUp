@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from src.domain.models_wip import WipEngineState, WipState
     from src.repositories.app_state_repo import AppState
     from src.repositories.config_repo import StoredProjectConfig
+    from src.repositories.ai_interaction_repo import AiInteractionRecord
     from src.repositories.history_repo import HistoryRecord
     from src.repositories.project_fs_repo import UndoSnapshot
 
@@ -86,6 +87,15 @@ class HistoryRepoProtocol(Protocol):
     def append_record(self, record: HistoryRecord) -> Result[HistoryRecord]: ...
     def read_records(self) -> Result[tuple[HistoryRecord, ...]]: ...
     def detect_repeated_error(self) -> Result[tuple[bool, str | None, tuple[HistoryRecord, ...]]]: ...
+
+
+class AiInteractionRepoProtocol(Protocol):
+    """Kontrakt repozitára štruktúrovaného logu interakcie AI a programu."""
+
+    @property
+    def log_path(self) -> Path: ...
+    def append_record(self, record: AiInteractionRecord) -> Result[AiInteractionRecord]: ...
+    def read_records(self) -> Result[tuple[AiInteractionRecord, ...]]: ...
 
 
 class ProjectFsRepoProtocol(Protocol):

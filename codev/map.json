@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 144,
-    "py_count": 113,
-    "total_loc": 24405,
-    "max_cc": 54,
-    "avg_cc": 9.8
+    "files_count": 152,
+    "py_count": 115,
+    "total_loc": 25166,
+    "max_cc": 71,
+    "avg_cc": 10.13
   },
   "files": {
     ".gitignore": {
@@ -56,31 +56,31 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     ".codeup/errors.json": {
-      "updated_at": "2026-12-28T14:48:42"
+      "updated_at": "2026-12-28T15:07:11"
     },
     ".codeup/history.jsonl": {
-      "updated_at": "2026-12-28T14:48:42"
+      "updated_at": "2026-12-28T15:07:11"
     },
     ".codeup/map.txt": {
-      "updated_at": "2026-12-28T14:48:42"
+      "updated_at": "2026-12-28T15:07:11"
     },
     ".codeup/map_cache.json": {
-      "updated_at": "2026-12-28T14:48:42"
+      "updated_at": "2026-12-28T15:07:11"
     },
     ".codeup/project.json": {
       "updated_at": "2026-12-28T09:23:47"
     },
     ".codeup/prompt.txt": {
-      "updated_at": "2026-12-28T14:48:42"
+      "updated_at": "2026-12-28T15:07:11"
     },
     ".codeup/wip.json": {
-      "updated_at": "2026-12-28T14:48:42"
+      "updated_at": "2026-12-28T15:07:11"
     },
     ".codeup/wip.txt": {
-      "updated_at": "2026-12-28T14:48:42"
+      "updated_at": "2026-12-28T15:07:11"
     },
     ".codeup/wip_state.json": {
-      "updated_at": "2026-12-28T14:48:42"
+      "updated_at": "2026-12-28T15:07:11"
     },
     ".codeup/backups/iter_1/manifest.json": {
       "updated_at": "2026-12-28T14:13:49"
@@ -88,11 +88,29 @@
     ".codeup/backups/iter_1/wip_state.backup.json": {
       "updated_at": "2026-12-28T14:13:49"
     },
+    ".codeup/backups/iter_2/manifest.json": {
+      "updated_at": "2026-12-28T15:07:11"
+    },
+    ".codeup/backups/iter_2/wip_state.backup.json": {
+      "updated_at": "2026-12-28T15:07:11"
+    },
+    ".codeup/backups/iter_3/manifest.json": {
+      "updated_at": "2026-12-28T15:07:11"
+    },
+    ".codeup/backups/iter_3/wip_state.backup.json": {
+      "updated_at": "2026-12-28T15:07:11"
+    },
+    ".codeup/backups/iter_4/manifest.json": {
+      "updated_at": "2026-12-28T15:07:11"
+    },
+    ".codeup/backups/iter_4/wip_state.backup.json": {
+      "updated_at": "2026-12-28T15:07:11"
+    },
     ".codeup/docs/OVERVIEW.md": {
       "updated_at": "2026-12-28T09:23:47"
     },
     ".codeup/out/prompt_01.txt": {
-      "updated_at": "2026-12-28T14:48:42"
+      "updated_at": "2026-12-28T15:07:11"
     },
     ".codeup/patch_backup/krok01/manifest.json": {
       "updated_at": "2026-12-28T09:23:47"
@@ -253,9 +271,9 @@
     },
     "src/domain/constants.py": {
       "fp": "",
-      "loc": 173,
+      "loc": 175,
       "cc": 1,
-      "updated_at": "2026-12-28T13:14:44",
+      "updated_at": "2026-12-28T15:07:05",
       "imports": [],
       "imported_by": [
         "src/domain/models_project.py",
@@ -269,6 +287,7 @@
         "src/gui/theme/icons.py",
         "src/gui/theme/stylesheet.py",
         "src/main.py",
+        "src/repositories/ai_interaction_repo.py",
         "src/repositories/config_repo.py",
         "src/repositories/error_log_repo.py",
         "src/repositories/fs_atomic.py",
@@ -376,6 +395,7 @@
         "src/workflows/protocols.py",
         "src/workflows/verify_workflow.py",
         "tests/conftest.py",
+        "tests/test_ai_interaction_repo.py",
         "tests/test_auto_repair.py",
         "tests/test_block_parser.py",
         "tests/test_domain.py",
@@ -419,6 +439,7 @@
         "src/workflows/protocols.py",
         "src/workflows/verify_workflow.py",
         "tests/conftest.py",
+        "tests/test_ai_interaction_repo.py",
         "tests/test_audit_fixes.py",
         "tests/test_auto_repair.py",
         "tests/test_browser_paster.py",
@@ -462,6 +483,7 @@
         "src/workflows/verify_workflow.py",
         "src/workflows/wip_workflow.py",
         "tests/conftest.py",
+        "tests/test_ai_interaction_repo.py",
         "tests/test_audit_fixes.py",
         "tests/test_auto_repair.py",
         "tests/test_domain.py",
@@ -494,6 +516,7 @@
         "src/gui/components/clipboard_io.py",
         "src/gui/main_window/events.py",
         "src/gui/main_window/signals.py",
+        "src/repositories/ai_interaction_repo.py",
         "src/repositories/app_state_repo.py",
         "src/repositories/config_repo.py",
         "src/repositories/error_log_repo.py",
@@ -521,6 +544,7 @@
         "src/workflows/protocols.py",
         "src/workflows/verify_workflow.py",
         "src/workflows/wip_workflow.py",
+        "tests/test_ai_interaction_repo.py",
         "tests/test_app_state_and_installer.py",
         "tests/test_audit_fixes.py",
         "tests/test_auto_repair.py",
@@ -983,6 +1007,22 @@
       "imports": [],
       "imported_by": []
     },
+    "src/repositories/ai_interaction_repo.py": {
+      "fp": "",
+      "loc": 264,
+      "cc": 13,
+      "updated_at": "2026-12-28T15:07:05",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/result.py"
+      ],
+      "imported_by": [
+        "src/workflows/loop_workflow.py",
+        "src/workflows/pack_workflow.py",
+        "src/workflows/protocols.py",
+        "tests/test_ai_interaction_repo.py"
+      ]
+    },
     "src/repositories/app_state_repo.py": {
       "fp": "",
       "loc": 103,
@@ -1100,6 +1140,7 @@
         "src/bootstrap.py",
         "src/workflows/loop_workflow.py",
         "src/workflows/protocols.py",
+        "tests/test_ai_interaction_repo.py",
         "tests/test_audit_fixes.py",
         "tests/test_auto_repair.py",
         "tests/test_loop_workflow.py",
@@ -1173,6 +1214,7 @@
       "imported_by": [
         "src/bootstrap.py",
         "src/workflows/loop_workflow.py",
+        "tests/test_ai_interaction_repo.py",
         "tests/test_audit_fixes.py",
         "tests/test_auto_repair.py",
         "tests/test_loop_workflow.py",
@@ -1518,15 +1560,16 @@
     },
     "src/workflows/loop_workflow.py": {
       "fp": "",
-      "loc": 1035,
-      "cc": 54,
-      "updated_at": "2026-12-28T13:26:59",
+      "loc": 1161,
+      "cc": 71,
+      "updated_at": "2026-12-28T15:07:05",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
         "src/domain/models_patch.py",
         "src/domain/models_wip.py",
         "src/domain/result.py",
+        "src/repositories/ai_interaction_repo.py",
         "src/repositories/error_log_repo.py",
         "src/repositories/history_repo.py",
         "src/repositories/wip_repo.py",
@@ -1540,6 +1583,7 @@
       "imported_by": [
         "src/bootstrap.py",
         "src/gui/main_window/events.py",
+        "tests/test_ai_interaction_repo.py",
         "tests/test_audit_fixes.py",
         "tests/test_auto_repair.py",
         "tests/test_gui_step2_dialogs_and_controller.py",
@@ -1549,15 +1593,16 @@
     },
     "src/workflows/pack_workflow.py": {
       "fp": "",
-      "loc": 460,
-      "cc": 22,
-      "updated_at": "2026-12-28T14:53:02",
+      "loc": 573,
+      "cc": 37,
+      "updated_at": "2026-12-28T15:07:05",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
         "src/domain/result.py",
+        "src/repositories/ai_interaction_repo.py",
         "src/services/context_budgeter.py",
         "src/services/repair_planner.py",
         "src/services/wip_compiler.py",
@@ -1568,6 +1613,7 @@
       "imported_by": [
         "src/bootstrap.py",
         "src/gui/main_window/events.py",
+        "tests/test_ai_interaction_repo.py",
         "tests/test_audit_fixes.py",
         "tests/test_auto_repair.py",
         "tests/test_error_log_repo.py",
@@ -1601,15 +1647,16 @@
     },
     "src/workflows/protocols.py": {
       "fp": "",
-      "loc": 129,
+      "loc": 139,
       "cc": 2,
-      "updated_at": "2026-12-28T12:34:27",
+      "updated_at": "2026-12-28T15:07:05",
       "imports": [
         "src/background/task_runner.py",
         "src/domain/models_patch.py",
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
         "src/domain/result.py",
+        "src/repositories/ai_interaction_repo.py",
         "src/repositories/app_state_repo.py",
         "src/repositories/config_repo.py",
         "src/repositories/history_repo.py",
@@ -1684,6 +1731,24 @@
         "src/domain/models_patch.py",
         "src/domain/models_project.py",
         "src/domain/models_wip.py"
+      ],
+      "imported_by": []
+    },
+    "tests/test_ai_interaction_repo.py": {
+      "fp": "",
+      "loc": 246,
+      "cc": 13,
+      "updated_at": "2026-12-28T15:07:11",
+      "imports": [
+        "src/domain/models_patch.py",
+        "src/domain/models_project.py",
+        "src/domain/models_wip.py",
+        "src/domain/result.py",
+        "src/repositories/ai_interaction_repo.py",
+        "src/repositories/history_repo.py",
+        "src/repositories/wip_repo.py",
+        "src/workflows/loop_workflow.py",
+        "src/workflows/pack_workflow.py"
       ],
       "imported_by": []
     },

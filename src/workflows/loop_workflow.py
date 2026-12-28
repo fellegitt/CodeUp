@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
+import time
 from typing import Any, Final
 from uuid import uuid4
 
@@ -32,6 +33,13 @@ from src.domain.models_wip import (
     WipQuestion,
 )
 from src.domain.result import Result
+from src.repositories.ai_interaction_repo import (
+    AiInteractionPhase,
+    AiInteractionRecord,
+    AiInteractionStatus,
+    AttachedFileMeta,
+    utc_now_iso,
+)
 from src.repositories.error_log_repo import ErrorLogRepository
 from src.repositories.history_repo import HistoryRepository
 from src.repositories.wip_repo import WipStateRepository
@@ -46,7 +54,7 @@ from src.services.repair_planner import plan_pending_repair
 from src.services.wip_compiler import compile_wip_txt
 from src.services.wip_state_engine import apply_engine_round
 from src.services.wip_state_engine import manually_close_awaiting_test as _engine_close_awaiting
-from src.workflows.protocols import CommandRunnerProtocol
+from src.workflows.protocols import AiInteractionRepoProtocol, CommandRunnerProtocol
 
 _LOG = logging.getLogger(__name__)
 _BACKUPS_DIR: Final[str] = ".codeup/backups"
@@ -308,6 +316,37 @@ class LoopWorkflow:
     timeout_sec: int = 120
     wip_max_tokens: int = WIP_MAX_TOKENS
     error_log_repo: ErrorLogRepository | None = None
+    interaction_repo: AiInteractionRepoProtocol | None = None
+
+    def _log_interaction(
+        self,
+        phase: AiInteractionPhase,
+        *,
+        run_id: str,
+        round_number: int,
+        status: AiInteractionStatus,
+        started_at: float,
+        attached_files: tuple[AttachedFileMeta, ...] = (),
+        response_text: str = "",
+        result_summary: str = "",
+        error_code: str = "",
+        error_message: str = "",
+    ) -> None:
+        if self.interaction_repo is None:
+            return
+        self.interaction_repo.append_record(AiInteractionRecord(
+            phase=phase,
+            timestamp=utc_now_iso(),
+            run_id=run_id,
+            round_number=round_number,
+            status=status,
+            duration_ms=(time.perf_counter() - started_at) * 1000.0,
+            attached_files=attached_files,
+            response_text=response_text,
+            result_summary=result_summary,
+            error_code=error_code,
+            error_message=error_message,
+        ))
 
     @property
     def backups_dir(self) -> Path:
@@ -601,16 +640,35 @@ class LoopWorkflow:
         pending_error_hashes = (
             self.error_log_repo.snapshot_hashes() if self.error_log_repo is not None else ()
         )
+        t_recv = time.perf_counter()
         state_res = self._load_engine_state()
         if state_res.is_fail:
+            self._log_interaction(
+                AiInteractionPhase.ERROR, run_id="", round_number=0, status=AiInteractionStatus.FAILED,
+                started_at=t_recv, error_code=state_res.error_code or "WIP_ERROR",
+                error_message=state_res.error or "Chyba čítania wip_state.json.",
+            )
             return Result.fail(state_res.error or "Chyba čítania wip_state.json.", state_res.error_code or "WIP_ERROR")
         base_state = state_res.unwrap()
+        self._log_interaction(
+            AiInteractionPhase.RESPONSE_RECEIVE, run_id=base_state.active_session,
+            round_number=max(0, base_state.current_round), status=AiInteractionStatus.OK,
+            started_at=t_recv, response_text=raw_response,
+            result_summary=f"Prijatá odpoveď ({len(raw_response)} znakov).",
+        )
+        t_parse = time.perf_counter()
         parsed_res = parse_block_response(
             raw_response,
             expected_session=base_state.active_session or None,
             applied_rounds=(),
         )
         if parsed_res.is_fail:
+            self._log_interaction(
+                AiInteractionPhase.BLOCK_PARSE, run_id=base_state.active_session,
+                round_number=max(0, base_state.current_round), status=AiInteractionStatus.FAILED,
+                started_at=t_parse, error_code=parsed_res.error_code or "INVALID_BLOCK",
+                error_message=parsed_res.error or "Neplatná bloková odpoveď.",
+            )
             return self._record_patch_failure(
                 base_state,
                 parsed_res.error_code or "INVALID_BLOCK",
@@ -619,13 +677,31 @@ class LoopWorkflow:
         parsed = parsed_res.unwrap()
         round_key = f"{parsed.delta.session}:{parsed.delta.round}"
         if round_key in base_state.applied_rounds:
+            self._log_interaction(
+                AiInteractionPhase.BLOCK_PARSE, run_id=parsed.delta.session,
+                round_number=parsed.delta.round, status=AiInteractionStatus.FAILED,
+                started_at=t_parse, error_code="DUPLICATE_ROUND",
+                error_message=f"Duplicitné kolo {round_key}.",
+            )
             return Result.fail(
                 f"Odpoveď pre {round_key} už bola aplikovaná (ochrana proti duplicite).",
                 error_code="DUPLICATE_ROUND",
             )
+        self._log_interaction(
+            AiInteractionPhase.BLOCK_PARSE, run_id=parsed.delta.session,
+            round_number=parsed.delta.round, status=AiInteractionStatus.OK,
+            started_at=t_parse, result_summary=f"Parsovaných {len(parsed.operations)} operácií.",
+        )
+        t_plan = time.perf_counter()
         affected = tuple(dict.fromkeys(op.rel_path for op in parsed.operations))
         snap_res = self._read_raw_snapshot(affected)
         if snap_res.is_fail:
+            self._log_interaction(
+                AiInteractionPhase.PATCH_PLAN, run_id=parsed.delta.session,
+                round_number=parsed.delta.round, status=AiInteractionStatus.FAILED,
+                started_at=t_plan, error_code=snap_res.error_code or "FILE_NOT_FOUND",
+                error_message=snap_res.error or "Chyba čítania súborov.",
+            )
             return self._record_patch_failure(
                 base_state,
                 snap_res.error_code or "FILE_NOT_FOUND",
@@ -638,6 +714,12 @@ class LoopWorkflow:
         raw_snapshot = snap_res.unwrap()
         plan_res = plan_patch_bytes(parsed.operations, raw_snapshot, project_root=self.project_root)
         if plan_res.is_fail:
+            self._log_interaction(
+                AiInteractionPhase.PATCH_PLAN, run_id=parsed.delta.session,
+                round_number=parsed.delta.round, status=AiInteractionStatus.FAILED,
+                started_at=t_plan, error_code=plan_res.error_code or "PATCH_ERROR",
+                error_message=plan_res.error or "Validácia patchu zlyhala.",
+            )
             return self._record_patch_failure(
                 base_state,
                 plan_res.error_code or "PATCH_ERROR",
@@ -648,12 +730,29 @@ class LoopWorkflow:
                 parsed=parsed,
             )
         planned = plan_res.unwrap()
+        planned_meta = tuple(
+            AttachedFileMeta(rel_path=rel, size_bytes=len(raw_snapshot.get(rel, b"")))
+            for rel in affected
+        )
+        self._log_interaction(
+            AiInteractionPhase.PATCH_PLAN, run_id=parsed.delta.session,
+            round_number=parsed.delta.round, status=AiInteractionStatus.OK,
+            started_at=t_plan, attached_files=planned_meta,
+            result_summary=f"Naplánované zmeny pre {len(affected)} súborov.",
+        )
         test_warnings = _detect_test_file_warnings(planned)
 
         # Krok 2: záloha súborov a wip_state.json + inicializácia manifestu (in_progress)
+        t_apply = time.perf_counter()
         iter_dir = self._next_iter_dir()
         man_res = self._create_backup_manifest(iter_dir, parsed.delta.session, parsed.delta.round, raw_snapshot, planned)
         if man_res.is_fail:
+            self._log_interaction(
+                AiInteractionPhase.PATCH_APPLY, run_id=parsed.delta.session,
+                round_number=parsed.delta.round, status=AiInteractionStatus.FAILED,
+                started_at=t_apply, attached_files=planned_meta,
+                error_code="BACKUP_ERROR", error_message=man_res.error or "Vytvorenie zálohy zlyhalo.",
+            )
             return Result.fail(man_res.error or "Vytvorenie zálohy zlyhalo.", "BACKUP_ERROR")
         manifest = man_res.unwrap()
         self._rotate_backups()
@@ -664,6 +763,13 @@ class LoopWorkflow:
         if ast_res.is_fail:
             rb = self.rollback(iter_dir.name, reason="auto_rollback_ast_or_write")
             rb_note = "" if rb.is_ok else f" (rollback konflikt: {rb.error})"
+            self._log_interaction(
+                AiInteractionPhase.PATCH_APPLY, run_id=parsed.delta.session,
+                round_number=parsed.delta.round, status=AiInteractionStatus.FAILED,
+                started_at=t_apply, attached_files=planned_meta,
+                error_code=ast_res.error_code or "POST_WRITE_AST_ERROR",
+                error_message=f"{ast_res.error}{rb_note}",
+            )
             return self._record_patch_failure(
                 base_state,
                 ast_res.error_code or "POST_WRITE_AST_ERROR",
@@ -674,14 +780,34 @@ class LoopWorkflow:
                 iter_name=iter_dir.name,
                 parsed=parsed,
             )
+        self._log_interaction(
+            AiInteractionPhase.PATCH_APPLY, run_id=parsed.delta.session,
+            round_number=parsed.delta.round, status=AiInteractionStatus.OK,
+            started_at=t_apply, attached_files=planned_meta,
+            result_summary=f"Patch aplikovaný ({iter_dir.name}).",
+        )
 
         # Krok 5: vyhodnotenie návrhov na uzatvorenie (všetky otvorené -> Úroveň C)
         proposed_tasks = _to_engine_tasks(parsed, base_state.tasks)
         validation_level = "C" if _closes_all_open_tasks(base_state, proposed_tasks) else "A"
 
         # Krok 6: spustenie testov/lintu (pri zlyhaní sa NEROLLBACKUJE)
+        t_verify = time.perf_counter()
         tests_configured, tests_passed, exit_code, test_results, cmd_str, err_output = self._run_validation_tests(
             parsed.delta.tests, validation_level
+        )
+        verify_status = (
+            AiInteractionStatus.SKIPPED
+            if not tests_configured
+            else (AiInteractionStatus.OK if tests_passed else AiInteractionStatus.FAILED)
+        )
+        self._log_interaction(
+            AiInteractionPhase.VERIFICATION, run_id=parsed.delta.session,
+            round_number=parsed.delta.round, status=verify_status,
+            started_at=t_verify,
+            result_summary=f"Príkaz: {cmd_str} (exit={exit_code})" if tests_configured else "Testy nie sú nakonfigurované.",
+            error_code="TEST_FAILED" if (tests_configured and not tests_passed) else "",
+            error_message=err_output if (tests_configured and not tests_passed) else "",
         )
         cleared_hashes = (
             self.error_log_repo.clear_resolved_hashes(pending_error_hashes)

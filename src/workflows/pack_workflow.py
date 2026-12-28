@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
+import time
 from typing import Any, Final
 from uuid import uuid4
 
@@ -22,6 +23,13 @@ from src.domain.enums import WipTaskStatus
 from src.domain.models_project import GlobalConfig, InstructionSection
 from src.domain.models_wip import WipEngineState
 from src.domain.result import Result
+from src.repositories.ai_interaction_repo import (
+    AiInteractionPhase,
+    AiInteractionRecord,
+    AiInteractionStatus,
+    AttachedFileMeta,
+    utc_now_iso,
+)
 from src.services.context_budgeter import (
     AttachmentCandidate,
     BudgetedPromptResult,
@@ -34,6 +42,7 @@ from src.services.wip_compiler import compile_wip_txt
 from src.utils.path_utils import normalize_slashes
 from src.utils.token_utils import estimate_tokens
 from src.workflows.protocols import (
+    AiInteractionRepoProtocol,
     ConfigRepoProtocol,
     MapRepoProtocol,
     ProjectFsRepoProtocol,
@@ -171,7 +180,61 @@ class PackWorkflow:
     global_config_repo: Any | None = None
     wip_state_repo: WipStateRepoProtocol | None = None
     error_log_repo: Any | None = None
+    interaction_repo: AiInteractionRepoProtocol | None = None
     _token_cache: dict[str, tuple[int, int, int]] = field(default_factory=dict)
+
+    def _build_attached_meta(
+        self,
+        candidates: Sequence[AttachmentCandidate],
+        budgeted: BudgetedPromptResult,
+    ) -> tuple[AttachedFileMeta, ...]:
+        included_set = set(budgeted.included_files)
+        binary_set = set(budgeted.attached_binary_files)
+        meta: list[AttachedFileMeta] = []
+        seen: set[str] = set()
+        for item in candidates:
+            if item.rel_path in seen:
+                continue
+            seen.add(item.rel_path)
+            size_bytes = len(item.raw_bytes) if item.raw_bytes is not None else len(item.content.encode("utf-8"))
+            tokens = estimate_tokens(item.content, DEFAULT_TOKEN_COEFFICIENT) if item.content else max(1, int(size_bytes / DEFAULT_TOKEN_COEFFICIENT))
+            meta.append(AttachedFileMeta(
+                rel_path=item.rel_path,
+                size_bytes=size_bytes,
+                estimated_tokens=tokens,
+                is_binary=item.rel_path in binary_set,
+                included=item.rel_path in included_set,
+            ))
+        return tuple(meta)
+
+    def _log_pack_event(
+        self,
+        *,
+        run_id: str,
+        round_number: int,
+        status: AiInteractionStatus,
+        started_at: float,
+        prompt_text: str,
+        attached_files: tuple[AttachedFileMeta, ...] = (),
+        result_summary: str = "",
+        error_code: str = "",
+        error_message: str = "",
+    ) -> None:
+        if self.interaction_repo is None:
+            return
+        self.interaction_repo.append_record(AiInteractionRecord(
+            phase=AiInteractionPhase.PROMPT_BUILD,
+            timestamp=utc_now_iso(),
+            run_id=run_id,
+            round_number=round_number,
+            status=status,
+            duration_ms=(time.perf_counter() - started_at) * 1000.0,
+            prompt_text=prompt_text,
+            attached_files=attached_files,
+            result_summary=result_summary,
+            error_code=error_code,
+            error_message=error_message,
+        ))
 
     def save_screenshot(self, filename: str, data: bytes) -> Result[Path]:
         """Uloží dočasný screenshot do .codeup/screenshots."""
@@ -374,28 +437,58 @@ class PackWorkflow:
     ) -> Result[PackResult]:
         """Zostaví kontextový balík v 7-krokovom poradí cez context_budgeter a zapíše ho na disk."""
         _ = (audit_mode, include_overview)
+        started = time.perf_counter()
         cfg_res = self.config_repo.load_config()
         if cfg_res.is_fail:
+            self._log_pack_event(
+                run_id="", round_number=0, status=AiInteractionStatus.FAILED, started_at=started,
+                prompt_text=user_prompt.strip(), error_code=cfg_res.error_code or "CONFIG_ERROR",
+                error_message=cfg_res.error or "Chyba načítania konfigurácie.",
+            )
             return Result.fail(cfg_res.error or "Chyba načítania konfigurácie.", cfg_res.error_code or "CONFIG_ERROR")
         wip_res = self._prepare_wip_state()
         if wip_res.is_fail:
+            self._log_pack_event(
+                run_id="", round_number=0, status=AiInteractionStatus.FAILED, started_at=started,
+                prompt_text=user_prompt.strip(), error_code=wip_res.error_code or "WIP_STATE_ERROR",
+                error_message=wip_res.error or "Chyba WIP stavu.",
+            )
             return Result.fail(wip_res.error or "Chyba WIP stavu.", wip_res.error_code or "WIP_STATE_ERROR")
         profile = cfg_res.unwrap().profile
         global_cfg = self._load_global_config()
         engine_state, wip_txt, wip_empty = wip_res.unwrap()
+        run_id = engine_state.active_session
+        round_no = engine_state.current_round
         clean_prompt, priority_selected, is_repair = self._resolve_prompt_and_files(
             user_prompt, selected_files, engine_state, wip_empty
         )
         shots = self._resolve_screenshots(screenshot_paths)
         manual_res = self._collect_candidates(priority_selected)
         if manual_res.is_fail:
+            self._log_pack_event(
+                run_id=run_id, round_number=round_no, status=AiInteractionStatus.FAILED, started_at=started,
+                prompt_text=clean_prompt, error_code=manual_res.error_code or "INVALID_PATH",
+                error_message=manual_res.error or "Neplatná cesta prílohy.",
+            )
             return Result.fail(manual_res.error or "Neplatná cesta prílohy.", manual_res.error_code or "INVALID_PATH")
         wip_files_res = self._collect_candidates(_wip_priority_paths(engine_state))
         if wip_files_res.is_fail:
+            self._log_pack_event(
+                run_id=run_id, round_number=round_no, status=AiInteractionStatus.FAILED, started_at=started,
+                prompt_text=clean_prompt, error_code=wip_files_res.error_code or "INVALID_PATH",
+                error_message=wip_files_res.error or "Neplatná WIP cesta.",
+            )
             return Result.fail(wip_files_res.error or "Neplatná WIP cesta.", wip_files_res.error_code or "INVALID_PATH")
         need_res = self._collect_candidates(need_files or ())
         if need_res.is_fail:
+            self._log_pack_event(
+                run_id=run_id, round_number=round_no, status=AiInteractionStatus.FAILED, started_at=started,
+                prompt_text=clean_prompt, error_code=need_res.error_code or "INVALID_PATH",
+                error_message=need_res.error or "Neplatná need_files cesta.",
+            )
             return Result.fail(need_res.error or "Neplatná need_files cesta.", need_res.error_code or "INVALID_PATH")
+        maint_cands = self._scan_maintenance_candidates() if (is_manual_round and wip_empty) else ()
+        all_candidates = (*manual_res.unwrap(), *wip_files_res.unwrap(), *need_res.unwrap(), *maint_cands)
         budget_res = build_budgeted_prompt(
             ContextBudgetInput(
                 user_request=clean_prompt,
@@ -408,7 +501,7 @@ class PackWorkflow:
                 manual_files=manual_res.unwrap(),
                 wip_priority_files=wip_files_res.unwrap(),
                 need_files=need_res.unwrap(),
-                maintenance_candidates=self._scan_maintenance_candidates() if (is_manual_round and wip_empty) else (),
+                maintenance_candidates=maint_cands,
                 screenshot_paths=tuple(p.name for p in shots),
                 is_manual_round=is_manual_round,
                 wip_is_empty=wip_empty,
@@ -423,8 +516,28 @@ class PackWorkflow:
             )
         )
         if budget_res.is_fail:
+            self._log_pack_event(
+                run_id=run_id, round_number=round_no, status=AiInteractionStatus.FAILED, started_at=started,
+                prompt_text=clean_prompt, error_code=budget_res.error_code or "BUDGET_ERROR",
+                error_message=budget_res.error or "Zostavenie balíka zlyhalo.",
+            )
             return Result.fail(budget_res.error or "Zostavenie balíka zlyhalo.", budget_res.error_code or "BUDGET_ERROR")
-        return self._persist_pack_result(budget_res.unwrap(), shots, engine_state.current_round, is_repair)
+        budgeted = budget_res.unwrap()
+        persist_res = self._persist_pack_result(budgeted, shots, round_no, is_repair)
+        attached_meta = self._build_attached_meta(all_candidates, budgeted)
+        if persist_res.is_fail:
+            self._log_pack_event(
+                run_id=run_id, round_number=round_no, status=AiInteractionStatus.FAILED, started_at=started,
+                prompt_text=clean_prompt, attached_files=attached_meta,
+                error_code=persist_res.error_code or "IO_ERROR", error_message=persist_res.error or "Zápis promptov zlyhal.",
+            )
+            return persist_res
+        self._log_pack_event(
+            run_id=run_id, round_number=round_no, status=AiInteractionStatus.OK, started_at=started,
+            prompt_text=clean_prompt, attached_files=attached_meta,
+            result_summary=f"Zostavený balík: {len(budgeted.parts)} častí, {len(budgeted.included_files)} súborov.",
+        )
+        return persist_res
 
     def estimate_file_tokens(self, rel_paths: Sequence[str]) -> dict[str, int]:
         """Odhadne tokeny súborov s cache podľa mtime_ns a veľkosti."""
