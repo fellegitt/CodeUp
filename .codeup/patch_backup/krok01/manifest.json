@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "step": "krok01",
+  "transaction_status": "rolled_back",
+  "patch_applied": true,
+  "validation_passed": false,
+  "files": {
+    "tests/test_architecture_guards.py": {
+      "operation": "overwrite",
+      "existed_before": true,
+      "pre_hash": "46e8e119c3e4954c253b68f2ed6169b45ee65db1cec90ed3c0e6d84d09c11143",
+      "expected_post_hash": "cadb7b11e0c7e9b12d9a1d181be8027315524f4799e3d59573c49c5fae405e41",
+      "encoding": "utf-8",
+      "backup_file": "ba52e3fe42f2644fdf3227566391ca6daad704e7bd9da632a3c864625ebe7f3b.bak",
+      "written": true,
+      "deleted": false,
+      "post_hash": "cadb7b11e0c7e9b12d9a1d181be8027315524f4799e3d59573c49c5fae405e41"
+    },
+    "src/gui/dialogs/settings_dialog.py": {
+      "operation": "replace",
+      "existed_before": true,
+      "pre_hash": "ada49d50352c89185a41f75573051ece527dee23b36ef59d4a241cc9a2e96364",
+      "expected_post_hash": "d8a26ab4119ebbbf7875f1d4bf9eb150f9212c493067bfdaf9fe6bf112004c75",
+      "encoding": "utf-8",
+      "backup_file": "e8b7fc6664086efaaee012a6e557a1937e5772b0da19ca1d25252ce99feae388.bak",
+      "written": true,
+      "deleted": false,
+      "post_hash": "d8a26ab4119ebbbf7875f1d4bf9eb150f9212c493067bfdaf9fe6bf112004c75"
+    },
+    "src/domain/models_wip.py": {
+      "operation": "replace",
+      "existed_before": true,
+      "pre_hash": "e192e61e0b8ddac624d500dc6cd3c31e1d1610375d599d8a46290a3289049482",
+      "expected_post_hash": "be6a39f350b4429636d30db4f8c1faba0ca2ff5b9d1bd5d6d8374f804a8fe904",
+      "encoding": "utf-8",
+      "backup_file": "90f2e2c11328ef98a2b197cfa1d4fd5600506c4a871839e475bbee1e528a5bc0.bak",
+      "written": true,
+      "deleted": false,
+      "post_hash": "be6a39f350b4429636d30db4f8c1faba0ca2ff5b9d1bd5d6d8374f804a8fe904"
+    },
+    ".gitignore": {
+      "operation": "replace",
+      "existed_before": true,
+      "pre_hash": "233520ac33385a1b23b6de0e0c916e5ef6a02032d569ff2be0eeb07c085c4dc2",
+      "expected_post_hash": "2428a669c3ce4383dc650d040db5910fbcc361f5523917087431a2b3694e06c0",
+      "encoding": "utf-8",
+      "backup_file": "bc37d034bad564583790a46f19d807abfe519c5671395fd494d8cce506c42947.bak",
+      "written": true,
+      "deleted": false,
+      "post_hash": "2428a669c3ce4383dc650d040db5910fbcc361f5523917087431a2b3694e06c0"
+    },
+    ".codeup/.gitignore": {
+      "operation": "create",
+      "existed_before": false,
+      "pre_hash": null,
+      "expected_post_hash": "cdbcae15105d6b781e620813c79c7e868740d4e9cc53ce6f5fcbbc12387adf4b",
+      "encoding": "utf-8",
+      "backup_file": "d22d098261ff2c7da43fc6c792912196a4b0647d8a20faa59bcc1325aeb3a462.bak",
+      "written": true,
+      "deleted": false,
+      "post_hash": "cdbcae15105d6b781e620813c79c7e868740d4e9cc53ce6f5fcbbc12387adf4b"
+    },
+    "tests/arch_baseline.json": {
+      "operation": "create",
+      "existed_before": false,
+      "pre_hash": null,
+      "expected_post_hash": "1750e3641273b5b0def37ab7be1f3367ca6f6e06903d63baae7481e2b7be699b",
+      "encoding": "utf-8",
+      "backup_file": "2e41d535599376bd0bd3df27abab3ce6a1602429fb702eee350696343dad259c.bak",
+      "written": true,
+      "deleted": false,
+      "post_hash": "1750e3641273b5b0def37ab7be1f3367ca6f6e06903d63baae7481e2b7be699b"
+    },
+    "wip.md": {
+      "operation": "create",
+      "existed_before": false,
+      "pre_hash": null,
+      "expected_post_hash": "8b181383240ce104600620705f83782bdc1f146e23a6bf151385a4f28531d2fc",
+      "encoding": "utf-8",
+      "backup_file": "2363211bba2b37a6b96049f2609eace93b525c9a005a01eafacdc61de5b98da5.bak",
+      "written": true,
+      "deleted": false,
+      "post_hash": "8b181383240ce104600620705f83782bdc1f146e23a6bf151385a4f28531d2fc"
+    }
+  },
+  "rollback_reason": "Zlyhala validácia (AST/testy/lint): pytest dávka 1 zlyhalo (exit=1):\n...........F...................F..                                       [100%]\n================================== FAILURES ===================================\n________________________ test_forbidden_code_patterns _________________________\ntests\\test_architecture_guards.py:479: in test_forbidden_code_patterns\n    assert not errors, \"\\n\".join(errors)\nE   AssertionError: src/gui/components/clipboard_io.py:89: zakázaný silent pass v except\nE     src/gui/components/clipboard_io.py:96: zakázaný silent pass v except\nE     src/services/local_installer.py:263: zakázaný silent pass v except\nE   assert not ['src/gui/components/clipboard_io.py:89: zakázaný silent pass v except', 'src/gui/components/clipboard_io.py:96: zakázaný silent pass v except', 'src/services/local_installer.py:263: zakázaný silent pass v except']\n____________ test_instructions_dialog_has_two_tabs_and_saves_rules ____________\ntests\\test_gui_components_and_dialogs.py:264: in test_instructions_dialog_has_two_tabs_and_saves_rules\n    assert dlg.tabs.count() == 2\n           ^^^^^^^^\nE   AttributeError: 'InstructionsDialog' object has no attribute 'tabs'\n============================== warnings summary ===============================\nsrc\\domain\\models_patch.py:62\n  D:\\Dev\\CodeUp\\src\\domain\\models_patch.py:62: PytestCollectionWarning: cannot collect test class 'TestResult' because it has a __init__ constructor (from: tests/test_domain.py)\n    @dataclass(frozen=True, slots=True)\n\nsrc\\domain\\models_patch.py:62\n  D:\\Dev\\CodeUp\\src\\domain\\models_patch.py:62: PytestCollectionWarning: cannot collect test class 'TestResult' because it has a __init__ constructor (from: tests/test_gui_main_window_and_entry.py)\n    @dataclass(frozen=True, slots=True)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/gui/components/clipboard_io.py:_extract_json_dict: 26 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/gui/components/collapsible_sidebar.py:CollapsibleSidebar._build_ui: 39 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/gui/components/file_tree.py: 268 SLOC (varovanie nad 200)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/gui/components/file_tree.py:FileTreePanel.set_files: 27 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/gui/components/prompt_editor.py:PromptEditor._make_thumb_card: 26 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/gui/dialogs/instructions_dialog.py:InstructionsDialog._build_ui: 31 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/gui/dialogs/settings_dialog.py:SettingsDialog._handle_save: 28 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/gui/main_window/events.py:MainWindowController.handle_open_rules_editor: 26 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/gui/main_window/events.py:MainWindowController.handle_open_settings_dialog: 30 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/gui/main_window/events.py:MainWindowController.handle_open_instructions_dialog: 39 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/gui/theme/stylesheet.py: 261 SLOC (varovanie nad 200)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/repositories/config_repo.py:serialize_project_config: 31 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/repositories/project_fs_repo.py: 232 SLOC (varovanie nad 200)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/repositories/wip_repo.py: 224 SLOC (varovanie nad 200)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/services/local_installer.py: 214 SLOC (varovanie nad 200)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/services/local_installer.py:_create_windows_shortcut: 28 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/services/local_installer.py:install_local: 39 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/services/patch_planner.py:plan_patch: 27 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/services/project_detector.py: 209 SLOC (varovanie nad 200)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/services/project_detector.py:build_project_profile: 26 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/services/project_mapper.py: 234 SLOC (varovanie nad 200)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/services/project_mapper.py:_iter_supported_files: 27 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/services/prompt_splitter.py:split_prompt_context: 39 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/services/prompt_splitter.py:estimate_pack_budget: 40 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/workflows/pack_workflow.py:PackWorkflow._render_and_split: 26 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/workflows/pack_workflow.py:PackWorkflow.pack_prompt: 30 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/workflows/project_workflow.py: 238 SLOC (varovanie nad 200)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/workflows/project_workflow.py:_save_map_and_overview: 28 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/workflows/project_workflow.py:regenerate_map_and_overview: 26 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/workflows/project_workflow.py:ProjectWorkflow.open_project: 28 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\ntests/test_architecture_guards.py::test_sloc_limits\n  D:\\Dev\\CodeUp\\tests\\test_architecture_guards.py:439: UserWarning: src/workflows/project_workflow.py:ProjectWorkflow.save_settings: 29 SLOC (upozornenie nad 25)\n    warnings.warn(msg, UserWarning, stacklevel=1)\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ===========================\nFAILED tests/test_architecture_guards.py::test_forbidden_code_patterns - Asse...\nFAILED tests/test_gui_components_and_dialogs.py::test_instructions_dialog_has_two_tabs_and_saves_rules\n2 failed, 32 passed, 33 warnings in 8.87s"
+}
