@@ -29,7 +29,7 @@ KNOWN_REPAIR_CODES: Final[frozenset[str]] = frozenset({
 })
 
 _FILE_PATH_RE: Final[re.Pattern[str]] = re.compile(
-    r"(?<![\w/\\:])([A-Za-z0-9_.\-/\\]+\.(?:py|pyw|json|md|toml|txt|dart|kt|java|ts))(?![\w])"
+    r"(?<![\w/\\:.])([A-Za-z0-9_.\-/\\]+\.(?:py|pyw|json|md|toml|txt|dart|kt|java|ts))(?![\w])"
 )
 _WHITESPACE_RE: Final[re.Pattern[str]] = re.compile(r"\s+")
 

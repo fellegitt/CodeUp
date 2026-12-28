@@ -10,6 +10,7 @@ root/
  pyproject.toml
  requirements.txt
  start.pyw
+ test.md
  .codeup/
   .gitignore
   history.jsonl
@@ -143,6 +144,7 @@ root/
   test_gui_theme_and_clipboard.py
   test_imports.py
   test_loop_workflow.py
+  test_path_normalization_regression.py
   test_project_detector_and_mapper.py
   test_prompt_splitter_and_renderer.py
   test_repositories.py

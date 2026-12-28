@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 141,
-    "py_count": 113,
-    "total_loc": 24210,
+    "files_count": 143,
+    "py_count": 114,
+    "total_loc": 24293,
     "max_cc": 54,
-    "avg_cc": 10.32
+    "avg_cc": 10.27
   },
   "files": {
     ".gitignore": {
@@ -45,6 +45,9 @@
       "updated_at": "2026-12-28T14:16:11",
       "imports": [],
       "imported_by": []
+    },
+    "test.md": {
+      "updated_at": "2026-12-28T14:26:37"
     },
     ".codeup/.gitignore": {
       "updated_at": "2026-12-28T09:23:47"
@@ -343,6 +346,7 @@
         "tests/test_gui_components_and_dialogs.py",
         "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_loop_workflow.py",
+        "tests/test_path_normalization_regression.py",
         "tests/test_project_detector_and_mapper.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py",
@@ -470,6 +474,7 @@
         "tests/test_gui_main_window_and_entry.py",
         "tests/test_gui_step2_dialogs_and_controller.py",
         "tests/test_loop_workflow.py",
+        "tests/test_path_normalization_regression.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_repositories.py",
         "tests/test_settings_and_turn_review.py",
@@ -1226,7 +1231,7 @@
       "fp": "",
       "loc": 303,
       "cc": 11,
-      "updated_at": "2026-12-28T09:48:21",
+      "updated_at": "2026-12-28T14:26:37",
       "imports": [
         "src/domain/constants.py",
         "src/domain/result.py",
@@ -1237,7 +1242,8 @@
       ],
       "imported_by": [
         "src/workflows/pack_workflow.py",
-        "tests/test_context_budgeter.py"
+        "tests/test_context_budgeter.py",
+        "tests/test_path_normalization_regression.py"
       ]
     },
     "src/services/local_installer.py": {
@@ -1349,9 +1355,9 @@
     },
     "src/services/repair_planner.py": {
       "fp": "",
-      "loc": 176,
-      "cc": 4,
-      "updated_at": "2026-12-28T13:21:16",
+      "loc": 186,
+      "cc": 5,
+      "updated_at": "2026-12-28T14:26:37",
       "imports": [
         "src/domain/models_wip.py",
         "src/utils/path_utils.py"
@@ -1361,6 +1367,7 @@
         "src/workflows/loop_workflow.py",
         "src/workflows/pack_workflow.py",
         "tests/test_auto_repair.py",
+        "tests/test_path_normalization_regression.py",
         "tests/test_wip_engine_v2.py"
       ]
     },
@@ -1620,9 +1627,9 @@
     },
     "src/workflows/verify_workflow.py": {
       "fp": "",
-      "loc": 268,
+      "loc": 281,
       "cc": 17,
-      "updated_at": "2026-12-28T14:13:46",
+      "updated_at": "2026-12-28T14:26:37",
       "imports": [
         "src/background/task_runner.py",
         "src/domain/enums.py",
@@ -1644,6 +1651,7 @@
         "src/gui/dialogs/test_runner_dialog.py",
         "src/gui/main_window/events.py",
         "tests/test_gui_main_window_and_entry.py",
+        "tests/test_path_normalization_regression.py",
         "tests/test_step1_verify_binary_wip.py",
         "tests/test_test_runner_dialog.py"
       ]
@@ -1971,6 +1979,20 @@
         "src/repositories/wip_repo.py",
         "src/services/wip_state_engine.py",
         "src/workflows/loop_workflow.py"
+      ],
+      "imported_by": []
+    },
+    "tests/test_path_normalization_regression.py": {
+      "fp": "",
+      "loc": 60,
+      "cc": 4,
+      "updated_at": "2026-12-28T14:26:37",
+      "imports": [
+        "src/domain/enums.py",
+        "src/domain/models_wip.py",
+        "src/services/context_budgeter.py",
+        "src/services/repair_planner.py",
+        "src/workflows/verify_workflow.py"
       ],
       "imported_by": []
     },
