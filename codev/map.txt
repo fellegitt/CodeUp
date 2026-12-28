@@ -83,6 +83,7 @@ root/
   services/
    block_parser.py
    command_runner.py
+   context_budgeter.py
    local_installer.py
    overview_generator.py
    patch_planner.py
@@ -112,6 +113,7 @@ root/
   test_architecture_guards.py
   test_block_parser.py
   test_browser_paster.py
+  test_context_budgeter.py
   test_domain.py
   test_gui_components_and_dialogs.py
   test_gui_main_window_and_entry.py

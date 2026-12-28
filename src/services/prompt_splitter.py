@@ -5,7 +5,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from src.domain.constants import MAX_FILES, MAX_TOKENS_PER_FILE
+from collections.abc import Sequence
+
+from src.domain.constants import (
+    MAX_FILES,
+    MAX_TOKENS_PER_FILE,
+    PROMPT_HARD_MAX_TOKENS,
+    PROMPT_MAX_ATTACHMENTS,
+    PROMPT_TARGET_TOKENS,
+)
 from src.domain.result import Result
 from src.utils.path_utils import validate_relative_path
 from src.utils.text_utils import normalize_newlines
@@ -232,3 +240,154 @@ def estimate_pack_budget(
         warnings=tuple(warnings),
         exceeds_limits=bool(warnings),
     )
+
+
+def _split_text_by_lines(text: str, max_tokens: int, chars_per_token: float) -> list[str]:
+    lines = normalize_newlines(text).splitlines()
+    chunks: list[str] = []
+    current: list[str] = []
+    for line in lines:
+        candidate = "\n".join([*current, line]) if current else line
+        if current and estimate_tokens(candidate, chars_per_token) > max_tokens:
+            chunks.append("\n".join(current))
+            current = [line]
+        else:
+            current.append(line)
+    if current:
+        chunks.append("\n".join(current))
+    return chunks
+
+
+def split_header_by_sections(
+    sections: Sequence[str],
+    max_tokens_per_part: int = PROMPT_TARGET_TOKENS,
+    chars_per_token: float = DEFAULT_CHARS_PER_TOKEN,
+) -> list[str]:
+    # Rozdelí dlhú hlavičku po sekciách; jednotlivú nadlimitnú sekciu delí po riadkoch.
+    chunks: list[str] = []
+    current = ""
+    for raw_section in sections:
+        sec = normalize_newlines(raw_section).strip()
+        if not sec:
+            continue
+        if estimate_tokens(sec, chars_per_token) > max_tokens_per_part:
+            if current:
+                chunks.append(current)
+                current = ""
+            chunks.extend(_split_text_by_lines(sec, max_tokens_per_part, chars_per_token))
+            continue
+        candidate = f"{current}{SECTION_SEPARATOR}{sec}" if current else sec
+        if current and estimate_tokens(candidate, chars_per_token) > max_tokens_per_part:
+            chunks.append(current)
+            current = sec
+        else:
+            current = candidate
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def split_file_by_lines(
+    rel_path: str,
+    content: str,
+    max_tokens_per_part: int = PROMPT_TARGET_TOKENS,
+    chars_per_token: float = DEFAULT_CHARS_PER_TOKEN,
+) -> Result[list[tuple[str, str]]]:
+    # Rozdelí veľký súbor po riadkoch s rozsahom v nadpise bez čísel riadkov v kóde.
+    try:
+        norm_path = validate_relative_path(rel_path)
+    except ValueError as exc:
+        return Result.fail(f"Neplatná cesta súboru '{rel_path}': {exc}", "INVALID_FILE_PATH")
+    lines = normalize_newlines(content).rstrip("\n").split("\n")
+    total = len(lines)
+    if estimate_tokens(_format_source_block(norm_path, content), chars_per_token) <= max_tokens_per_part:
+        return Result.ok([(norm_path, _format_source_block(norm_path, content))])
+    blocks: list[tuple[str, str]] = []
+    start = 0
+    while start < total:
+        end = start
+        while end < total:
+            header = f"## - {norm_path} (riadky {start + 1}-{end + 1} z {total})"
+            body = "\n".join(lines[start:end + 1])
+            block = f"{header}\n{body}"
+            if end > start and estimate_tokens(block, chars_per_token) > max_tokens_per_part:
+                break
+            end += 1
+        final_end = max(start + 1, end)
+        header = f"## - {norm_path} (riadky {start + 1}-{final_end} z {total})"
+        block = f"{header}\n" + "\n".join(lines[start:final_end])
+        blocks.append((f"{norm_path}:{start + 1}-{final_end}", block))
+        start = final_end
+    return Result.ok(blocks)
+
+
+def _pack_ordered_blocks(
+    header_chunks: list[str],
+    file_blocks: list[tuple[str, str]],
+    suffix_sections: Sequence[str],
+    target_tokens: int,
+    hard_max_tokens: int,
+    chars_per_token: float,
+) -> list[tuple[str, tuple[str, ...]]]:
+    parts: list[tuple[str, list[str]]] = [(chunk, []) for chunk in header_chunks]
+    if not parts:
+        parts.append(("", []))
+    cur_text, cur_files = parts.pop()
+    for label, block in file_blocks:
+        candidate = f"{cur_text}{SECTION_SEPARATOR}{block}" if cur_text else block
+        limit = target_tokens if cur_text else hard_max_tokens
+        if cur_text and estimate_tokens(candidate, chars_per_token) > limit:
+            parts.append((cur_text, cur_files))
+            cur_text, cur_files = block, [label]
+        else:
+            cur_text = candidate
+            cur_files.append(label)
+    suffix = SECTION_SEPARATOR.join(s.strip() for s in suffix_sections if s.strip())
+    if suffix:
+        candidate = f"{cur_text}{SECTION_SEPARATOR}{suffix}" if cur_text else suffix
+        if cur_text and estimate_tokens(candidate, chars_per_token) > hard_max_tokens:
+            parts.append((cur_text, cur_files))
+            parts.append((suffix, []))
+        else:
+            parts.append((candidate, cur_files))
+    else:
+        parts.append((cur_text, cur_files))
+    return [(text, tuple(files)) for text, files in parts]
+
+
+def split_budgeted_prompt(
+    header_sections: Sequence[str],
+    source_files: Sequence[PromptSourceFile] = (),
+    suffix_sections: Sequence[str] = (),
+    target_tokens: int = PROMPT_TARGET_TOKENS,
+    hard_max_tokens: int = PROMPT_HARD_MAX_TOKENS,
+    max_files: int = PROMPT_MAX_ATTACHMENTS,
+    chars_per_token: float = DEFAULT_CHARS_PER_TOKEN,
+) -> Result[SplitPromptBundle]:
+    # Generuje prompt1.txt..promptN.txt v prísnom poradí bez preusporiadania súborov.
+    if target_tokens <= 0 or hard_max_tokens < target_tokens or max_files <= 0:
+        return Result.fail("Neplatné limity pre delenie balíka.", "INVALID_LIMIT")
+    header_chunks = split_header_by_sections(header_sections, target_tokens, chars_per_token)
+    file_blocks: list[tuple[str, str]] = []
+    for src in source_files:
+        split_res = split_file_by_lines(src.rel_path, src.content, target_tokens, chars_per_token)
+        if split_res.is_fail:
+            return Result.fail(split_res.error or "Chyba delenia súboru.", split_res.error_code or "SPLIT_ERROR")
+        file_blocks.extend(split_res.unwrap())
+    packed = _pack_ordered_blocks(header_chunks, file_blocks, suffix_sections, target_tokens, hard_max_tokens, chars_per_token)
+    if len(packed) > max_files:
+        return Result.fail(
+            f"Prekročený maximálny počet prompt súborov ({len(packed)} > {max_files}).",
+            "MAX_FILES_EXCEEDED",
+        )
+    parts = tuple(
+        PromptPart(
+            filename=f"prompt{idx}.txt",
+            index=idx,
+            content=text,
+            token_count=estimate_tokens(text, chars_per_token),
+            included_files=files,
+        )
+        for idx, (text, files) in enumerate(packed, start=1)
+    )
+    return Result.ok(SplitPromptBundle(parts, sum(p.token_count for p in parts), hard_max_tokens, max_files))

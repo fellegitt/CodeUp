@@ -91,3 +91,20 @@
 - Anti-stagnácia + STAGNATION_LOCK po 2 kolách: Áno
 - Oddelenie wip.md od .codeup/wip_state.json a .codeup/wip.txt: Áno
 - Poznámka: -
+
+## Stav kroku (Krok 6 – dokončený bokom)
+- Krok 6: Kontextový budgeter, delič dávok, EN systémový kontrakt a `//FP:` mapper (bokom, bez zásahu do existujúceho GUI).
+- Hotové zmeny:
+  - `src/domain/constants.py`: pridané limity `PROMPT_TARGET_TOKENS` (20000), `PROMPT_HARD_MAX_TOKENS` (25000), `PROMPT_BUNDLE_MAX_TOKENS` (150000), `PROMPT_MAX_ATTACHMENTS` (10), `BINARY_FILE_EXTENSIONS` a nahradené `SYSTEM_LOCKED_INSTRUCTIONS` za Read-Only EN kontrakt pokrývajúci `~~~~`, `#@@`, `#!!#`, limity, WIP pravidlá, `STAGNATION_LOCK`, bezpečnosť ciest/testov a jazykové pravidlo (predvolene slovenčina).
+  - `src/services/context_budgeter.py`: nový budgeter s odhadom `chars / 3.426`, 7-krokovým poradím sekcií, udržiavacím výberom nezmapovaných/`STALE` súborov pri prázdnom WIP v manuálnom kole, detekciou binárnych/netextových príloh do `ATTACHED_BINARY_FILES`, vynechávaním voliteľných súborov a odmietnutím cez `Result.fail` pri prekročení povinného obsahu alebo 10 príloh.
+  - `src/services/prompt_renderer.py`: doplnené `INTRO_LINE_PROMPT1`, `OrderedPromptSpec`, `format_system_contract_en`, `render_binary_files_section`, `render_ordered_prefix_sections` a `render_ordered_suffix_sections` bez narušenia existujúceho volania z GUI.
+  - `src/services/prompt_splitter.py`: doplnené `split_header_by_sections`, `split_file_by_lines` (rozsah riadkov v nadpise bez čísel riadkov v kóde) a `split_budgeted_prompt` (`prompt1.txt..promptN.txt`) bez narušenia existujúceho `split_prompt_context`.
+  - `src/services/project_mapper.py`: sprísnený regex pre rovnocennú podporu `#FP:` a `//FP:` (`.dart`, `.kt`, `.java`, `.ts`) s kontrolou prvých 12 riadkov súboru.
+  - `tests/arch_baseline.json`: bez zmeny (žiaden upravený súbor sa v baseline nenachádzal; zoznam sa nezväčšil).
+  - `tests/test_context_budgeter.py`: deterministické unit testy pre všetky scenáre Kroku 6 z `plan.md`.
+
+### Post-commit odpovede (2026-12-28 09:48:15)
+- EN SYSTEM_LOCKED_INSTRUCTIONS pokrývajú celú mechaniku CodeUp: Áno
+- Rozpočty 20k/25k/150k/30k a limit 10 príloh v context_budgeter.py: Áno
+- Rovnocenná podpora //FP: v project_mapper.py (.dart/.kt/.java/.ts): Áno
+- Poznámka: -

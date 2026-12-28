@@ -27,7 +27,7 @@ DEFAULT_IGNORE_DIRS: Final[frozenset[str]] = frozenset({
     ".ruff_cache", ".mypy_cache", "node_modules", "build", ".gradle", "dist",
 })
 
-_FP_PREFIX_RE = re.compile(r"(?:#|//|<!--)\s*FP:\s*(.+?)(?:-->)?\s*$")
+_FP_PREFIX_RE = re.compile(r"^\s*(?:#|//{1,3}|<!--)\s*FP:\s*(.+?)(?:-->)?\s*$")
 _XML_ROOT_RE = re.compile(r"<([A-Za-z_][A-Za-z0-9_.:-]*)")
 _XML_ID_RE = re.compile(r'android:id="@\+id/([A-Za-z0-9_]+)"')
 _REGEX_SCANNERS: Final[dict[str, tuple[tuple[str, re.Pattern[str]], ...]]] = {
@@ -74,8 +74,9 @@ class ProjectMapSnapshot:
 
 
 def _extract_fp_header(content: str) -> str:
-    for line in content.splitlines()[:8]:
-        match = _FP_PREFIX_RE.search(line.strip())
+    # Podporuje rovnocenne #FP: (Python), //FP: (Dart/Kotlin/Java/TS) a <!-- FP: --> (XML).
+    for line in content.splitlines()[:12]:
+        match = _FP_PREFIX_RE.match(line)
         if match:
             return match.group(1).strip()
     return ""

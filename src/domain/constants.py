@@ -48,6 +48,16 @@ DEFAULT_AI_STUDIO_TITLE_MATCH: Final[str] = "AI Studio"
 DEFAULT_PASTE_DELAY_MS: Final[int] = 1500
 DEFAULT_PASTE_TIMEOUT_SEC: Final[int] = 20
 DEFAULT_MAX_ATTACHMENTS: Final[int] = 10
+PROMPT_TARGET_TOKENS: Final[int] = 20000
+PROMPT_HARD_MAX_TOKENS: Final[int] = 25000
+PROMPT_BUNDLE_MAX_TOKENS: Final[int] = 150000
+PROMPT_MAX_ATTACHMENTS: Final[int] = 10
+BINARY_FILE_EXTENSIONS: Final[frozenset[str]] = frozenset({
+    ".xlsb", ".xlsx", ".xls", ".xlsm", ".pdf", ".docx", ".doc",
+    ".pptx", ".ppt", ".png", ".jpg", ".jpeg", ".webp", ".bmp",
+    ".gif", ".ico", ".zip", ".tar", ".gz", ".7z", ".exe", ".dll",
+    ".pyd", ".so", ".bin",
+})
 
 SUPPORTED_MANIFEST_FILES: Final[tuple[str, ...]] = (
     "pyproject.toml",
@@ -85,18 +95,33 @@ MANIFEST_TECH_LABELS: Final[dict[str, str]] = {
 
 SYSTEM_LOCKED_INSTRUCTIONS: Final[tuple[tuple[str, str, str], ...]] = (
     (
-        "sys_json_contract",
-        "Kontrakt štruktúrovanej AI odpovede",
-        "AI odpoveď musí dodržať JSON kontrakt s poľami edits, wip_updates, test_targets, need_files, improvements, questionnaire a overview_tldr.",
+        "sys_block_protocol",
+        "Non-JSON block protocol (~~~~, #@@, #!!#)",
+        "Return the entire AI response inside one outer ~~~~ fence. Use only #@@ HEADER, #@@ REPLACE, #@@ SEARCH, #@@ WITH, #@@ WRITE, #@@ DELETE, #@@ END (with optional ::token delimiter when body contains protocol markers), followed by #!!# and a valid UTF-8 JSON delta with session, round, summary, and optional tasks, file_notes, lessons, questions, ideas, need_files, tests. Never emit raw JSON outside #!!#.",
     ),
     (
-        "sys_codeup_workspace",
-        "Izolácia CodeUp súborov do .codeup",
-        "Všetky súbory spravované aplikáciou CodeUp (mapa, pravidlá, dokumentácia, prompt, výstupné dávky, WIP a konfigurácia) sa ukladajú výhradne do priečinka .codeup.",
+        "sys_budgets_and_limits",
+        "Context budgets and attachment limits",
+        "Estimate tokens as chars / 3.426. Keep each prompt part targeting 20k tokens (hard cap 25k), total bundle <= 150k, wip.txt <= 30k, and total attachments <= 10 (prompt files + screenshots + binary files). Binary and non-text files are listed in ATTACHED_BINARY_FILES and never inlined as text.",
     ),
     (
-        "sys_ui_vscode_icons",
-        "Povinné farebné VS Code ikonky, sivý switch a centralizácia nastavení",
-        "Povinne používať rôznofarebné VS Code ikonky namiesto textových tlačidiel; switch ikonka vo vypnutom stave je vždy sivá a všetky nastavenia musia byť centralizované v Nastaveniach.",
+        "sys_wip_rules",
+        "WIP engine and Test-Gated completion",
+        "Valid task statuses are pending, in_progress, awaiting_test, test_failed, blocked, done. Only CodeUp sets done when tests ran and exited with code 0; without configured tests tasks stay awaiting_test. Track applied_rounds to prevent duplicate application across restarts. Limit need_files-only rounds to 2 consecutive rounds.",
+    ),
+    (
+        "sys_stagnation_lock",
+        "STAGNATION_LOCK enforcement",
+        "After 2 rounds with code edits that neither close a task, split a task via parent, nor fix a test_failed task, STAGNATION_LOCK activates at the top of wip.txt. Complete or split priority task #1; unrelated refactoring and side tasks are forbidden while locked.",
+    ),
+    (
+        "sys_path_and_test_safety",
+        "Path, encoding, and test safety",
+        "Never write or delete inside .git, .codeup, .venv, or venv. Reject symlinks (including parent components), .. escapes, absolute paths, and non-UTF-8 files without conversion. Never modify user test_command or lint_command. Propose tests only as relative paths under tests/ or test/ (::test_name allowed for Python only) without flags, spaces, or shell operators.",
+    ),
+    (
+        "sys_language_rule",
+        "Output and UI language rule",
+        "System, global, and project AI instructions, manifests, and wip.txt section headers are in English. Write all replies, UI text, dialogs, tooltips, logs, comments, WIP content, and diagnostics in the language of the user task (default: Slovak).",
     ),
 )
