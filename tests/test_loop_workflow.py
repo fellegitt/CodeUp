@@ -147,9 +147,11 @@ def test_ast_error_triggers_immediate_rollback_without_tests(tmp_path: Path) -> 
         called["tests"] = True
         return Result.ok((TestResult(command="pytest", passed=True, exit_code=0),))
 
+    wip_repo = WipStateRepository(tmp_path)
+    wip_repo.save_state(WipEngineState(active_session="s1", current_round=1))
     wf = LoopWorkflow(
         tmp_path,
-        WipStateRepository(tmp_path),
+        wip_repo,
         HistoryRepository(tmp_path),
         _runner,
         test_command_builder=lambda t, l: (("pytest",),),
@@ -157,6 +159,7 @@ def test_ast_error_triggers_immediate_rollback_without_tests(tmp_path: Path) -> 
     bad = _make_response("s1", 1, "#@@ REPLACE src/a.py\n#@@ SEARCH\nx = 1\n#@@ WITH\ndef broken(:\n#@@ END")
     res = wf.execute_round(bad)
     assert res.is_fail
+    assert res.error_code != "SESSION_MISMATCH"
     assert not called["tests"]
     assert target.read_text(encoding="utf-8") == "x = 1\n"
 
@@ -193,9 +196,11 @@ def test_warning_on_test_file_modification(tmp_path: Path) -> None:
     test_file = tmp_path / "tests" / "test_demo.py"
     test_file.parent.mkdir(parents=True)
     test_file.write_text("def test_ok():\n    assert True\n", encoding="utf-8")
+    wip_repo = WipStateRepository(tmp_path)
+    wip_repo.save_state(WipEngineState(active_session="s1", current_round=1))
     wf = LoopWorkflow(
         tmp_path,
-        WipStateRepository(tmp_path),
+        wip_repo,
         HistoryRepository(tmp_path),
         lambda cmds, cwd=None, timeout_sec=120, env=None: Result.ok((TestResult(command="pytest", passed=True, exit_code=0),)),
         test_command_builder=lambda t, l: (("pytest",),),
