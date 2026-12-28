@@ -429,7 +429,8 @@ class MainWindowController:
             return
         saved_cfg = save_res.unwrap()
         accent_color = saved_cfg.profile.accent_color
-        self.view.apply_accent_theme(accent_color)
+        if not accent_color:
+            self.view.apply_accent_theme(accent_color)
         self.view.set_project_header(
             saved_cfg.profile.name,
             saved_cfg.profile.platform.value,

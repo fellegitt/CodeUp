@@ -93,8 +93,8 @@
   },
   "src/bootstrap.py": {
     "rel_path": "src/bootstrap.py",
-    "mtime_ns": 1798457888530274400,
-    "size_bytes": 5388,
+    "mtime_ns": 1798460463462702400,
+    "size_bytes": 5838,
     "fp_header": "[V3|app:C] | Jediné miesto zapojenia repozitárov, služieb, runnera a workflowov do nemenného AppContainer DTO.",
     "symbols": [
       "class AppContainer",
@@ -111,8 +111,8 @@
   },
   "src/domain/constants.py": {
     "rel_path": "src/domain/constants.py",
-    "mtime_ns": 1798459283704924700,
-    "size_bytes": 7373,
+    "mtime_ns": 1798460075092048600,
+    "size_bytes": 7469,
     "fp_header": "[V3|dom:C] | Predvolené systémové limity, verzie a kanonické relatívne cesty aplikácie bez I/O.",
     "symbols": []
   },
@@ -155,8 +155,8 @@
   },
   "src/domain/models_project.py": {
     "rel_path": "src/domain/models_project.py",
-    "mtime_ns": 1798459283714098500,
-    "size_bytes": 12151,
+    "mtime_ns": 1798460294789203200,
+    "size_bytes": 12352,
     "fp_header": "[V3|dom:C] | Nemenné DTO modely pre konfiguráciu projektu, príkazy a limity kontextu.",
     "symbols": [
       "class AiTargetProfile",
@@ -250,13 +250,14 @@
   },
   "src/gui/components/clipboard_io.py": {
     "rel_path": "src/gui/components/clipboard_io.py",
-    "mtime_ns": 1798451132299837500,
-    "size_bytes": 10126,
+    "mtime_ns": 1798460075119846600,
+    "size_bytes": 11152,
     "fp_header": "[V3|ui:C] | Natívne kopírovanie súborov aj čistého textu promptu do schránky a bezpečné čítanie AI odpovede.",
     "symbols": [
       "class ClipboardScanner",
       "def _extract_json_dict",
       "def _resolve_clipboard",
+      "def clean_clipboard_response_text",
       "def compute_payload_sha256",
       "def copy_prompt_files_to_clipboard",
       "def copy_prompt_text_to_clipboard",
@@ -344,8 +345,8 @@
   },
   "src/gui/dialogs/settings_global_tab.py": {
     "rel_path": "src/gui/dialogs/settings_global_tab.py",
-    "mtime_ns": 1798448783810946700,
-    "size_bytes": 6893,
+    "mtime_ns": 1798460463209618300,
+    "size_bytes": 8030,
     "fp_header": "[V3|ui:C] | Karta Globálne v Nastaveniach pre manifest, sekcie, AI ciele, limity, tooltipy a blacklist.",
     "symbols": [
       "class SettingsGlobalTab",
@@ -422,8 +423,8 @@
   },
   "src/gui/main_window/events.py": {
     "rel_path": "src/gui/main_window/events.py",
-    "mtime_ns": 1798459283789008400,
-    "size_bytes": 38963,
+    "mtime_ns": 1798462839334790700,
+    "size_bytes": 39977,
     "fp_header": "[V3|ui:C] | Radič udalostí minimalistického hlavného okna prepájajúci GUI signály s workflow vrstvou.",
     "symbols": [
       "class MainWindowController",
@@ -504,13 +505,15 @@
   },
   "src/main.py": {
     "rel_path": "src/main.py",
-    "mtime_ns": 1798126302052345500,
-    "size_bytes": 2821,
+    "mtime_ns": 1798460813613522800,
+    "size_bytes": 7459,
     "fp_header": "[V3|app:C] | Vstupný bod aplikácie CodeUp spúšťajúci bootstrap a 3-panelové GUI bez import-time efektov.",
     "symbols": [
+      "class ErrorHooksHandle",
       "def _resolve_startup_root",
       "def configure_logging",
       "def create_main_window",
+      "def install_error_hooks",
       "def main"
     ]
   },
@@ -556,6 +559,20 @@
       "def serialize_project_config"
     ]
   },
+  "src/repositories/error_log_repo.py": {
+    "rel_path": "src/repositories/error_log_repo.py",
+    "mtime_ns": 1798460813456522200,
+    "size_bytes": 9366,
+    "fp_header": "[V3|repo:C] | Atomické logovanie, načítanie a mazanie runtime chýb v .codeup/errors.json cez fs_atomic.",
+    "symbols": [
+      "class ErrorLogEntry",
+      "class ErrorLogRepository",
+      "def _deserialize_entry",
+      "def _now_iso",
+      "def _serialize_entry",
+      "def compute_runtime_error_hash"
+    ]
+  },
   "src/repositories/fs_atomic.py": {
     "rel_path": "src/repositories/fs_atomic.py",
     "mtime_ns": 1798446210249848000,
@@ -582,8 +599,8 @@
   },
   "src/repositories/global_config_repo.py": {
     "rel_path": "src/repositories/global_config_repo.py",
-    "mtime_ns": 1798448783563023200,
-    "size_bytes": 9184,
+    "mtime_ns": 1798460463123172800,
+    "size_bytes": 9794,
     "fp_header": "[V3|repo:C] | Repozitár globálnej konfigurácie (%LOCALAPPDATA%\\CodeUp\\global_config.json alebo ~/.codeup_app/global_config.json).",
     "symbols": [
       "class GlobalConfigRepository",
@@ -703,8 +720,8 @@
   },
   "src/services/block_parser.py": {
     "rel_path": "src/services/block_parser.py",
-    "mtime_ns": 1798455981109471000,
-    "size_bytes": 16949,
+    "mtime_ns": 1798460075162065100,
+    "size_bytes": 17395,
     "fp_header": "[V3|svc:C] | Parser bez-JSON blokového protokolu (#@@) a JSON delty (#!!#) s detekciou TRUNCATED_RESPONSE.",
     "symbols": [
       "def _expected_tag",
@@ -868,8 +885,8 @@
   },
   "src/services/prompt_renderer.py": {
     "rel_path": "src/services/prompt_renderer.py",
-    "mtime_ns": 1798447680670754300,
-    "size_bytes": 15080,
+    "mtime_ns": 1798460463556342600,
+    "size_bytes": 15606,
     "fp_header": "[V3|svc:C] | Deterministický renderer kompaktných AI promptov so všetkými povinnými sekciami bez I/O.",
     "symbols": [
       "class OrderedPromptSpec",
@@ -921,11 +938,12 @@
   },
   "src/services/repair_planner.py": {
     "rel_path": "src/services/repair_planner.py",
-    "mtime_ns": 1798450835294455400,
-    "size_bytes": 7533,
+    "mtime_ns": 1798460463514295200,
+    "size_bytes": 8490,
     "fp_header": "[V3|svc:C] | Čistá klasifikácia chýb patchu a testov, hashovanie chýb a zostavenie prioritného opravného promptu bez I/O.",
     "symbols": [
       "def build_priority_repair_prompt",
+      "def build_runtime_errors_prompt",
       "def classify_failure",
       "def compute_error_hash",
       "def extract_affected_files",
@@ -1058,8 +1076,8 @@
   },
   "src/workflows/loop_workflow.py": {
     "rel_path": "src/workflows/loop_workflow.py",
-    "mtime_ns": 1798456349493899900,
-    "size_bytes": 46072,
+    "mtime_ns": 1798460813534653900,
+    "size_bytes": 46663,
     "fp_header": "[V3|wf:C] | 11-krokový transakčný LoopWorkflow so zálohou iter_{N}, AST rollbackom, ROLLBACK_CONFLICT a history.jsonl.",
     "symbols": [
       "class LoopResult",
@@ -1081,14 +1099,15 @@
   },
   "src/workflows/pack_workflow.py": {
     "rel_path": "src/workflows/pack_workflow.py",
-    "mtime_ns": 1798456521215240900,
-    "size_bytes": 18460,
+    "mtime_ns": 1798460295093866100,
+    "size_bytes": 19819,
     "fp_header": "[V3|wf:C] | Zabalenie kontextu cez context_budgeter (7-krokový kontrakt, limity, binárne prílohy) a WipStateRepository.",
     "symbols": [
       "class BudgetEstimate",
       "class PackResult",
       "class PackWorkflow",
       "def _enabled_sections",
+      "def _format_runtime_errors_prompt",
       "def _validate_safe_rel_path",
       "def _wip_priority_paths"
     ]
@@ -1128,8 +1147,8 @@
   },
   "src/workflows/verify_workflow.py": {
     "rel_path": "src/workflows/verify_workflow.py",
-    "mtime_ns": 1798457650564058900,
-    "size_bytes": 9611,
+    "mtime_ns": 1798460813574793900,
+    "size_bytes": 10027,
     "fp_header": "[V3|wf:C] | Orchestrátor spustenia testov a lintu, aktualizácie WIP/RoundStats a regenerácie map.txt.",
     "symbols": [
       "class VerifyResult",
@@ -1165,10 +1184,11 @@
   },
   "tests/conftest.py": {
     "rel_path": "tests/conftest.py",
-    "mtime_ns": 1798122511422223300,
-    "size_bytes": 2388,
-    "fp_header": "[V3|dom:C] | Zdieľané pytest fixtures s vzorovými doménovými DTO objektmi pre testy.",
+    "mtime_ns": 1798462262411069500,
+    "size_bytes": 3051,
+    "fp_header": "[V3|dom:C] | Zdieľané pytest fixtures s vzorovými DTO objektmi a potlačením modálnych QMessageBox dialógov.",
     "symbols": [
+      "def _suppress_modal_qmessagebox",
       "def sample_improvement",
       "def sample_patch_plan",
       "def sample_profile",
@@ -1245,8 +1265,8 @@
   },
   "tests/test_auto_repair.py": {
     "rel_path": "tests/test_auto_repair.py",
-    "mtime_ns": 1798457888571363700,
-    "size_bytes": 12001,
+    "mtime_ns": 1798460582457125300,
+    "size_bytes": 12800,
     "fp_header": "[V3|test:C] | Deterministické unit testy pre automatickú prioritnú opravu, anti-loop a prioritu nad WIP úlohami.",
     "symbols": [
       "class _FakeRunner",
@@ -1257,6 +1277,7 @@
       "def test_pack_workflow_gives_absolute_priority_to_pending_repair",
       "def test_pending_repair_serialization_roundtrip",
       "def test_repair_planner_prompt_and_file_priority",
+      "def test_runtime_errors_prompt_and_renderer_priority",
       "def test_search_not_found_0x_and_ambiguous_2x",
       "def test_syntax_error_sets_pending_repair_and_wip_txt_top",
       "def test_test_failure_triggers_repair_and_green_round_clears_it"
@@ -1264,12 +1285,13 @@
   },
   "tests/test_block_parser.py": {
     "rel_path": "tests/test_block_parser.py",
-    "mtime_ns": 1798455981141120300,
-    "size_bytes": 14243,
+    "mtime_ns": 1798460075206922600,
+    "size_bytes": 15561,
     "fp_header": "[V3|test:C] | Unit testy pre bez-JSON blokový parser, JSON deltu a rozšírený patch_planner (Krok 4).",
     "symbols": [
       "def _make_response",
       "def test_ast_check_all_or_nothing_and_protected_paths",
+      "def test_clean_clipboard_response_text_preserves_inner_fences",
       "def test_crash_recovery_written_false_and_corrupted_manifest",
       "def test_delimiter_token_in_write_and_replace",
       "def test_delta_questions_and_ideas_validation",
@@ -1277,6 +1299,7 @@
       "def test_outer_fence_strips_only_first_and_last_lines",
       "def test_outer_fence_with_prose_and_missing_closing_fence_is_truncated",
       "def test_outer_fence_with_surrounding_prose_and_inner_fence",
+      "def test_parse_ignores_stray_backtick_fences_outside_blocks",
       "def test_parse_replace_write_delete_and_delta_defaults",
       "def test_patch_planner_encoding_bom_and_mixed_newlines",
       "def test_patch_planner_write_new_overwrite_delete_and_conflicts",
@@ -1289,8 +1312,8 @@
   },
   "tests/test_browser_paster.py": {
     "rel_path": "tests/test_browser_paster.py",
-    "mtime_ns": 1798449313539496100,
-    "size_bytes": 10071,
+    "mtime_ns": 1798460463947312300,
+    "size_bytes": 10521,
     "fp_header": "[V3|test:C] | Deterministické unit testy BrowserPaster, profilov Gemini/AI Studio a čerstvého balíka.",
     "symbols": [
       "class _FakeClock",
@@ -1344,10 +1367,23 @@
       "def test_wip_stats_improvement_and_questionnaire"
     ]
   },
+  "tests/test_error_log_repo.py": {
+    "rel_path": "tests/test_error_log_repo.py",
+    "mtime_ns": 1798460873970671100,
+    "size_bytes": 4809,
+    "fp_header": "[V3|test:C] | Unit testy pre ErrorLogRepository, ingest faulthandler logu a GlobalConfig.paste_delay_ms.",
+    "symbols": [
+      "def test_error_log_repo_ingest_faulthandler_dump",
+      "def test_error_log_repo_record_dedup_and_remove",
+      "def test_error_log_repo_snapshot_and_clear_resolved_hashes",
+      "def test_global_config_paste_delay_default_and_validation",
+      "def test_pack_workflow_prioritizes_runtime_errors"
+    ]
+  },
   "tests/test_global_config_repo.py": {
     "rel_path": "tests/test_global_config_repo.py",
-    "mtime_ns": 1798448785032362700,
-    "size_bytes": 3298,
+    "mtime_ns": 1798460463855260200,
+    "size_bytes": 3534,
     "fp_header": "[V3|test:C] | Deterministické unit testy pre GlobalConfigRepository a null-inherit overrides.",
     "symbols": [
       "def test_global_config_defaults_and_roundtrip",
@@ -1371,12 +1407,15 @@
   },
   "tests/test_gui_main_window_and_entry.py": {
     "rel_path": "tests/test_gui_main_window_and_entry.py",
-    "mtime_ns": 1798144715964554500,
-    "size_bytes": 5805,
+    "mtime_ns": 1798462717504525100,
+    "size_bytes": 9881,
     "fp_header": "[V3|test:C] | Unit testy 3-panelového MainWindowView, MainWindowController a vstupného bodu src/main.py.",
     "symbols": [
       "def _ensure_qapp",
+      "def _suppress_modal_qmessagebox_local",
       "def test_create_main_window_and_render_wip_questionnaire",
+      "def test_handle_open_settings_dialog_saves_accent_color_and_updates_view",
+      "def test_install_error_hooks_ingests_dump_and_closes_idempotently",
       "def test_prepare_fix_prompt_and_controls"
     ]
   },
@@ -1454,8 +1493,8 @@
   },
   "tests/test_loop_workflow.py": {
     "rel_path": "tests/test_loop_workflow.py",
-    "mtime_ns": 1798458157619189100,
-    "size_bytes": 16064,
+    "mtime_ns": 1798460582397310800,
+    "size_bytes": 17436,
     "fp_header": "[V3|test:C] | Povinné testy pre LoopWorkflow, append-only history.jsonl, rollback a ochranu testov (Krok 7).",
     "symbols": [
       "def _make_response",
@@ -1463,6 +1502,7 @@
       "def test_double_apply_blocked_after_restart",
       "def test_failed_tests_keep_code_on_disk_and_mark_test_failed",
       "def test_history_detects_two_identical_error_hashes",
+      "def test_loop_workflow_clears_runtime_errors_after_passing_tests",
       "def test_no_auto_approval_for_tech_proposals",
       "def test_no_configured_tests_keeps_no_false_test_failed",
       "def test_prepare_next_round_increments_on_repair",
@@ -1557,8 +1597,8 @@
   },
   "tests/test_settings_and_turn_review.py": {
     "rel_path": "tests/test_settings_and_turn_review.py",
-    "mtime_ns": 1798457208634821000,
-    "size_bytes": 4840,
+    "mtime_ns": 1798460463949313100,
+    "size_bytes": 5200,
     "fp_header": "[V3|test:C] | GUI testy pre 3-kartový SettingsDialog a jednotný TurnReviewDialog.",
     "symbols": [
       "def _ensure_qapp",
