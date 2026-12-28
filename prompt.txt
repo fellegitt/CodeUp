@@ -232,7 +232,7 @@ Traceback (most recent call last):
   File "<frozen importlib._bootstrap>", line 938, in _load_unlocked
   File "<frozen importlib._bootstrap_external>", line 759, in exec_module
   File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
-  File "D:\Dev\CodeUp\src\gui\main_window\events.py", line 14, in <module>
+  File "D:\Dev\CodeUp\src\gui\main_window\events.py", line 13, in <module>
     from src.bootstrap import AppContainer, build_app_container
   File "D:\Dev\CodeUp\src\bootstrap.py", line 10, in <module>
     from src.repositories.config_repo import ConfigRepository
@@ -418,7 +418,7 @@ Traceback (most recent call last):
   File "<frozen importlib._bootstrap>", line 938, in _load_unlocked
   File "<frozen importlib._bootstrap_external>", line 759, in exec_module
   File "<frozen importlib._bootstrap>", line 491, in _call_with_frames_removed
-  File "D:\Dev\CodeUp\src\workflows\loop_workflow.py", line 41, in <module>
+  File "D:\Dev\CodeUp\src\workflows\loop_workflow.py", line 43, in <module>
     from src.workflows.protocols import CommandRunnerProtocol
   File "D:\Dev\CodeUp\src\workflows\protocols.py", line 9, in <module>
     from src.domain.models_project import ProjectProfile
@@ -1182,19 +1182,18 @@ import logging
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
-from uuid import uuid4
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 from src.bootstrap import AppContainer, build_app_container
 from src.domain.enums import WipTaskStatus
 from src.domain.models_project import AiTargetProfile, build_ai_target_profile
-from src.domain.models_wip import WipTask, is_high_priority
+from src.domain.models_wip import NORMAL_PRIORITY, WipEngineState
 from src.domain.result import Result
 from src.gui.components.browser_paster import BrowserPaster
 from src.gui.components.clipboard_io import ClipboardScanner, extract_contract_summary, read_ai_response_from_clipboard
 from src.gui.components.screenshot_strip import SCREENSHOT_DIR_REL, save_screenshot_webp
 from src.gui.dialogs.settings_dialog import SettingsDialog
-from src.gui.dialogs.turn_review_dialog import TurnReviewDialog, TurnReviewInput
+from src.gui.dialogs.turn_review_dialog import ReviewIdea, ReviewQuestion, TurnReviewDialog, TurnReviewInput
 from src.gui.dialogs.wip_dialog import WipDialog, WipDialogTask
 from src.gui.main_window.signals import BackgroundTaskResult, MainWindowSignals
 from src.gui.main_window.view import MainWindowView
@@ -1207,7 +1206,6 @@ from src.workflows.verify_workflow import VerifyResult
 if TYPE_CHECKING:
     from src.background.task_runner import CancelToken
     from src.domain.models_project import BlacklistConfig
-    from src.workflows.wip_workflow import RepoWipState
 _LOG = logging.getLogger(__name__)
 _AUTO_MODE_WARNING = 'Lokálne testy môžu automaticky spúšťať kód vygenerovaný AI. Zapnutím Auto režimu povoľujete ich automatické vykonávanie.'
 _AUTO_CONTINUE_SECONDS = 3
@@ -1297,11 +1295,11 @@ class MainWindowController:
         """Zruší aktívnu background úlohu aj prebiehajúci automat vkladania."""
         pass
 
-    def _to_dialog_tasks(self, state: RepoWipState) -> list[WipDialogTask]:
+    def _to_dialog_tasks(self, state: WipEngineState) -> list[WipDialogTask]:
         pass
 
     def handle_open_wip_dialog(self) -> None:
-        """Otvorí dialóg WipDialog s aktuálnymi úlohami projektu."""
+        """Otvorí dialóg WipDialog s aktuálnymi úlohami projektu z wip_state.json."""
         pass
 
     def _on_wip_add_task(self, title: str, done_criteria: str) -> None:
@@ -1375,10 +1373,10 @@ class MainWindowController:
     def _apply_verify_result(self, res: VerifyResult) -> None:
         pass
 
-    def _update_wip_badge(self, state: RepoWipState) -> None:
+    def _update_wip_badge(self, state: WipEngineState) -> None:
         pass
 
-    def _refresh_wip_from_result(self, res: Result[RepoWipState]) -> None:
+    def _refresh_wip_from_result(self, res: Result[WipEngineState]) -> None:
         pass
 
     def _show_error(self, title: str, message: str) -> None:
@@ -2086,12 +2084,10 @@ from src.repositories.wip_repo import WipStateRepository
 from src.services.block_parser import parse_block_response
 from src.services.patch_planner import PlannedPatch, decode_utf8_strict, encode_with_single_bom, plan_patch_bytes
 from src.services.wip_compiler import compile_wip_txt
+from src.domain.models_wip import HIGH_PRIORITY, NORMAL_PRIORITY
 from src.services.wip_state_engine import apply_engine_round
-from src.workflows.protocols import CommandRunnerProtocol
-from collections.abc import Sequence
-from dataclasses import replace
-from src.domain.models_wip import HIGH_PRIORITY, NORMAL_PRIORITY, WipEngineState, WipEngineTask
 from src.services.wip_state_engine import manually_close_awaiting_test as _engine_close_awaiting
+from src.workflows.protocols import CommandRunnerProtocol
 _LOG = logging.getLogger(__name__)
 _BACKUPS_DIR: Final[str] = '.codeup/backups'
 _MAX_BACKUP_ITERS: Final[int] = 10

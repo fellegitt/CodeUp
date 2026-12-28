@@ -27,7 +27,11 @@ def test_settings_dialog_search_and_blacklist_editor(tmp_path: Path) -> None:
         profile=ProjectProfile(
             name="Demo",
             root_path=str(tmp_path),
-            blacklist=BlacklistConfig(files=("secret.env",), dirs=("node_modules",), extensions=(".pyc",)),
+            blacklist=BlacklistConfig(
+                files=("secret.env",),
+                dirs=("node_modules",),
+                extensions=(".pyc",),
+            ),
         ),
         show_tooltips=True,
     )
@@ -67,7 +71,11 @@ def test_controller_clipboard_scan_and_create_project(tmp_path: Path, monkeypatc
 
     packed: list[bool] = []
     monkeypatch.setattr(ctrl, "handle_pack", lambda: packed.append(True))
-    monkeypatch.setattr(QMessageBox, "question", MagicMock(return_value=QMessageBox.StandardButton.Yes))
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        MagicMock(return_value=QMessageBox.StandardButton.Yes),
+    )
     ctrl.confirm_and_open_next_prompt('{"codev_task_status": "COMPLETED"}')
     assert packed == [True]
     ctrl.shutdown()

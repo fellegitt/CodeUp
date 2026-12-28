@@ -4,9 +4,9 @@
   "stats": {
     "files_count": 126,
     "py_count": 104,
-    "total_loc": 19861,
+    "total_loc": 19922,
     "max_cc": 38,
-    "avg_cc": 9.19
+    "avg_cc": 9.25
   },
   "files": {
     ".gitignore": {
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T10:33:01"
+      "updated_at": "2026-12-28T10:36:55"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -729,9 +729,9 @@
     },
     "src/gui/main_window/events.py": {
       "fp": "",
-      "loc": 647,
-      "cc": 22,
-      "updated_at": "2026-12-28T10:26:26",
+      "loc": 703,
+      "cc": 28,
+      "updated_at": "2026-12-28T10:36:55",
       "imports": [
         "src/background/task_runner.py",
         "src/bootstrap.py",
@@ -752,8 +752,7 @@
         "src/workflows/loop_workflow.py",
         "src/workflows/pack_workflow.py",
         "src/workflows/project_workflow.py",
-        "src/workflows/verify_workflow.py",
-        "src/workflows/wip_workflow.py"
+        "src/workflows/verify_workflow.py"
       ],
       "imported_by": [
         "src/main.py",
@@ -1331,9 +1330,9 @@
     },
     "src/workflows/loop_workflow.py": {
       "fp": "",
-      "loc": 849,
+      "loc": 847,
       "cc": 38,
-      "updated_at": "2026-12-28T10:32:54",
+      "updated_at": "2026-12-28T10:36:55",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -1460,8 +1459,7 @@
         "src/workflows/protocols.py"
       ],
       "imported_by": [
-        "src/bootstrap.py",
-        "src/gui/main_window/events.py"
+        "src/bootstrap.py"
       ]
     },
     "tests/arch_baseline.json": {
@@ -1580,7 +1578,7 @@
       "fp": "",
       "loc": 172,
       "cc": 9,
-      "updated_at": "2026-12-28T10:26:32",
+      "updated_at": "2026-12-28T10:36:56",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_project.py",
@@ -1628,9 +1626,9 @@
     },
     "tests/test_gui_step2_dialogs_and_controller.py": {
       "fp": "",
-      "loc": 74,
+      "loc": 81,
       "cc": 7,
-      "updated_at": "2026-12-28T10:26:32",
+      "updated_at": "2026-12-28T10:36:56",
       "imports": [
         "src/bootstrap.py",
         "src/domain/models_project.py",
