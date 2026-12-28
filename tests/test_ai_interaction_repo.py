@@ -314,6 +314,9 @@ def test_verify_workflow_logs_verification_phase(tmp_path: Path) -> None:
 class _BrowserPasterStub:
     def __init__(self) -> None:
         self.calls: list[tuple[str, tuple[Path, ...]]] = []
+        self.status_changed = _SignalStub()
+        self.paste_completed = _SignalStub()
+        self.manual_paste_required = _SignalStub()
 
     def start_paste(self, profile: object, text: str = "", file_paths: tuple[Path, ...] = ()) -> Result[None]:
         self.calls.append((text, tuple(file_paths)))
