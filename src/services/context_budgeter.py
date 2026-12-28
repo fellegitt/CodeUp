@@ -291,7 +291,7 @@ def collect_file_candidates(root: Path, rel_paths: Sequence[str]) -> tuple[Attac
     # Pomocník na bezpečné načítanie bajtov súborov mimo GUI pre budgeter.
     items: list[AttachmentCandidate] = []
     for rel in rel_paths:
-        norm = normalize_slashes(rel)
+        norm = validate_relative_path(normalize_slashes(rel))
         target = root / norm
         if target.is_file():
             items.append(AttachmentCandidate(rel_path=norm, raw_bytes=target.read_bytes()))

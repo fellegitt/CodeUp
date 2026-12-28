@@ -8,7 +8,7 @@ import re
 from typing import Final
 
 from src.domain.models_wip import PendingRepair
-from src.utils.path_utils import normalize_slashes
+from src.utils.path_utils import normalize_slashes, validate_relative_path
 
 KNOWN_REPAIR_CODES: Final[frozenset[str]] = frozenset({
     "SYNTAX_ERROR",
@@ -29,7 +29,7 @@ KNOWN_REPAIR_CODES: Final[frozenset[str]] = frozenset({
 })
 
 _FILE_PATH_RE: Final[re.Pattern[str]] = re.compile(
-    r"(?<![\w/\\])([A-Za-z0-9_.\-/\\]+\.(?:py|pyw|json|md|toml|txt|dart|kt|java|ts))(?![\w])"
+    r"(?<![\w/\\:])([A-Za-z0-9_.\-/\\]+\.(?:py|pyw|json|md|toml|txt|dart|kt|java|ts))(?![\w])"
 )
 _WHITESPACE_RE: Final[re.Pattern[str]] = re.compile(r"\s+")
 
@@ -96,11 +96,16 @@ def extract_affected_files(
     ordered: list[str] = []
     seen: set[str] = set()
     for raw in (*explicit_files, *_FILE_PATH_RE.findall(error_message)):
-        norm = normalize_slashes(raw.strip().strip("'\"`"))
-        if not norm or norm in seen:
+        cleaned = raw.strip().strip("'\"`")
+        if not cleaned:
             continue
-        seen.add(norm)
-        ordered.append(norm)
+        try:
+            norm = validate_relative_path(normalize_slashes(cleaned))
+        except ValueError:
+            continue
+        if norm not in seen:
+            seen.add(norm)
+            ordered.append(norm)
     return tuple(ordered)
 
 
@@ -137,11 +142,16 @@ def select_repair_files(
     ordered: list[str] = []
     seen: set[str] = set()
     for raw in (*repair.affected_files, *extra_files):
-        norm = normalize_slashes(raw.strip())
-        if not norm or norm in seen:
+        cleaned = raw.strip()
+        if not cleaned:
             continue
-        seen.add(norm)
-        ordered.append(norm)
+        try:
+            norm = validate_relative_path(normalize_slashes(cleaned))
+        except ValueError:
+            continue
+        if norm not in seen:
+            seen.add(norm)
+            ordered.append(norm)
     return tuple(ordered)
 
 

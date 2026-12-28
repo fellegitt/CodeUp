@@ -26,7 +26,7 @@ from src.services.wip_state_engine import (
     build_verify_report,
     compute_round_stats,
 )
-from src.utils.path_utils import validate_test_target
+from src.utils.path_utils import normalize_slashes, validate_relative_path, validate_test_target
 from src.workflows.project_workflow import regenerate_map
 from src.workflows.protocols import (
     CommandRunnerProtocol,
@@ -226,14 +226,27 @@ class VerifyWorkflow:
         failed_tests: Sequence[str],
     ) -> tuple[str, ...]:
         """Zozbiera unikátne relatívne cesty zlyhaných testov a test_failed WIP úloh."""
-        files: list[str] = list(test_targets)
+        candidates: list[str] = list(test_targets)
         for task in wip_tasks:
             if task.status == WipStatus.TEST_FAILED:
-                files.extend(task.files)
+                candidates.extend(task.files)
         for item in failed_tests:
-            candidate = item.split("::", 1)[0].strip().replace("\\", "/")
+            candidate = item.split("::", 1)[0].strip()
             if candidate:
-                files.append(candidate)
+                candidates.append(candidate)
+        files: list[str] = []
+        for raw in candidates:
+            cleaned = raw.strip()
+            if not cleaned:
+                continue
+            try:
+                files.append(validate_relative_path(normalize_slashes(cleaned)))
+            except ValueError:
+                try:
+                    rel = Path(cleaned).resolve().relative_to(self.project_root.resolve())
+                    files.append(validate_relative_path(normalize_slashes(str(rel))))
+                except (ValueError, OSError):
+                    continue
         return tuple(dict.fromkeys(files))
 
     def build_fix_prompt(
