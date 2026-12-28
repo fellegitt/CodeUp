@@ -20,7 +20,7 @@ from src.domain.enums import ImprovementCategory, WipStatus
 from src.domain.models_wip import (
     PRIORITY_PREFIX,
     ImprovementProposal,
-    WipRoundStats,
+    RoundStats,
     WipTask,
     is_high_priority,
 )
@@ -181,7 +181,7 @@ class WipCardPanel(QWidget):
         if item is not None:
             self.delete_task_requested.emit(str(item.data(Qt.ItemDataRole.UserRole) or ""))
 
-    def render_round_stats(self, stats: WipRoundStats) -> None:
+    def render_round_stats(self, stats: RoundStats) -> None:
         """Aktualizuje horný pruh štatistík aktuálneho kola."""
         self.stats_label.setText(
             f"Kolo #{stats.round_number} | Ukončené: {stats.done_count} | "
