@@ -13,6 +13,7 @@ from src.domain.models_wip import (
     QuestionItem,
     QuestionOption,
     RoundStats,
+    StoredQuestionAnswer,
     WipTask,
 )
 from src.repositories.app_state_repo import (
@@ -32,7 +33,7 @@ from src.repositories.project_fs_repo import (
     serialize_undo_snapshot,
 )
 from src.repositories.rules_repo import RulesRepository
-from src.repositories.wip_repo import QuestionAnswer, WipRepository, WipState
+from src.repositories.wip_repo import WipRepository, WipState
 
 
 def test_fs_atomic_creates_dirs_and_handles_corrupted_json(tmp_path: Path) -> None:
@@ -107,7 +108,7 @@ def test_wip_repo_full_roundtrip_and_corrupted_json(tmp_path: Path) -> None:
                 ),
             ),
         ),
-        answers=(QuestionAnswer(question_id="item1", values=("o1",)),),
+        answers=(StoredQuestionAnswer(question_id="item1", values=("o1",)),),
         last_verify=TestResult(command="pytest -q", passed=True, exit_code=0, duration_sec=1.2, stdout="ok"),
     )
     assert repo.save(state).is_ok
