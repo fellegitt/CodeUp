@@ -33,6 +33,7 @@ from src.services.project_mapper import (
 from src.workflows.protocols import (
     AppStateRepoProtocol,
     ConfigRepoProtocol,
+    GlobalConfigRepoProtocol,
     MapRepoProtocol,
     RulesRepoProtocol,
 )
@@ -77,7 +78,7 @@ def _save_map_snapshot(map_repo: MapRepoProtocol, snapshot: ProjectMapSnapshot) 
 
 def _effective_ignore_patterns(
     profile: ProjectProfile,
-    global_config_repo: GlobalConfigRepository | None,
+    global_config_repo: GlobalConfigRepoProtocol | None,
 ) -> tuple[str, ...]:
     global_cfg = default_global_config()
     if global_config_repo is not None:
@@ -100,7 +101,7 @@ def regenerate_map(
     config_repo: ConfigRepoProtocol,
     map_repo: MapRepoProtocol,
     profile: ProjectProfile | None = None,
-    global_config_repo: GlobalConfigRepository | None = None,
+    global_config_repo: GlobalConfigRepoProtocol | None = None,
 ) -> Result[ProjectMapSnapshot]:
     """Jednotná inkrementálna regenerácia .codeup/map.txt a mtime cache."""
     resolved = _resolve_profile(config_repo, profile)

@@ -14,9 +14,12 @@ from src.domain.models_wip import (
 )
 from src.repositories.wip_repo import WipStateRepository
 from src.services.wip_compiler import compile_wip_txt
+from src.domain.models_wip import VerifyReport
 from src.services.wip_state_engine import (
     apply_engine_round,
+    apply_verify_report_to_engine,
     manually_close_awaiting_test,
+    resolve_verify_task_status,
 )
 
 
@@ -264,3 +267,59 @@ def test_compiled_wip_txt_contains_all_required_sections(tmp_path: Path) -> None
     loaded = repo.load_wip_txt()
     assert loaded.is_ok
     assert loaded.unwrap() == text
+
+
+def test_unified_verify_transition_for_engine_state() -> None:
+    assert resolve_verify_task_status(WipTaskStatus.AWAITING_TEST, True) == WipTaskStatus.DONE
+    assert resolve_verify_task_status(WipTaskStatus.AWAITING_TEST, False) == WipTaskStatus.TEST_FAILED
+    assert resolve_verify_task_status(WipTaskStatus.TEST_FAILED, True) == WipTaskStatus.TEST_FAILED
+    assert (
+        resolve_verify_task_status(WipTaskStatus.TEST_FAILED, True, close_test_failed_on_pass=True)
+        == WipTaskStatus.DONE
+    )
+
+    state = WipEngineState(
+        tasks=(
+            _task("t-await", "Čaká na test", status=WipTaskStatus.AWAITING_TEST, files=("src/a.py",)),
+            _task("t-prog", "Rozpracovaná", status=WipTaskStatus.IN_PROGRESS),
+        )
+    )
+    unchanged = apply_verify_report_to_engine(
+        state,
+        VerifyReport(exit_code=1, error_output="žiadne testy"),
+        tests_configured=False,
+    )
+    assert unchanged == state
+
+    failed = apply_verify_report_to_engine(
+        state,
+        VerifyReport(
+            exit_code=1,
+            command="pytest -q",
+            error_output="AssertionError: x != y",
+            failed_tests=("tests/test_a.py::test_fail",),
+        ),
+    )
+    assert failed.tasks[0].status == WipTaskStatus.TEST_FAILED
+    assert failed.tasks[1].status == WipTaskStatus.IN_PROGRESS
+    assert failed.pending_repair is not None
+    assert failed.pending_repair.error_code == "TEST_FAILED"
+    assert failed.pending_repair.affected_files == ("tests/test_a.py", "src/a.py")
+    assert failed.pending_repair.attempt_count == 1
+
+    failed_again = apply_verify_report_to_engine(
+        failed,
+        VerifyReport(
+            exit_code=1,
+            command="pytest -q",
+            error_output="AssertionError: x != y",
+            failed_tests=("tests/test_a.py::test_fail",),
+        ),
+    )
+    assert failed_again.pending_repair is not None
+    assert failed_again.pending_repair.attempt_count == 2
+
+    passed = apply_verify_report_to_engine(failed_again, VerifyReport(exit_code=0, command="pytest -q"))
+    assert passed.tasks[0].status == WipTaskStatus.DONE
+    assert passed.pending_repair is None
+    assert passed.last_verify_exit_code == 0

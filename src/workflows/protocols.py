@@ -11,6 +11,7 @@ from src.domain.result import Result
 
 if TYPE_CHECKING:
     from src.background.task_runner import CancelToken, TaskHandle
+    from src.domain.models_project import GlobalConfig
     from src.domain.models_wip import WipEngineState, WipState
     from src.repositories.app_state_repo import AppState
     from src.repositories.config_repo import StoredProjectConfig
@@ -34,6 +35,13 @@ class ConfigRepoProtocol(Protocol):
     def save_config(self, config: StoredProjectConfig) -> Result[Path]: ...
     def load_profile(self) -> Result[ProjectProfile]: ...
     def save_profile(self, profile: ProjectProfile, show_tooltips: bool = True) -> Result[Path]: ...
+
+
+class GlobalConfigRepoProtocol(Protocol):
+    """Kontrakt repozitára globálnej konfigurácie a blacklistu."""
+
+    def load(self) -> Result[GlobalConfig]: ...
+    def save(self, config: GlobalConfig) -> Result[Path]: ...
 
 
 class MapRepoProtocol(Protocol):

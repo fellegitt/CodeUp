@@ -53,6 +53,26 @@ _AUTO_MAX_ROUNDS = 10
 type _BgPayload = OpenProjectResult | ProjectMapSnapshot | tuple[str, ...] | PackResult | LoopResult | VerifyResult
 
 
+def _resolve_existing_binary_paths(
+    raw_paths: tuple[str | Path, ...],
+    project_root: Path,
+) -> tuple[Path, ...]:
+    """Bezpečne prevedie cesty binárnych príloh na existujúce Path voči project_root."""
+    resolved: list[Path] = []
+    for item in raw_paths:
+        if isinstance(item, str):
+            clean = item.strip()
+            if not clean:
+                continue
+            path = Path(clean)
+        else:
+            path = item
+        candidate = path if path.is_absolute() else (project_root / path)
+        if candidate.is_file():
+            resolved.append(candidate)
+    return tuple(resolved)
+
+
 class MainWindowController:
     """Radič udalostí minimalistického hlavného okna bez priameho blokovania GUI."""
 
@@ -600,7 +620,7 @@ class MainWindowController:
             payload_text = "\n\n".join(part.content for part in res.bundle.parts)
             paste_res = self._browser_paster.start_paste(profile, text=payload_text)
         else:
-            binary_files = tuple(p for p in res.attached_binary_files if p.exists())
+            binary_files = _resolve_existing_binary_paths(res.attached_binary_files, self.container.project_root)
             files = (*res.written_paths, *res.screenshot_paths, *binary_files)
             paste_res = self._browser_paster.start_paste(profile, file_paths=files)
         if paste_res.is_fail:

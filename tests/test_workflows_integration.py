@@ -194,6 +194,7 @@ def test_e2e_project_refresh_map_and_verify_workflow(tmp_path: Path) -> None:
     verified = verify_res.unwrap()
     assert verified.report.passed is True
     assert verified.round_stats is None or isinstance(verified.round_stats, RoundStats)
+    assert container.verify_workflow.global_config_repo is container.global_config_repo
 
 
 def test_background_task_runner_executes_and_cancels() -> None:

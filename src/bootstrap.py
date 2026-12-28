@@ -103,7 +103,15 @@ def build_app_container(
         global_config_repo=global_config_repo,
         wip_state_repo=wip_state_repo,
     )
-    verify_wf = VerifyWorkflow(root, config_repo, map_repo, wip_repo, cmd_fn, wip_state_repo=wip_state_repo)
+    verify_wf = VerifyWorkflow(
+        root,
+        config_repo,
+        map_repo,
+        wip_repo,
+        cmd_fn,
+        wip_state_repo=wip_state_repo,
+        global_config_repo=global_config_repo,
+    )
     loop_wf = LoopWorkflow(
         project_root=root,
         wip_state_repo=wip_state_repo,

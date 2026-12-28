@@ -104,13 +104,94 @@ def apply_ai_task_action(state: WipState, task_id: str, action: str) -> Result[W
     return Result.ok(replace(state, tasks=tuple(updated)))
 
 
+def resolve_verify_task_status(
+    current: WipTaskStatus,
+    passed: bool,
+    *,
+    close_test_failed_on_pass: bool = False,
+) -> WipTaskStatus:
+    """Jediný zdroj pravdy pre prechod awaiting_test/test_failed po verifikácii."""
+    if passed:
+        if current == WipTaskStatus.AWAITING_TEST:
+            return WipTaskStatus.DONE
+        if close_test_failed_on_pass and current == WipTaskStatus.TEST_FAILED:
+            return WipTaskStatus.DONE
+        return current
+    if current == WipTaskStatus.AWAITING_TEST:
+        return WipTaskStatus.TEST_FAILED
+    return current
+
+
+def _extract_failed_files(report: VerifyReport, tasks: Sequence[WipEngineTask]) -> tuple[str, ...]:
+    from_report = (
+        item.split("::", 1)[0].strip().replace("\\", "/")
+        for item in report.failed_tests
+        if item.strip()
+    )
+    from_tasks = (
+        path
+        for task in tasks
+        if task.status == WipTaskStatus.TEST_FAILED
+        for path in task.files
+    )
+    return tuple(dict.fromkeys((*from_report, *from_tasks)))
+
+
+def apply_verify_report_to_engine(
+    state: WipEngineState,
+    report: VerifyReport,
+    *,
+    tests_configured: bool = True,
+) -> WipEngineState:
+    """Aplikuje VerifyReport na WipEngineState cez jednotné pravidlá pre awaiting_test/TEST_FAILED a pending_repair."""
+    if not tests_configured:
+        return state
+    updated_tasks = tuple(
+        replace(
+            task,
+            status=resolve_verify_task_status(
+                task.status,
+                report.passed,
+                close_test_failed_on_pass=True,
+            ),
+        )
+        for task in state.tasks
+    )
+    affected = () if report.passed else _extract_failed_files(report, updated_tasks)
+    next_repair = _next_pending_repair(
+        state.pending_repair,
+        tests_configured=True,
+        tests_run_count=1,
+        test_exit_code=0 if report.passed else (report.exit_code or 1),
+        verify_error=report.error_output or "Overovacie testy zlyhali.",
+        affected_files=affected,
+    )
+    compact_err = "" if report.passed else compact_error_output(report.error_output or "Overovacie testy zlyhali.", "")
+    return replace(
+        state,
+        tasks=updated_tasks,
+        pending_repair=next_repair,
+        last_verify_exit_code=0 if report.passed else (report.exit_code or 1),
+        last_verify_command=report.command or state.last_verify_command,
+        last_verify_error=compact_err,
+    )
+
+
 def apply_verify_report(state: WipState, report: VerifyReport) -> WipState:
-    """Prepne awaiting_test úlohy podľa exit kódu na done alebo test_failed a uloží last_verify."""
+    """Prepne awaiting_test úlohy podľa exit kódu cez resolve_verify_task_status a uloží last_verify.
+
+    Poznámka k migrácii: zachované pre spätnú kompatibilitu legacy WipState;
+    noví volajúci majú používať apply_engine_round(WipEngineState) alebo apply_verify_report_to_engine().
+    """
     compact_err = "" if report.passed else compact_error_output(report.error_output, "")
-    target_status = WipStatus.DONE if report.passed else WipStatus.TEST_FAILED
     new_tasks = tuple(
-        replace(task, status=target_status, last_error=compact_err)
-        if task.status == WipStatus.AWAITING_TEST else task
+        replace(
+            task,
+            status=WipStatus(resolve_verify_task_status(WipTaskStatus(task.status.value), report.passed).value),
+            last_error=compact_err,
+        )
+        if task.status == WipStatus.AWAITING_TEST
+        else task
         for task in state.tasks
     )
     last_verify = TestResult(

@@ -136,6 +136,7 @@ root/
   test_response_and_patch.py
   test_settings_and_turn_review.py
   test_step10_clipboard_auto_compact.py
+  test_step1_verify_binary_wip.py
   test_step2_security_and_manifest.py
   test_utils.py
   test_wip_engine_v2.py

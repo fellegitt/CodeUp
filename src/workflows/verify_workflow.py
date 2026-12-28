@@ -7,16 +7,16 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from src.domain.enums import WipStatus, WipTaskStatus
+from src.domain.enums import WipStatus
 from src.domain.models_patch import TestResult
 from src.domain.models_project import ProjectProfile
 from src.domain.models_wip import RoundStats, VerifyReport, WipState, WipTask
 from src.domain.result import Result
 from src.services.prompt_renderer import build_fix_prompt_suggestion
-from src.services.repair_planner import plan_pending_repair
 from src.services.wip_compiler import compile_wip_txt
 from src.services.wip_state_engine import (
     apply_verify_report,
+    apply_verify_report_to_engine,
     build_verify_report,
     compute_round_stats,
 )
@@ -25,6 +25,7 @@ from src.workflows.project_workflow import regenerate_map
 from src.workflows.protocols import (
     CommandRunnerProtocol,
     ConfigRepoProtocol,
+    GlobalConfigRepoProtocol,
     MapRepoProtocol,
     WipRepoProtocol,
     WipStateRepoProtocol,
@@ -81,6 +82,7 @@ class VerifyWorkflow:
     wip_repo: WipRepoProtocol
     run_commands: CommandRunnerProtocol
     wip_state_repo: WipStateRepoProtocol | None = None
+    global_config_repo: GlobalConfigRepoProtocol | None = None
 
     def verify(self, test_targets: Sequence[str] = ()) -> Result[VerifyResult]:
         """Spustí cielené aj povinné príkazy, aktualizuje WIP/RoundStats a zregeneruje mapu."""
@@ -109,35 +111,7 @@ class VerifyWorkflow:
                 return Result.ok(None)
             return Result.fail(loaded.error or "Chyba čítania wip_state.json.", loaded.error_code or "WIP_ERROR")
         state = loaded.unwrap()
-        if report.passed:
-            updated_tasks = tuple(
-                replace(task, status=WipTaskStatus.DONE)
-                if task.status in (WipTaskStatus.AWAITING_TEST, WipTaskStatus.TEST_FAILED)
-                else task
-                for task in state.tasks
-            )
-            next_state = replace(state, tasks=updated_tasks, pending_repair=None)
-        else:
-            updated_tasks = tuple(
-                replace(task, status=WipTaskStatus.TEST_FAILED)
-                if task.status == WipTaskStatus.AWAITING_TEST
-                else task
-                for task in state.tasks
-            )
-            affected = tuple(
-                dict.fromkeys(
-                    item.split("::", 1)[0].strip().replace("\\", "/")
-                    for item in report.failed_tests
-                    if item.strip()
-                )
-            )
-            repair = plan_pending_repair(
-                error_code="TEST_FAILED",
-                error_message=report.error_output or "Overovacie testy zlyhali.",
-                affected_files=affected,
-                previous_repair=state.pending_repair,
-            )
-            next_state = replace(state, tasks=updated_tasks, pending_repair=repair)
+        next_state = apply_verify_report_to_engine(state, report, tests_configured=commands_configured)
         save_res = self.wip_state_repo.save_state(next_state)
         if save_res.is_fail:
             return Result.fail(save_res.error or "Uloženie wip_state.json zlyhalo.", "IO_ERROR")
@@ -230,4 +204,5 @@ class VerifyWorkflow:
             config_repo=self.config_repo,
             map_repo=self.map_repo,
             profile=profile,
+            global_config_repo=self.global_config_repo,
         )
