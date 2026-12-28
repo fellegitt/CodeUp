@@ -43,7 +43,6 @@ root/
   run.pyw
   src/
    config.py
-   installer.py
    installer_gui.py
  rules/
   default_coding_rules.md

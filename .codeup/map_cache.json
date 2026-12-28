@@ -14,9 +14,9 @@
   },
   "installer/run.pyw": {
     "rel_path": "installer/run.pyw",
-    "mtime_ns": 1798122193471366700,
-    "size_bytes": 647,
-    "fp_header": "",
+    "mtime_ns": 1798465193096531000,
+    "size_bytes": 885,
+    "fp_header": "[V3|app:C] | Primárny spúšťač lokálneho inštalátora aplikácie do %LOCALAPPDATA%.",
     "symbols": [
       "def main"
     ]
@@ -40,30 +40,15 @@
       "def save_config"
     ]
   },
-  "installer/src/installer.py": {
-    "rel_path": "installer/src/installer.py",
-    "mtime_ns": 1798463755756180200,
-    "size_bytes": 10273,
-    "fp_header": "[V3|app:C] | Lokálny inštalátor projektu do %LOCALAPPDATA% vrátane ikony, zástupcov a registrácie odinštalácie.",
-    "symbols": [
-      "def _get_windows_special_folder",
-      "def _resolve_local_source_root",
-      "def _resolve_pythonw",
-      "def _vbs_escape",
-      "def create_windows_shortcut",
-      "def execute_local_installation",
-      "def get_default_install_dir",
-      "def register_uninstall_in_windows"
-    ]
-  },
   "installer/src/installer_gui.py": {
     "rel_path": "installer/src/installer_gui.py",
-    "mtime_ns": 1798122193473368700,
-    "size_bytes": 5447,
-    "fp_header": "",
+    "mtime_ns": 1798465142061962600,
+    "size_bytes": 6635,
+    "fp_header": "[V3|ui:C] | Minimalistické grafické rozhranie lokálneho inštalátora CodeUp do %LOCALAPPDATA%.",
     "symbols": [
       "class LocalInstallerWindow",
-      "def main"
+      "def main",
+      "def map_progress_percent"
     ]
   },
   "src/__init__.py": {
@@ -236,8 +221,8 @@
   },
   "src/gui/components/browser_paster.py": {
     "rel_path": "src/gui/components/browser_paster.py",
-    "mtime_ns": 1798451132395835200,
-    "size_bytes": 13585,
+    "mtime_ns": 1798464060425835400,
+    "size_bytes": 14527,
     "fp_header": "[V3|ui:C] | Neblokujúci QTimer automat na otvorenie prehliadača a bezpečné vloženie cez Ctrl+V bez Enter.",
     "symbols": [
       "class BrowserPaster",
@@ -247,6 +232,8 @@
       "class _INPUT",
       "class _INPUTUNION",
       "class _KEYBDINPUT",
+      "class _MOUSEINPUT",
+      "def _load_user32",
       "def compute_bundle_sha256"
     ]
   },
@@ -781,8 +768,8 @@
   },
   "src/services/context_budgeter.py": {
     "rel_path": "src/services/context_budgeter.py",
-    "mtime_ns": 1798447680934228900,
-    "size_bytes": 11738,
+    "mtime_ns": 1798464290347882800,
+    "size_bytes": 11762,
     "fp_header": "[V3|svc:C] | Kontextový budgeter: 7-krokové poradie, rozpočty 20k/25k/150k/30k, limit 10 príloh a binárne súbory.",
     "symbols": [
       "class AttachmentCandidate",
@@ -804,15 +791,17 @@
   },
   "src/services/local_installer.py": {
     "rel_path": "src/services/local_installer.py",
-    "mtime_ns": 1798463755766590200,
-    "size_bytes": 11606,
-    "fp_header": "[V3|svc:C] | Inštalátor aplikácie CodeUp do %LOCALAPPDATA%/CodeUp s prípravou .venv, ikonkou a skratkami.",
+    "mtime_ns": 1798465023302381500,
+    "size_bytes": 15707,
+    "fp_header": "[V3|svc:C] | Kanonický inštalátor CodeUp: cesty ikony, priečinky skratiek, tvorba .lnk zástupcov a .venv inštalácia.",
     "symbols": [
       "class InstallOptions",
       "class InstallResult",
       "def _copy_app_files",
-      "def _create_windows_shortcut",
+      "def _create_install_shortcuts",
+      "def _get_windows_special_folder",
       "def _ignore_filter",
+      "def _normalize_shortcut_name",
       "def _prepare_venv",
       "def _ps_escape",
       "def _remove_manifest_shortcuts",
@@ -820,8 +809,15 @@
       "def _shortcut_targets",
       "def _venv_executables",
       "def _write_manifest",
+      "def create_windows_shortcut",
       "def default_install_dir",
+      "def ensure_app_icon",
+      "def get_desktop_dir",
+      "def get_desktop_shortcut_path",
+      "def get_start_menu_programs_dir",
+      "def get_start_menu_shortcut_path",
       "def install_local",
+      "def resolve_app_icon_path",
       "def uninstall_local"
     ]
   },
@@ -954,8 +950,8 @@
   },
   "src/services/repair_planner.py": {
     "rel_path": "src/services/repair_planner.py",
-    "mtime_ns": 1798460463514295200,
-    "size_bytes": 8490,
+    "mtime_ns": 1798464389398837300,
+    "size_bytes": 8618,
     "fp_header": "[V3|svc:C] | Čistá klasifikácia chýb patchu a testov, hashovanie chýb a zostavenie prioritného opravného promptu bez I/O.",
     "symbols": [
       "def build_priority_repair_prompt",
@@ -1074,8 +1070,8 @@
   },
   "src/utils/text_utils.py": {
     "rel_path": "src/utils/text_utils.py",
-    "mtime_ns": 1798446333684660700,
-    "size_bytes": 2066,
+    "mtime_ns": 1798464820156780400,
+    "size_bytes": 2070,
     "fp_header": "[V3|util:C] | Čisté textové utility (CRLF/LF, sanitizácia bez emoji, markdown); nezahŕňa I/O ani patchovanie súborov.",
     "symbols": [
       "def format_section",
@@ -1176,8 +1172,8 @@
   },
   "src/workflows/verify_workflow.py": {
     "rel_path": "src/workflows/verify_workflow.py",
-    "mtime_ns": 1798463615019772400,
-    "size_bytes": 12695,
+    "mtime_ns": 1798464290336894700,
+    "size_bytes": 13284,
     "fp_header": "[V3|wf:C] | Orchestrátor spustenia testov a lintu, aktualizácie WIP/RoundStats a regenerácie map.txt.",
     "symbols": [
       "class VerifyResult",
@@ -1227,14 +1223,17 @@
   },
   "tests/test_app_state_and_installer.py": {
     "rel_path": "tests/test_app_state_and_installer.py",
-    "mtime_ns": 1798456349909909500,
-    "size_bytes": 4757,
+    "mtime_ns": 1798465142105301400,
+    "size_bytes": 10371,
     "fp_header": "[V3|test:C] | Unit testy pre AppStateRepository, local_installer, .venv detekciu, undo_count, ikonu a start.pyw.",
     "symbols": [
       "def _ensure_qapp",
       "def test_app_state_repo_records_and_deduplicates",
+      "def test_canonical_icon_and_shortcut_paths_support_custom_names",
       "def test_command_runner_executes_python_without_console",
       "def test_icon_and_root_launchers_integrity",
+      "def test_installer_gui_map_progress_percent",
+      "def test_installer_gui_worker_install_success_and_failure",
       "def test_local_installer_copies_and_uninstalls",
       "def test_pack_workflow_budget_and_apply_undo_count",
       "def test_project_fs_repo_undo_count"
@@ -1539,6 +1538,18 @@
       "def test_startup_detects_in_progress_and_corrupted_manifest",
       "def test_to_engine_tasks_preserves_user_metadata",
       "def test_warning_on_test_file_modification"
+    ]
+  },
+  "tests/test_path_normalization_regression.py": {
+    "rel_path": "tests/test_path_normalization_regression.py",
+    "mtime_ns": 1798464705489217700,
+    "size_bytes": 2726,
+    "fp_header": "[V3|test:C] | Regresné testy normalizácie ciest pre repair_planner, verify_workflow a context_budgeter.",
+    "symbols": [
+      "def test_context_budgeter_collect_file_candidates_rejects_absolute_path",
+      "def test_repair_planner_ignores_windows_and_posix_absolute_paths",
+      "def test_repair_planner_select_repair_files_filters_absolute_paths",
+      "def test_verify_workflow_collect_failed_files_converts_project_abs_paths"
     ]
   },
   "tests/test_project_detector_and_mapper.py": {

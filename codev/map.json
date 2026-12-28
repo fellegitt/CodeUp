@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 143,
-    "py_count": 114,
-    "total_loc": 24530,
+    "files_count": 142,
+    "py_count": 113,
+    "total_loc": 24315,
     "max_cc": 54,
-    "avg_cc": 10.11
+    "avg_cc": 10.13
   },
   "files": {
     ".gitignore": {
@@ -108,9 +108,9 @@
     },
     "installer/run.pyw": {
       "fp": "",
-      "loc": 25,
-      "cc": 3,
-      "updated_at": "2026-12-24T15:27:18",
+      "loc": 28,
+      "cc": 4,
+      "updated_at": "2026-12-28T14:40:00",
       "imports": [],
       "imported_by": []
     },
@@ -132,20 +132,8 @@
       "imports": [],
       "imported_by": [
         "installer/src/__init__.py",
-        "installer/src/installer.py",
         "installer/src/installer_gui.py"
       ]
-    },
-    "installer/src/installer.py": {
-      "fp": "",
-      "loc": 218,
-      "cc": 8,
-      "updated_at": "2026-12-28T14:37:12",
-      "imports": [
-        "installer/src/config.py",
-        "src/services/local_installer.py"
-      ],
-      "imported_by": []
     },
     "installer/src/installer_gui.py": {
       "fp": "",
@@ -1260,7 +1248,6 @@
         "src/gui/theme/app_icon.py"
       ],
       "imported_by": [
-        "installer/src/installer.py",
         "installer/src/installer_gui.py",
         "tests/test_app_state_and_installer.py",
         "tests/test_step10_clipboard_auto_compact.py"
