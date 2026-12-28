@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 135,
     "py_count": 110,
-    "total_loc": 23709,
+    "total_loc": 23723,
     "max_cc": 54,
     "avg_cc": 10.17
   },
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T13:51:09"
+      "updated_at": "2026-12-28T13:59:46"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -1812,9 +1812,9 @@
     },
     "tests/test_gui_main_window_and_entry.py": {
       "fp": "",
-      "loc": 235,
+      "loc": 249,
       "cc": 23,
-      "updated_at": "2026-12-28T13:55:28",
+      "updated_at": "2026-12-28T13:59:46",
       "imports": [
         "src/domain/models_patch.py",
         "src/domain/models_wip.py",
