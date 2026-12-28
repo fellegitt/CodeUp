@@ -161,10 +161,10 @@ def test_handle_open_settings_dialog_saves_accent_color_and_updates_view(
         global_cfg = container.project_workflow.load_global_config().unwrap_or(None)
 
         fake_payload = SimpleNamespace(
-            max_tokens_per_file=stored.profile.max_tokens_per_file,
-            max_files=stored.profile.max_files,
-            test_command=stored.profile.test_command,
-            lint_command=stored.profile.lint_command,
+            max_tokens_per_file=4000,
+            max_files=20,
+            test_command="",
+            lint_command="",
             show_tooltips=stored.show_tooltips,
             blacklist=stored.profile.blacklist,
             gemini_url=stored.gemini_url,
