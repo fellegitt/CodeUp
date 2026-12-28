@@ -116,6 +116,7 @@ root/
   conftest.py
   test_app_state_and_installer.py
   test_architecture_guards.py
+  test_audit_fixes.py
   test_auto_repair.py
   test_block_parser.py
   test_browser_paster.py
