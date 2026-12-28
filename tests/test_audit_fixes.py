@@ -343,3 +343,174 @@ def test_protocols_and_cleaned_services_import_cleanly() -> None:
     assert command_runner is not None
     assert project_mapper is not None
     assert wip_state_engine is not None
+
+
+def test_pack_workflow_prepare_wip_state_initializes_session_without_double_increment(
+    tmp_path: Path,
+) -> None:
+    from src.repositories.wip_repo import WipStateRepository
+    from src.workflows.pack_workflow import PackWorkflow
+
+    wip_repo = WipStateRepository(project_root=tmp_path)
+    assert wip_repo.save_state(WipEngineState(active_session="", current_round=2)).is_ok
+
+    wf = PackWorkflow(
+        config_repo=SimpleNamespace(),
+        map_repo=SimpleNamespace(),
+        rules_repo=SimpleNamespace(),
+        wip_repo=SimpleNamespace(),
+        fs_repo=SimpleNamespace(),
+        project_root=tmp_path,
+        wip_state_repo=wip_repo,
+    )
+    first = wf._prepare_wip_state()
+    assert first.is_ok
+    state1, wip_txt1, _ = first.unwrap()
+    assert state1.active_session.strip() != ""
+    assert state1.current_round == 2
+    assert state1.active_session in wip_txt1
+
+    second = wf._prepare_wip_state()
+    assert second.is_ok
+    state2, _, _ = second.unwrap()
+    assert state2.active_session == state1.active_session
+    assert state2.current_round == 2
+
+
+def test_pack_workflow_collect_candidates_validates_paths_and_os_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.workflows.pack_workflow import PackWorkflow
+
+    target = tmp_path / "src" / "ok.py"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("x = 1\n", encoding="utf-8")
+
+    wf = PackWorkflow(
+        config_repo=SimpleNamespace(),
+        map_repo=SimpleNamespace(),
+        rules_repo=SimpleNamespace(),
+        wip_repo=SimpleNamespace(),
+        fs_repo=SimpleNamespace(),
+        project_root=tmp_path,
+    )
+    res_ok = wf._collect_candidates(["src/ok.py"])
+    assert res_ok.is_ok
+    assert len(res_ok.unwrap()) == 1
+
+    res_trav = wf._collect_candidates(["../secret.py"])
+    assert res_trav.is_fail
+    assert res_trav.error_code == "PATH_TRAVERSAL"
+
+    res_abs = wf._collect_candidates(["/etc/passwd"])
+    assert res_abs.is_fail
+    assert res_abs.error_code == "INVALID_PATH"
+
+    orig_is_symlink = Path.is_symlink
+
+    def _fake_symlink(self: Path) -> bool:
+        if self.name == "link.py":
+            return True
+        return orig_is_symlink(self)
+
+    monkeypatch.setattr(Path, "is_symlink", _fake_symlink)
+    res_sym = wf._collect_candidates(["src/link.py"])
+    assert res_sym.is_fail
+    assert res_sym.error_code == "SYMLINK_ERROR"
+
+    def _boom_read(self: Path) -> bytes:
+        raise OSError("disk read failed")
+
+    monkeypatch.setattr(Path, "read_bytes", _boom_read)
+    res_os = wf._collect_candidates(["src/ok.py"])
+    assert res_os.is_fail
+    assert res_os.error_code == "IO_ERROR"
+
+
+def test_pack_workflow_filters_existing_attached_binary_files(tmp_path: Path) -> None:
+    from src.workflows.pack_workflow import PackWorkflow
+
+    bin_file = tmp_path / "assets" / "logo.bin"
+    bin_file.parent.mkdir(parents=True, exist_ok=True)
+    bin_file.write_bytes(b"\x00\x01\x02")
+
+    wf = PackWorkflow(
+        config_repo=SimpleNamespace(),
+        map_repo=SimpleNamespace(),
+        rules_repo=SimpleNamespace(),
+        wip_repo=SimpleNamespace(),
+        fs_repo=SimpleNamespace(),
+        project_root=tmp_path,
+    )
+    filtered = wf._filter_existing_binaries(
+        ["assets/logo.bin", "assets/missing.bin", "../evil.bin"]
+    )
+    assert filtered == ("assets/logo.bin",)
+
+
+def test_project_workflow_regenerate_map_applies_effective_blacklist(
+    tmp_path: Path,
+) -> None:
+    from src.domain.models_project import BlacklistConfig
+    from src.repositories.global_config_repo import GlobalConfigRepository
+    from src.workflows.project_workflow import regenerate_map
+
+    (tmp_path / "src").mkdir(parents=True)
+    (tmp_path / "src" / "keep.py").write_text("a = 1\n", encoding="utf-8")
+    (tmp_path / "src" / "glob_skip.tmp").write_text("b = 2\n", encoding="utf-8")
+    (tmp_path / "src" / "proj_skip.py").write_text("c = 3\n", encoding="utf-8")
+    (tmp_path / "src" / "ext_skip.log").write_text("d = 4\n", encoding="utf-8")
+
+    global_cfg_path = tmp_path / "global_config.json"
+    g_repo = GlobalConfigRepository(config_path=global_cfg_path)
+    assert g_repo.save(GlobalConfig(blacklist_patterns=("*.tmp",))).is_ok
+
+    profile = ProjectProfile(
+        name="Demo",
+        root_path=str(tmp_path),
+        blacklist=BlacklistConfig(files=("src/proj_skip.py",), extensions=(".log",)),
+    )
+
+    class _CfgRepo:
+        def load_profile(self) -> Result[ProjectProfile]:
+            return Result.ok(profile)
+
+    saved_maps: list[str] = []
+
+    class _MapRepo:
+        def load_cache(self) -> Result[dict[str, object]]:
+            return Result.ok({})
+
+        def save_map(self, content: str) -> Result[Path]:
+            saved_maps.append(content)
+            p = tmp_path / ".codeup" / "map.txt"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(content, encoding="utf-8")
+            return Result.ok(p)
+
+        def save_cache(self, data: dict[str, object]) -> Result[Path]:
+            return Result.ok(tmp_path / ".codeup" / "map_cache.json")
+
+    res_global = regenerate_map(tmp_path, _CfgRepo(), _MapRepo(), profile=profile, global_config_repo=g_repo)
+    assert res_global.is_ok
+    map_text = res_global.unwrap().map_text
+    assert "keep.py" in map_text
+    assert "glob_skip.tmp" not in map_text
+    assert "proj_skip.py" not in map_text
+    assert "ext_skip.log" not in map_text
+
+    override_profile = ProjectProfile(
+        name="Demo",
+        root_path=str(tmp_path),
+        overrides=ProjectOverrides(blacklist_patterns=("*.log",)),
+        blacklist=BlacklistConfig(files=("src/proj_skip.py",)),
+    )
+    res_override = regenerate_map(
+        tmp_path, _CfgRepo(), _MapRepo(), profile=override_profile, global_config_repo=g_repo
+    )
+    assert res_override.is_ok
+    map_override = res_override.unwrap().map_text
+    assert "keep.py" in map_override
+    assert "glob_skip.tmp" in map_override
+    assert "ext_skip.log" not in map_override
+    assert "proj_skip.py" not in map_override

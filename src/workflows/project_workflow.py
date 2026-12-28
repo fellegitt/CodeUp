@@ -17,6 +17,7 @@ from src.domain.models_project import (
     InstructionSection,
     ProjectOverrides,
     ProjectProfile,
+    resolve_effective_blacklist,
 )
 from src.domain.result import Result
 from src.repositories.config_repo import StoredProjectConfig

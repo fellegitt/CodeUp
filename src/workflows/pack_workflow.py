@@ -5,8 +5,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any, Final
+from uuid import uuid4
 
 from src.domain.constants import (
     DEFAULT_TOKEN_COEFFICIENT,
@@ -87,6 +88,36 @@ def _enabled_sections(sections: Sequence[InstructionSection]) -> tuple[str, ...]
     )
 
 
+def _validate_safe_rel_path(project_root: Path | None, raw_rel: str) -> Result[str]:
+    norm = normalize_slashes(raw_rel).strip()
+    if not norm:
+        return Result.ok("")
+    if norm.startswith("/") or raw_rel.lstrip().startswith("\\"):
+        return Result.fail(f"Absolútna cesta nie je povolená: {norm}", "INVALID_PATH")
+    posix = PurePosixPath(norm)
+    if ".." in posix.parts:
+        return Result.fail(f"Path traversal nie je povolený: {norm}", "PATH_TRAVERSAL")
+    first = posix.parts[0] if posix.parts else ""
+    if len(first) == 2 and first[1] == ":" and first[0].isalpha():
+        return Result.fail(f"Cesta s diskom nie je povolená: {norm}", "INVALID_PATH")
+    if project_root is None:
+        return Result.ok(norm)
+    try:
+        root_resolved = project_root.resolve()
+        candidate = project_root
+        for part in posix.parts:
+            candidate = candidate / part
+            if candidate.is_symlink():
+                return Result.fail(f"Symlink nie je povolený: {norm}", "SYMLINK_ERROR")
+        resolved = candidate.resolve(strict=False)
+        resolved.relative_to(root_resolved)
+    except ValueError:
+        return Result.fail(f"Cesta uniká mimo koreňa projektu: {norm}", "PATH_TRAVERSAL")
+    except OSError as exc:
+        return Result.fail(f"Chyba prístupu k ceste {norm}: {exc}", "IO_ERROR")
+    return Result.ok(norm)
+
+
 def _wip_priority_paths(state: WipEngineState) -> tuple[str, ...]:
     ordered: list[str] = []
     seen: set[str] = set()
@@ -161,8 +192,9 @@ class PackWorkflow:
         if loaded.is_fail:
             return Result.fail(loaded.error or "Chyba čítania wip_state.json", loaded.error_code or "WIP_STATE_ERROR")
         current = loaded.unwrap()
-        next_round = current.current_round + 1 if (existed or current.pending_repair is not None) else current.current_round
-        updated = replace(current, current_round=next_round)
+        session = current.active_session.strip() or f"s-{uuid4().hex[:8]}"
+        round_num = max(1, current.current_round)
+        updated = replace(current, active_session=session, current_round=round_num)
         wip_txt = compile_wip_txt(updated)
         save_s = self.wip_state_repo.save_state(updated)
         if save_s.is_fail:
@@ -175,23 +207,51 @@ class PackWorkflow:
         )
         return Result.ok((updated, wip_txt, wip_empty))
 
-    def _collect_candidates(self, rel_paths: Sequence[str]) -> tuple[AttachmentCandidate, ...]:
+    def _collect_candidates(self, rel_paths: Sequence[str]) -> Result[tuple[AttachmentCandidate, ...]]:
         items: list[AttachmentCandidate] = []
         seen: set[str] = set()
         for raw_rel in rel_paths:
-            norm = normalize_slashes(raw_rel)
+            valid_res = _validate_safe_rel_path(self.project_root, raw_rel)
+            if valid_res.is_fail:
+                return Result.fail(
+                    valid_res.error or "Neplatná relatívna cesta.",
+                    valid_res.error_code or "INVALID_PATH",
+                )
+            norm = valid_res.unwrap()
             if not norm or norm in seen:
                 continue
             seen.add(norm)
             if self.project_root is not None:
                 target = self.project_root / norm
-                if target.is_file():
-                    items.append(AttachmentCandidate(rel_path=norm, raw_bytes=target.read_bytes()))
+                try:
+                    if target.is_file():
+                        items.append(AttachmentCandidate(rel_path=norm, raw_bytes=target.read_bytes()))
+                except OSError as exc:
+                    return Result.fail(f"Chyba čítania súboru {norm}: {exc}", "IO_ERROR")
                 continue
             read_res = self.fs_repo.read_file(norm)
             if read_res.is_ok:
                 items.append(AttachmentCandidate(rel_path=norm, content=read_res.unwrap()))
-        return tuple(items)
+        return Result.ok(tuple(items))
+
+    def _filter_existing_binaries(self, rel_paths: Sequence[str]) -> tuple[str, ...]:
+        existing: list[str] = []
+        for raw_rel in rel_paths:
+            valid_res = _validate_safe_rel_path(self.project_root, raw_rel)
+            if valid_res.is_fail:
+                continue
+            norm = valid_res.unwrap()
+            if not norm:
+                continue
+            if self.project_root is None:
+                existing.append(norm)
+                continue
+            try:
+                if (self.project_root / norm).is_file():
+                    existing.append(norm)
+            except OSError:
+                continue
+        return tuple(existing)
 
     def _scan_maintenance_candidates(self) -> tuple[AttachmentCandidate, ...]:
         if self.project_root is None or not self.project_root.is_dir():
@@ -256,6 +316,16 @@ class PackWorkflow:
         shots = self._resolve_screenshots(screenshot_paths)
         maint_candidates = self._scan_maintenance_candidates() if (is_manual_round and wip_empty) else ()
 
+        manual_res = self._collect_candidates(priority_selected)
+        if manual_res.is_fail:
+            return Result.fail(manual_res.error or "Neplatná cesta prílohy.", manual_res.error_code or "INVALID_PATH")
+        wip_files_res = self._collect_candidates(_wip_priority_paths(engine_state))
+        if wip_files_res.is_fail:
+            return Result.fail(wip_files_res.error or "Neplatná WIP cesta.", wip_files_res.error_code or "INVALID_PATH")
+        need_res = self._collect_candidates(need_files or ())
+        if need_res.is_fail:
+            return Result.fail(need_res.error or "Neplatná need_files cesta.", need_res.error_code or "INVALID_PATH")
+
         budget_input = ContextBudgetInput(
             user_request=clean_prompt,
             global_manifest=global_cfg.global_manifest,
@@ -264,9 +334,9 @@ class PackWorkflow:
             project_sections=_enabled_sections(profile.project_sections),
             wip_text=wip_txt,
             map_text=map_text,
-            manual_files=self._collect_candidates(priority_selected),
-            wip_priority_files=self._collect_candidates(_wip_priority_paths(engine_state)),
-            need_files=self._collect_candidates(need_files or ()),
+            manual_files=manual_res.unwrap(),
+            wip_priority_files=wip_files_res.unwrap(),
+            need_files=need_res.unwrap(),
             maintenance_candidates=maint_candidates,
             screenshot_paths=tuple(p.name for p in shots),
             is_manual_round=is_manual_round,
@@ -298,7 +368,7 @@ class PackWorkflow:
                 selected_files=budgeted.included_files,
                 screenshot_paths=shots,
                 prompt_txt_path=prompt_txt_path,
-                attached_binary_files=budgeted.attached_binary_files,
+                attached_binary_files=self._filter_existing_binaries(budgeted.attached_binary_files),
                 dropped_files=budgeted.dropped_files,
                 warnings=budgeted.warnings,
                 round_number=engine_state.current_round,
