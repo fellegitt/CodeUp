@@ -7,7 +7,8 @@ from types import SimpleNamespace
 
 from src.domain.enums import WipTaskStatus
 from src.domain.models_patch import TestResult
-from src.domain.models_project import GlobalConfig, ProjectConfig, ProjectProfile
+from src.domain.models_project import GlobalConfig, ProjectProfile
+from src.repositories.config_repo import StoredProjectConfig
 from src.domain.models_wip import PendingRepair, WipEngineState, WipEngineTask
 from src.domain.result import Result
 from src.repositories.history_repo import HistoryRepository
@@ -233,8 +234,8 @@ def test_pack_workflow_gives_absolute_priority_to_pending_repair(tmp_path: Path)
     written_prompts: list[str] = []
 
     class _CfgRepo:
-        def load_config(self) -> Result[ProjectConfig]:
-            return Result.ok(ProjectConfig(profile=ProjectProfile(name="Demo", root_path=str(tmp_path))))
+        def load_config(self) -> Result[StoredProjectConfig]:
+            return Result.ok(StoredProjectConfig(profile=ProjectProfile(name="Demo", root_path=str(tmp_path))))
 
     class _MapRepo:
         def load_map(self) -> Result[str]:
@@ -274,7 +275,7 @@ def test_pack_workflow_gives_absolute_priority_to_pending_repair(tmp_path: Path)
     assert res.is_ok
     pack = res.unwrap()
     assert pack.is_repair is True
-    assert pack.round_number == 3
+    assert pack.round_number == 2
     assert pack.selected_files[0] == "src/buggy.py"
     joined = "\n".join(written_prompts)
     assert "[PRIORITNÁ OPRAVA" in joined

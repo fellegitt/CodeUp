@@ -75,11 +75,32 @@ def _save_map_snapshot(map_repo: MapRepoProtocol, snapshot: ProjectMapSnapshot) 
     return Result.ok(None)
 
 
+def _effective_ignore_patterns(
+    profile: ProjectProfile,
+    global_config_repo: GlobalConfigRepository | None,
+) -> tuple[str, ...]:
+    global_cfg = default_global_config()
+    if global_config_repo is not None:
+        loaded = global_config_repo.load()
+        if loaded.is_ok:
+            global_cfg = loaded.unwrap()
+    effective = resolve_effective_blacklist(global_cfg, profile.overrides)
+    merged: list[str] = []
+    seen: set[str] = set()
+    for pattern in (*effective, *profile.ignore_patterns):
+        clean = pattern.strip()
+        if clean and clean not in seen:
+            seen.add(clean)
+            merged.append(clean)
+    return tuple(merged)
+
+
 def regenerate_map(
     project_root: Path,
     config_repo: ConfigRepoProtocol,
     map_repo: MapRepoProtocol,
     profile: ProjectProfile | None = None,
+    global_config_repo: GlobalConfigRepository | None = None,
 ) -> Result[ProjectMapSnapshot]:
     """Jednotná inkrementálna regenerácia .codeup/map.txt a mtime cache."""
     resolved = _resolve_profile(config_repo, profile)
@@ -87,10 +108,11 @@ def regenerate_map(
         return Result.fail(resolved.error or "Príprava projektu zlyhala.", resolved.error_code or "CONFIG_ERROR")
     active_profile = resolved.unwrap()
     parsed_cache = deserialize_cache(map_repo.load_cache().unwrap_or({}))
+    effective_patterns = _effective_ignore_patterns(active_profile, global_config_repo)
     snap_res = scan_project_map(
         project_root,
         cache=parsed_cache,
-        ignore_patterns=active_profile.ignore_patterns,
+        ignore_patterns=effective_patterns,
         blacklist=active_profile.blacklist,
     )
     if snap_res.is_fail:
@@ -149,6 +171,7 @@ class ProjectWorkflow:
             config_repo=self.config_repo,
             map_repo=self.map_repo,
             profile=profile,
+            global_config_repo=self.global_config_repo,
         )
 
     def load_config(self) -> Result[StoredProjectConfig]:
