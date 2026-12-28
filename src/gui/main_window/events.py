@@ -754,7 +754,7 @@ class MainWindowController:
                 result_summary=f"Odoslaný prompt cez schránku ({len(res.bundle.parts)} častí, {len(payload_text)} znakov).",
                 error_code="" if paste_res.is_ok else (paste_res.error_code or "PASTE_START_FAILED"),
                 error_message="" if paste_res.is_ok else (paste_res.error or "Vloženie balíka zlyhalo."),
-                metadata=(("target", profile.target.value),),
+                metadata=(("target", profile.name),),
             )
         else:
             binary_files = _resolve_existing_binary_paths(res.attached_binary_files, self.container.project_root)
@@ -767,7 +767,7 @@ class MainWindowController:
                 result_summary=f"Spustené vloženie {len(files)} súborov do prehliadača.",
                 error_code="" if paste_res.is_ok else (paste_res.error_code or "PASTE_START_FAILED"),
                 error_message="" if paste_res.is_ok else (paste_res.error or "Vloženie balíka zlyhalo."),
-                metadata=(("target", profile.target.value),),
+                metadata=(("target", profile.name),),
             )
         if paste_res.is_fail:
             self.view.set_retry_paste_enabled(True)

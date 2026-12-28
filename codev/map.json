@@ -848,7 +848,7 @@
       "fp": "",
       "loc": 940,
       "cc": 19,
-      "updated_at": "2026-12-28T15:12:18",
+      "updated_at": "2026-12-28T15:45:57",
       "imports": [
         "src/background/task_runner.py",
         "src/bootstrap.py",
