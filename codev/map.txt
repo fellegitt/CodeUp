@@ -51,6 +51,7 @@ root/
    result.py
   gui/
    components/
+    browser_paster.py
     clipboard_io.py
     collapsible_sidebar.py
     file_tree.py
@@ -107,6 +108,7 @@ root/
   conftest.py
   test_app_state_and_installer.py
   test_architecture_guards.py
+  test_browser_paster.py
   test_domain.py
   test_gui_components_and_dialogs.py
   test_gui_main_window_and_entry.py

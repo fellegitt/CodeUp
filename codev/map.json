@@ -2,11 +2,11 @@
   "schema_version": 2,
   "project_name": "CodeUp",
   "stats": {
-    "files_count": 109,
-    "py_count": 88,
-    "total_loc": 14655,
+    "files_count": 111,
+    "py_count": 90,
+    "total_loc": 15401,
     "max_cc": 29,
-    "avg_cc": 8.38
+    "avg_cc": 8.44
   },
   "files": {
     ".gitignore": {
@@ -44,7 +44,7 @@
       "imported_by": []
     },
     "wip.md": {
-      "updated_at": "2026-12-28T09:27:01"
+      "updated_at": "2026-12-28T09:31:43"
     },
     ".codeup/.gitignore": {
       "updated_at": "2026-12-28T09:23:47"
@@ -226,9 +226,9 @@
     },
     "src/domain/constants.py": {
       "fp": "",
-      "loc": 91,
+      "loc": 96,
       "cc": 1,
-      "updated_at": "2026-12-24T20:47:36",
+      "updated_at": "2026-12-28T09:31:43",
       "imports": [],
       "imported_by": [
         "src/domain/models_project.py",
@@ -251,6 +251,7 @@
         "src/services/prompt_splitter.py",
         "src/utils/token_utils.py",
         "src/workflows/pack_workflow.py",
+        "tests/test_browser_paster.py",
         "tests/test_domain.py",
         "tests/test_prompt_splitter_and_renderer.py",
         "tests/test_utils.py"
@@ -282,6 +283,7 @@
         "src/workflows/verify_workflow.py",
         "src/workflows/wip_workflow.py",
         "tests/conftest.py",
+        "tests/test_browser_paster.py",
         "tests/test_domain.py",
         "tests/test_gui_components_and_dialogs.py",
         "tests/test_gui_main_window_and_entry.py",
@@ -325,14 +327,15 @@
     },
     "src/domain/models_project.py": {
       "fp": "",
-      "loc": 122,
-      "cc": 5,
-      "updated_at": "2026-12-24T20:47:36",
+      "loc": 185,
+      "cc": 7,
+      "updated_at": "2026-12-28T09:31:43",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py"
       ],
       "imported_by": [
+        "src/gui/components/browser_paster.py",
         "src/gui/dialogs/instructions_dialog.py",
         "src/gui/dialogs/rules_editor.py",
         "src/gui/dialogs/settings_dialog.py",
@@ -347,6 +350,7 @@
         "src/workflows/protocols.py",
         "src/workflows/verify_workflow.py",
         "tests/conftest.py",
+        "tests/test_browser_paster.py",
         "tests/test_domain.py",
         "tests/test_gui_components_and_dialogs.py",
         "tests/test_gui_smoke.py",
@@ -402,6 +406,7 @@
       "imports": [],
       "imported_by": [
         "src/background/task_runner.py",
+        "src/gui/components/browser_paster.py",
         "src/gui/components/clipboard_io.py",
         "src/gui/dialogs/instructions_dialog.py",
         "src/gui/dialogs/rules_editor.py",
@@ -430,6 +435,7 @@
         "src/workflows/protocols.py",
         "src/workflows/verify_workflow.py",
         "src/workflows/wip_workflow.py",
+        "tests/test_browser_paster.py",
         "tests/test_domain.py",
         "tests/test_gui_components_and_dialogs.py",
         "tests/test_step2_security_and_manifest.py",
@@ -452,6 +458,21 @@
       "imports": [],
       "imported_by": []
     },
+    "src/gui/components/browser_paster.py": {
+      "fp": "",
+      "loc": 336,
+      "cc": 8,
+      "updated_at": "2026-12-28T09:31:43",
+      "imports": [
+        "src/domain/models_project.py",
+        "src/domain/result.py",
+        "src/gui/components/clipboard_io.py"
+      ],
+      "imported_by": [
+        "src/gui/main_window/events.py",
+        "tests/test_browser_paster.py"
+      ]
+    },
     "src/gui/components/clipboard_io.py": {
       "fp": "",
       "loc": 189,
@@ -461,6 +482,7 @@
         "src/domain/result.py"
       ],
       "imported_by": [
+        "src/gui/components/browser_paster.py",
         "src/gui/main_window/events.py",
         "tests/test_gui_theme_and_clipboard.py"
       ]
@@ -631,15 +653,16 @@
     },
     "src/gui/main_window/events.py": {
       "fp": "",
-      "loc": 556,
+      "loc": 593,
       "cc": 11,
-      "updated_at": "2026-12-28T09:23:47",
+      "updated_at": "2026-12-28T09:31:43",
       "imports": [
         "src/background/task_runner.py",
         "src/bootstrap.py",
         "src/domain/models_project.py",
         "src/domain/models_wip.py",
         "src/domain/result.py",
+        "src/gui/components/browser_paster.py",
         "src/gui/components/clipboard_io.py",
         "src/gui/dialogs/instructions_dialog.py",
         "src/gui/dialogs/overview_dialog.py",
@@ -655,15 +678,16 @@
       ],
       "imported_by": [
         "src/main.py",
+        "tests/test_browser_paster.py",
         "tests/test_gui_smoke.py",
         "tests/test_gui_step2_dialogs_and_controller.py"
       ]
     },
     "src/gui/main_window/signals.py": {
       "fp": "",
-      "loc": 52,
+      "loc": 53,
       "cc": 1,
-      "updated_at": "2026-12-24T20:47:36",
+      "updated_at": "2026-12-28T09:31:43",
       "imports": [
         "src/domain/result.py"
       ],
@@ -671,15 +695,16 @@
         "src/gui/main_window/events.py",
         "src/gui/main_window/view.py",
         "src/main.py",
+        "tests/test_browser_paster.py",
         "tests/test_gui_smoke.py",
         "tests/test_gui_step2_dialogs_and_controller.py"
       ]
     },
     "src/gui/main_window/view.py": {
       "fp": "",
-      "loc": 458,
+      "loc": 468,
       "cc": 6,
-      "updated_at": "2026-12-24T20:39:53",
+      "updated_at": "2026-12-28T09:31:43",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -1319,6 +1344,22 @@
       "cc": 26,
       "updated_at": "2026-12-28T09:23:47",
       "imports": [],
+      "imported_by": []
+    },
+    "tests/test_browser_paster.py": {
+      "fp": "",
+      "loc": 294,
+      "cc": 13,
+      "updated_at": "2026-12-28T09:31:44",
+      "imports": [
+        "src/domain/constants.py",
+        "src/domain/enums.py",
+        "src/domain/models_project.py",
+        "src/domain/result.py",
+        "src/gui/components/browser_paster.py",
+        "src/gui/main_window/events.py",
+        "src/gui/main_window/signals.py"
+      ],
       "imported_by": []
     },
     "tests/test_domain.py": {
