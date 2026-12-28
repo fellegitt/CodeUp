@@ -4,9 +4,9 @@
   "stats": {
     "files_count": 144,
     "py_count": 113,
-    "total_loc": 24394,
+    "total_loc": 24400,
     "max_cc": 54,
-    "avg_cc": 9.81
+    "avg_cc": 9.8
   },
   "files": {
     ".gitignore": {
@@ -50,7 +50,7 @@
       "updated_at": "2026-12-28T14:26:37"
     },
     "tests.txt": {
-      "updated_at": "2026-12-28T14:48:42"
+      "updated_at": "2026-12-28T14:55:45"
     },
     ".codeup/.gitignore": {
       "updated_at": "2026-12-28T09:23:47"
@@ -569,9 +569,9 @@
     },
     "src/gui/components/clipboard_io.py": {
       "fp": "",
-      "loc": 282,
+      "loc": 279,
       "cc": 14,
-      "updated_at": "2026-12-28T13:14:44",
+      "updated_at": "2026-12-28T14:55:45",
       "imports": [
         "src/domain/result.py"
       ],
@@ -1028,9 +1028,9 @@
     },
     "src/repositories/error_log_repo.py": {
       "fp": "",
-      "loc": 230,
+      "loc": 232,
       "cc": 14,
-      "updated_at": "2026-12-28T13:26:59",
+      "updated_at": "2026-12-28T14:55:45",
       "imports": [
         "src/domain/constants.py",
         "src/domain/result.py",
@@ -1090,9 +1090,9 @@
     },
     "src/repositories/history_repo.py": {
       "fp": "",
-      "loc": 247,
+      "loc": 254,
       "cc": 7,
-      "updated_at": "2026-12-28T09:56:26",
+      "updated_at": "2026-12-28T14:55:45",
       "imports": [
         "src/domain/result.py"
       ],
@@ -1372,9 +1372,9 @@
     },
     "src/services/test_stream_runner.py": {
       "fp": "",
-      "loc": 193,
+      "loc": 194,
       "cc": 24,
-      "updated_at": "2026-12-28T14:13:46",
+      "updated_at": "2026-12-28T14:55:45",
       "imports": [
         "src/domain/constants.py",
         "src/domain/models_patch.py",
@@ -1449,9 +1449,9 @@
     },
     "src/utils/path_utils.py": {
       "fp": "",
-      "loc": 134,
+      "loc": 133,
       "cc": 12,
-      "updated_at": "2026-12-28T09:23:47",
+      "updated_at": "2026-12-28T14:55:45",
       "imports": [],
       "imported_by": [
         "src/bootstrap.py",
@@ -1818,7 +1818,7 @@
       "fp": "",
       "loc": 221,
       "cc": 16,
-      "updated_at": "2026-12-28T11:07:13",
+      "updated_at": "2026-12-28T14:55:45",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -2030,8 +2030,8 @@
     "tests/test_repositories.py": {
       "fp": "",
       "loc": 305,
-      "cc": 16,
-      "updated_at": "2026-12-28T13:04:21",
+      "cc": 15,
+      "updated_at": "2026-12-28T14:55:45",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_patch.py",
