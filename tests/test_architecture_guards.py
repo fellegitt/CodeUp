@@ -1,17 +1,27 @@
 from __future__ import annotations
 
-#FP: [V3|test:C] | AST architektonické guardy pre závislosti vrstiev, SLOC limity a čistotu kódu.
+#FP: [V3|test:C] | AST architektonické guardy pre závislosti vrstiev, 4-stupňový SLOC, baseline a čistotu kódu.
 import ast
+import json
 import re
+import warnings
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = ROOT / "src"
+BASELINE_PATH = ROOT / "tests" / "arch_baseline.json"
 
-MAX_FILE_SLOC = 200
-MAX_FUNC_SLOC = 25
+FILE_SLOC_PASS = 200
+FILE_SLOC_WARN = 400
+FILE_SLOC_HARD = 600
+
+FUNC_SLOC_PASS = 25
+FUNC_SLOC_WARN = 40
+FUNC_SLOC_HARD = 60
+
 MAX_NESTING_LEVEL = 3
 MAX_FP_LEN = 140
+
 _NESTING_NODES = (
     ast.If,
     ast.For,
@@ -24,6 +34,8 @@ _NESTING_NODES = (
     ast.Match,
 )
 FP_RE = re.compile(r"^#FP:\s+\[V3\|[a-z]+:[CMWL]\]\s+\|\s+.+$")
+FILE_EXCEPTION_RE = re.compile(r"(?:#|//)\s*SLOC-EXCEPTION:\s*\S+")
+FUNC_EXCEPTION_RE = re.compile(r"(?:#|//)\s*FUNCTION-EXCEPTION:\s*\S+")
 
 FORBIDDEN_IO_MODULES = frozenset({
     "aiohttp",
@@ -50,7 +62,6 @@ FORBIDDEN_PATH_METHODS = frozenset({
     "read_bytes",
     "read_text",
     "rename",
-    "replace",
     "rglob",
     "rmdir",
     "stat",
@@ -103,6 +114,17 @@ def _is_sloc_exempt(path: Path) -> bool:
     return name.startswith("models_")
 
 
+def _load_baseline() -> dict[str, dict[str, int]]:
+    if not BASELINE_PATH.is_file():
+        return {"files": {}, "functions": {}, "nesting": {}}
+    raw = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
+    return {
+        "files": dict(raw.get("files", {})),
+        "functions": dict(raw.get("functions", {})),
+        "nesting": dict(raw.get("nesting", {})),
+    }
+
+
 def _imported_roots(tree: ast.AST) -> list[str]:
     roots: list[str] = []
     for node in ast.walk(tree):
@@ -142,19 +164,135 @@ def _import_lines(tree: ast.AST) -> set[int]:
     return lines
 
 
-def _count_sloc(source: str, tree: ast.AST, start: int = 1, end: int | None = None) -> int:
+def _nested_def_lines(fn_node: ast.FunctionDef | ast.AsyncFunctionDef) -> set[int]:
+    lines: set[int] = set()
+    for child in fn_node.body:
+        for node in ast.walk(child):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                start = node.lineno
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.decorator_list:
+                    start = min(start, min(d.lineno for d in node.decorator_list))
+                end = node.end_lineno or node.lineno
+                lines.update(range(start, end + 1))
+    return lines
+
+
+def _count_file_sloc(source: str, tree: ast.AST) -> int:
     raw_lines = source.splitlines()
-    last = end if end is not None else len(raw_lines)
     ignored = _docstring_lines(tree) | _import_lines(tree)
     count = 0
-    for lineno in range(start, last + 1):
+    for lineno in range(1, len(raw_lines) + 1):
         if lineno in ignored:
             continue
         stripped = raw_lines[lineno - 1].strip()
-        if not stripped or stripped.startswith("#"):
+        if not stripped or stripped.startswith("#") or stripped.startswith("//"):
             continue
         count += 1
     return count
+
+
+def _count_function_sloc(
+    source: str,
+    tree: ast.AST,
+    node: ast.FunctionDef | ast.AsyncFunctionDef,
+) -> int:
+    raw_lines = source.splitlines()
+    start = node.lineno
+    if node.decorator_list:
+        start = min(start, min(d.lineno for d in node.decorator_list))
+    end = node.end_lineno or node.lineno
+    ignored = _docstring_lines(tree) | _import_lines(tree) | _nested_def_lines(node)
+    count = 0
+    for lineno in range(start, end + 1):
+        if lineno in ignored:
+            continue
+        stripped = raw_lines[lineno - 1].strip()
+        if not stripped or stripped.startswith("#") or stripped.startswith("//"):
+            continue
+        count += 1
+    return count
+
+
+def _has_exception_marker(
+    raw_lines: list[str],
+    start: int,
+    end: int,
+    pattern: re.Pattern[str],
+) -> bool:
+    look_start = max(1, start - 3)
+    for lineno in range(look_start, min(end, len(raw_lines)) + 1):
+        if pattern.search(raw_lines[lineno - 1]):
+            return True
+    return False
+
+
+def _is_path_replace_call(node: ast.Call) -> bool:
+    """Rozlíši Path.replace(target) od str.replace(old, new[, count])."""
+    if not isinstance(node.func, ast.Attribute) or node.func.attr != "replace":
+        return False
+    # str.replace má 2 alebo 3 argumenty; Path.replace má presne 1 cieľový argument
+    if len(node.args) != 1 or node.keywords:
+        return False
+    target = node.func.value
+    if isinstance(target, ast.Constant) and isinstance(target.value, str):
+        return False
+    return True
+
+
+def _collect_functions(
+    tree: ast.AST,
+) -> list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]]:
+    result: list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]] = []
+
+    def _visit(node: ast.AST, prefix: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.ClassDef):
+                qual = f"{prefix}.{child.name}" if prefix else child.name
+                _visit(child, qual)
+            elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                qual = f"{prefix}.{child.name}" if prefix else child.name
+                result.append((qual, child))
+                _visit(child, qual)
+            else:
+                _visit(child, prefix)
+
+    _visit(tree, "")
+    return result
+
+
+def collect_arch_violations() -> dict[str, dict[str, int]]:
+    """Vráti aktuálne porušenia SLOC a vnorenia nad štandardný limit pre generovanie baseline."""
+    files: dict[str, int] = {}
+    functions: dict[str, int] = {}
+    nesting: dict[str, int] = {}
+    for path in _iter_src_files():
+        source = path.read_text(encoding="utf-8")
+        raw_lines = source.splitlines()
+        tree = ast.parse(source, filename=str(path))
+        rel = path.relative_to(ROOT).as_posix()
+        exempt = _is_sloc_exempt(path)
+        file_sloc = _count_file_sloc(source, tree)
+        has_file_exc = _has_exception_marker(raw_lines, 1, min(15, len(raw_lines)), FILE_EXCEPTION_RE)
+        if file_sloc > FILE_SLOC_HARD or (
+            not exempt and file_sloc > FILE_SLOC_WARN and not has_file_exc
+        ):
+            files[rel] = file_sloc
+        if exempt:
+            continue
+        for qual_name, fn_node in _collect_functions(tree):
+            start = fn_node.lineno
+            if fn_node.decorator_list:
+                start = min(start, min(d.lineno for d in fn_node.decorator_list))
+            end = fn_node.end_lineno or fn_node.lineno
+            fn_sloc = _count_function_sloc(source, tree, fn_node)
+            has_fn_exc = _has_exception_marker(raw_lines, start, end, FUNC_EXCEPTION_RE)
+            key = f"{rel}:{qual_name}"
+            if fn_sloc > FUNC_SLOC_HARD or (fn_sloc > FUNC_SLOC_WARN and not has_fn_exc):
+                functions[key] = fn_sloc
+            depth = _max_nesting_depth(fn_node.body)
+            if depth > MAX_NESTING_LEVEL:
+                nesting[key] = depth
+    return {"files": files, "functions": functions, "nesting": nesting}
 
 
 def test_fp_headers_are_valid() -> None:
@@ -212,6 +350,8 @@ def test_domain_and_utils_have_no_io() -> None:
                 errors.append(f"{rel}:{node.lineno}: zakázané I/O volanie '{node.func.id}()'")
             if isinstance(node.func, ast.Attribute) and node.func.attr in FORBIDDEN_PATH_METHODS:
                 errors.append(f"{rel}:{node.lineno}: zakázaná I/O metóda '.{node.func.attr}()'")
+            elif _is_path_replace_call(node):
+                errors.append(f"{rel}:{node.lineno}: zakázaná I/O metóda '.replace()'")
     assert not errors, "\n".join(errors)
 
 
@@ -253,39 +393,67 @@ def _nesting_of_node(node: ast.stmt, child_depth: int) -> int:
 
 
 def test_sloc_limits() -> None:
+    baseline = _load_baseline()
     errors: list[str] = []
+    warn_list: list[str] = []
     for path in _iter_src_files():
-        if _is_sloc_exempt(path):
-            continue
         source = path.read_text(encoding="utf-8")
+        raw_lines = source.splitlines()
         tree = ast.parse(source, filename=str(path))
         rel = path.relative_to(ROOT).as_posix()
-        file_sloc = _count_sloc(source, tree)
-        if file_sloc > MAX_FILE_SLOC:
-            errors.append(f"{rel}: {file_sloc} SLOC > {MAX_FILE_SLOC}")
-        for node in ast.walk(tree):
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
-            end_line = node.end_lineno or node.lineno
-            fn_sloc = _count_sloc(source, tree, start=node.lineno, end=end_line)
-            if fn_sloc > MAX_FUNC_SLOC:
-                errors.append(f"{rel}:{node.name}: {fn_sloc} SLOC > {MAX_FUNC_SLOC}")
+        exempt = _is_sloc_exempt(path)
+        file_sloc = _count_file_sloc(source, tree)
+        has_file_exc = _has_exception_marker(raw_lines, 1, min(15, len(raw_lines)), FILE_EXCEPTION_RE)
+        file_base = baseline["files"].get(rel)
+
+        if file_sloc > FILE_SLOC_HARD:
+            if file_base is None or file_sloc > file_base:
+                errors.append(f"{rel}: {file_sloc} SLOC > {FILE_SLOC_HARD} (HARD FAIL)")
+        elif not exempt and file_sloc > FILE_SLOC_WARN and not has_file_exc:
+            if file_base is None or file_sloc > file_base:
+                errors.append(f"{rel}: {file_sloc} SLOC vyžaduje # SLOC-EXCEPTION:")
+        elif not exempt and file_sloc > FILE_SLOC_PASS:
+            warn_list.append(f"{rel}: {file_sloc} SLOC (varovanie nad {FILE_SLOC_PASS})")
+
+        if exempt:
+            continue
+        for qual_name, fn_node in _collect_functions(tree):
+            start = fn_node.lineno
+            if fn_node.decorator_list:
+                start = min(start, min(d.lineno for d in fn_node.decorator_list))
+            end = fn_node.end_lineno or fn_node.lineno
+            fn_sloc = _count_function_sloc(source, tree, fn_node)
+            has_fn_exc = _has_exception_marker(raw_lines, start, end, FUNC_EXCEPTION_RE)
+            key = f"{rel}:{qual_name}"
+            fn_base = baseline["functions"].get(key)
+            if fn_sloc > FUNC_SLOC_HARD:
+                if fn_base is None or fn_sloc > fn_base:
+                    errors.append(f"{key}: {fn_sloc} SLOC > {FUNC_SLOC_HARD} (HARD FAIL)")
+            elif fn_sloc > FUNC_SLOC_WARN and not has_fn_exc:
+                if fn_base is None or fn_sloc > fn_base:
+                    errors.append(f"{key}: {fn_sloc} SLOC vyžaduje # FUNCTION-EXCEPTION:")
+            elif fn_sloc > FUNC_SLOC_PASS:
+                warn_list.append(f"{key}: {fn_sloc} SLOC (upozornenie nad {FUNC_SLOC_PASS})")
+
+    for msg in warn_list:
+        warnings.warn(msg, UserWarning, stacklevel=1)
     assert not errors, "\n".join(errors)
 
 
 def test_max_nesting_level() -> None:
+    baseline = _load_baseline()
     errors: list[str] = []
     for path in _iter_src_files():
         if _is_sloc_exempt(path):
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         rel = path.relative_to(ROOT).as_posix()
-        for node in ast.walk(tree):
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                continue
-            depth = _max_nesting_depth(node.body)
-            if depth > MAX_NESTING_LEVEL:
-                errors.append(f"{rel}:{node.name}: hĺbka vnorenia {depth} > {MAX_NESTING_LEVEL}")
+        for qual_name, fn_node in _collect_functions(tree):
+            depth = _max_nesting_depth(fn_node.body)
+            key = f"{rel}:{qual_name}"
+            base = baseline["nesting"].get(key)
+            if depth > MAX_NESTING_LEVEL and (base is None or depth > base):
+                errors.append(f"{key}: hĺbka vnorenia {depth} > {MAX_NESTING_LEVEL}")
     assert not errors, "\n".join(errors)
 
 

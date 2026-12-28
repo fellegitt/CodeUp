@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shlex
 from dataclasses import dataclass, field
+from typing import Protocol
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -27,8 +28,24 @@ from PySide6.QtWidgets import (
 from src.domain.constants import MAX_FILES, MAX_TOKENS_PER_FILE
 from src.domain.models_project import BlacklistConfig
 from src.gui.theme.icons import get_icon
+from src.domain.models_project import ProjectProfile
 from src.gui.theme.stylesheet import apply_tooltip
-from src.repositories.config_repo import StoredProjectConfig
+
+
+class StoredProjectConfig(Protocol):
+    """Minimálny kontrakt konfigurácie pre dialóg Nastavenia bez importu z repositories."""
+
+    @property
+    def profile(self) -> ProjectProfile: ...
+
+    @property
+    def gemini_url(self) -> str: ...
+
+    @property
+    def ai_studio_url(self) -> str: ...
+
+    @property
+    def show_tooltips(self) -> bool: ...
 
 _CATEGORIES: tuple[tuple[str, str], ...] = (
     ("Všeobecné a AI", "všeobecné gemini ai studio url tooltipy odkazy"),
