@@ -23,7 +23,12 @@ def test_main_window_view_minimal_topbar_and_file_menu() -> None:
     assert not hasattr(view, "auto_mode_btn")
     assert not hasattr(view, "clipboard_scan_btn")
     assert not hasattr(view, "settings_btn")
-    assert view.settings_action in view.file_menu.actions()
+    assert not hasattr(view, "undo_btn")
+    assert not hasattr(view, "open_project_btn")
+    assert view.file_menu.title() == "Projekt"
+    assert view.rollback_action in view.file_menu.actions()
+    assert view.settings_action in view.settings_menu.actions()
+    assert view.about_action in view.settings_menu.actions()
     assert not view.run_tests_btn.icon().isNull()
 
 
@@ -42,4 +47,4 @@ def test_main_window_controller_sync_workflows_without_qthread(tmp_path: Path) -
     res = container.loop_workflow.add_engine_task("Smoke úloha", "Hotovo")
     assert res.is_ok
     controller._update_wip_badge(res.unwrap())
-    assert view.wip_badge_label.text() == "1"
+    assert view.wip_badge_label.text() == "(1)"

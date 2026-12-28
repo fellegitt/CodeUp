@@ -1,5 +1,5 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | Jednotný dialóg po kole: TL;DR, testy, varovanie na tests/, otázky AI, nápady a akcie.
+#FP: [V3|ui:C] | Moderný icon-only dialóg po kole: TL;DR, testy, varovanie na tests/, otázky AI, nápady a akcie.
 #FD: id=ui.turn_review_dialog | triggers=decision_payload,sort_ideas | inputs=TurnReviewInput | outputs=TurnReviewDecision
 
 from collections.abc import Sequence
@@ -18,21 +18,20 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QRadioButton,
     QScrollArea,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from src.domain.models_wip import ReviewIdeaDecision, ReviewQuestionAnswer
-from src.gui.theme.icons import get_icon
-from src.gui.theme.stylesheet import apply_tooltip
+from src.gui.theme.icons import make_icon_button
+from src.gui.theme.stylesheet import apply_dark_title_bar, apply_tooltip
 
 
 @dataclass(frozen=True, slots=True)
 class ReviewQuestion:
     question_id: str
     prompt: str
-    question_type: str = "single"  # single | multiple | yes_no
+    question_type: str = "single"
     options: tuple[str, ...] = ()
 
 
@@ -59,14 +58,13 @@ class TurnReviewInput:
 
 @dataclass(frozen=True, slots=True)
 class TurnReviewDecision:
-    outcome: str  # continue | stop | rollback
+    outcome: str
     new_prompt: str
     answers: tuple[ReviewQuestionAnswer, ...]
     idea_decisions: tuple[ReviewIdeaDecision, ...]
 
 
 def sort_ideas_for_review(ideas: Sequence[ReviewIdea]) -> tuple[ReviewIdea, ...]:
-    # Nápady kategórie ZJEDNODUSENIE musia byť vždy zoradené ako prvé.
     return tuple(sorted(ideas, key=lambda item: (0 if item.category.upper() == "ZJEDNODUSENIE" else 1, item.title)))
 
 
@@ -85,28 +83,23 @@ class _IdeaWidgets:
 
 
 class TurnReviewDialog(QDialog):
-    # Jediný dialóg po kole pre krokový režim a zastavený Auto režim (Enter platí len v dialógu).
+    """Jediný icon-only dialóg po kole pre krokový režim a zastavený Auto režim."""
 
-    def __init__(
-        self,
-        data: TurnReviewInput,
-        show_tooltips: bool = True,
-        parent: QWidget | None = None,
-    ) -> None:
+    def __init__(self, data: TurnReviewInput, show_tooltips: bool = True, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Súhrn kola")
-        self.resize(820, 640)
-        self._data = data
-        self._show_tooltips = show_tooltips
+        self.resize(800, 620)
+        apply_dark_title_bar(self)
+        self._data, self._decision = data, None
         self._question_widgets: list[_QuestionWidgets] = []
         self._idea_widgets: list[_IdeaWidgets] = []
-        self._decision: TurnReviewDecision | None = None
         self._build_ui()
         self._apply_tooltips(show_tooltips)
 
     def _build_ui(self) -> None:
         root = QVBoxLayout(self)
-        root.setSpacing(8)
+        root.setContentsMargins(14, 14, 14, 14)
+        root.setSpacing(10)
         root.addWidget(self._build_top_summary())
         root.addWidget(self._build_middle_scroll(), 1)
         root.addLayout(self._build_bottom_bar())
@@ -116,20 +109,17 @@ class TurnReviewDialog(QDialog):
         box.setObjectName("panelCard")
         vbox = QVBoxLayout(box)
         vbox.addWidget(QLabel(f"TL;DR: {self._data.summary or 'Bez súhrnu.'}", box))
-        t_status = "PASS" if self._data.tests_passed else "FAIL"
         details = f" | {self._data.test_details}" if self._data.test_details else ""
-        vbox.addWidget(QLabel(f"Testy: {t_status}{details}", box))
+        vbox.addWidget(QLabel(f"Testy: {'PASS' if self._data.tests_passed else 'FAIL'}{details}", box))
         if self._data.closed_tasks:
             vbox.addWidget(QLabel("Reálne uzavreté úlohy: " + ", ".join(self._data.closed_tasks), box))
         if self._data.test_file_warnings:
             warn = QLabel("UPOZORNENIE NA ZMENU TESTOV: " + " | ".join(self._data.test_file_warnings), box)
-            warn.setStyleSheet("color: #FFFFFF; background-color: #8A2C2C; padding: 6px; border-radius: 4px;")
+            warn.setStyleSheet("color: #FFFFFF; background-color: #8A2C2C; padding: 6px; border-radius: 6px;")
             warn.setWordWrap(True)
             vbox.addWidget(warn)
         if self._data.stagnation_rounds > 0 or self._data.diagnostics:
-            extra = f"Stagnácia: {self._data.stagnation_rounds} kôl"
-            if self._data.diagnostics:
-                extra += f" | Diagnostika: {self._data.diagnostics}"
+            extra = f"Stagnácia: {self._data.stagnation_rounds} kôl" + (f" | Diagnostika: {self._data.diagnostics}" if self._data.diagnostics else "")
             vbox.addWidget(QLabel(extra, box))
         return box
 
@@ -154,25 +144,14 @@ class TurnReviewDialog(QDialog):
         vbox = QVBoxLayout(card)
         vbox.addWidget(QLabel(f"Otázka: {q.prompt}", card))
         opts: list[tuple[str, QRadioButton | QCheckBox]] = []
-        if q.question_type == "yes_no":
-            grp = QButtonGroup(card)
-            for label in ("Áno", "Nie"):
-                rb = QRadioButton(label, card)
-                grp.addButton(rb)
-                vbox.addWidget(rb)
-                opts.append((label, rb))
-        elif q.question_type == "multiple":
-            for opt in q.options:
-                cb = QCheckBox(opt, card)
-                vbox.addWidget(cb)
-                opts.append((opt, cb))
-        else:
-            grp = QButtonGroup(card)
-            for opt in q.options:
-                rb = QRadioButton(opt, card)
-                grp.addButton(rb)
-                vbox.addWidget(rb)
-                opts.append((opt, rb))
+        labels = ("Áno", "Nie") if q.question_type == "yes_no" else q.options
+        grp = None if q.question_type == "multiple" else QButtonGroup(card)
+        for lbl in labels:
+            w: QRadioButton | QCheckBox = QCheckBox(lbl, card) if grp is None else QRadioButton(lbl, card)
+            if grp is not None:
+                grp.addButton(w)
+            vbox.addWidget(w)
+            opts.append((lbl, w))
         comment = QLineEdit(card)
         comment.setPlaceholderText("Komentár k otázke...")
         vbox.addWidget(comment)
@@ -189,10 +168,8 @@ class TurnReviewDialog(QDialog):
         vbox.addWidget(desc)
         row = QHBoxLayout()
         combo = QComboBox(card)
-        combo.addItem("Preskočiť", "skip")
-        combo.addItem("Schváliť", "approve")
-        combo.addItem("Priorita", "priority")
-        combo.addItem("Zamietnuť", "reject")
+        for text, code in (("Preskočiť", "skip"), ("Schváliť", "approve"), ("Priorita", "priority"), ("Zamietnuť", "reject")):
+            combo.addItem(text, code)
         reason = QLineEdit(card)
         reason.setPlaceholderText("Dôvod alebo poznámka...")
         row.addWidget(combo)
@@ -204,29 +181,16 @@ class TurnReviewDialog(QDialog):
     def _build_bottom_bar(self) -> QVBoxLayout:
         col = QVBoxLayout()
         self.new_prompt_edit = QPlainTextEdit(self)
-        self.new_prompt_edit.setMaximumHeight(72)
+        self.new_prompt_edit.setMaximumHeight(68)
         self.new_prompt_edit.setPlaceholderText("Nový prompt pre ďalšie kolo (voliteľné)...")
         col.addWidget(self.new_prompt_edit)
         btns = QHBoxLayout()
-        self.rollback_btn = QToolButton(self)
-        self.rollback_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.rollback_btn.setIcon(get_icon("undo"))
-        self.rollback_btn.setText("Rollback")
+        self.rollback_btn = make_icon_button(self, "undo", obj_name="dangerButton", icon_color="#FFFFFF")
         self.rollback_btn.clicked.connect(lambda: self._finish("rollback"))
-
-        self.stop_btn = QToolButton(self)
-        self.stop_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.stop_btn.setIcon(get_icon("close"))
-        self.stop_btn.setText("Zastaviť")
+        self.stop_btn = make_icon_button(self, "close")
         self.stop_btn.clicked.connect(lambda: self._finish("stop"))
-
-        self.continue_btn = QToolButton(self)
-        self.continue_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        self.continue_btn.setIcon(get_icon("play", color="#FFFFFF"))
-        self.continue_btn.setObjectName("primaryButton")
-        self.continue_btn.setText("Pokračovať")
+        self.continue_btn = make_icon_button(self, "play", obj_name="primaryButton", icon_color="#FFFFFF", icon_size=20)
         self.continue_btn.clicked.connect(lambda: self._finish("continue"))
-
         btns.addWidget(self.rollback_btn)
         btns.addStretch(1)
         btns.addWidget(self.stop_btn)
@@ -241,34 +205,24 @@ class TurnReviewDialog(QDialog):
         super().keyPressEvent(event)
 
     def _apply_tooltips(self, enabled: bool) -> None:
-        apply_tooltip(self.new_prompt_edit, "Voliteľná požiadavka pre ďalšie kolo.", enabled)
-        apply_tooltip(self.rollback_btn, "Vráti poslednú pracovnú transakciu (history.jsonl ostane zachované).", enabled)
-        apply_tooltip(self.stop_btn, "Zastaví cyklus bez zostavenia ďalšieho balíka.", enabled)
-        apply_tooltip(self.continue_btn, "Uloží odpovede a pokračuje ďalším kolom (Enter).", enabled)
+        for w, tip in (
+            (self.new_prompt_edit, "Voliteľná požiadavka pre ďalšie kolo."),
+            (self.rollback_btn, "Rollback: vráti poslednú transakciu (history.jsonl ostane zachované)."),
+            (self.stop_btn, "Zastaviť cyklus bez ďalšieho balíka."),
+            (self.continue_btn, "Pokračovať ďalším kolom (Enter)."),
+        ):
+            apply_tooltip(w, tip, enabled)
 
     def _finish(self, outcome: str) -> None:
         answers = tuple(
-            ReviewQuestionAnswer(
-                question_id=qw.question.question_id,
-                values=tuple(lbl for lbl, w in qw.option_widgets if w.isChecked()),
-                comment=qw.comment_edit.text().strip(),
-            )
+            ReviewQuestionAnswer(qw.question.question_id, tuple(lbl for lbl, w in qw.option_widgets if w.isChecked()), qw.comment_edit.text().strip())
             for qw in self._question_widgets
         )
         ideas = tuple(
-            ReviewIdeaDecision(
-                idea_id=iw.idea.idea_id,
-                action=str(iw.action_combo.currentData()),
-                reason=iw.reason_edit.text().strip(),
-            )
+            ReviewIdeaDecision(iw.idea.idea_id, str(iw.action_combo.currentData()), iw.reason_edit.text().strip())
             for iw in self._idea_widgets
         )
-        self._decision = TurnReviewDecision(
-            outcome=outcome,
-            new_prompt=self.new_prompt_edit.toPlainText().strip(),
-            answers=answers,
-            idea_decisions=ideas,
-        )
+        self._decision = TurnReviewDecision(outcome, self.new_prompt_edit.toPlainText().strip(), answers, ideas)
         self.accept()
 
     def decision_payload(self) -> TurnReviewDecision | None:

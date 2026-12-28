@@ -17,7 +17,11 @@ from src.repositories.wip_repo import (
     deserialize_wip_engine_state,
     serialize_wip_engine_state,
 )
-from src.services.prompt_renderer import PromptRenderInput, render_prompt
+from src.services.prompt_renderer import (
+    OrderedPromptSpec,
+    render_ordered_prefix_sections,
+    render_ordered_suffix_sections,
+)
 from src.services.repair_planner import (
     build_priority_repair_prompt,
     build_runtime_errors_prompt,
@@ -270,7 +274,6 @@ def test_pack_workflow_gives_absolute_priority_to_pending_repair(tmp_path: Path)
         config_repo=_CfgRepo(),
         map_repo=_MapRepo(),
         rules_repo=SimpleNamespace(),
-        wip_repo=SimpleNamespace(),
         fs_repo=_FsRepo(),
         project_root=tmp_path,
         global_config_repo=SimpleNamespace(load=lambda: Result.ok(GlobalConfig())),
@@ -291,14 +294,11 @@ def test_runtime_errors_prompt_and_renderer_priority() -> None:
     block = build_runtime_errors_prompt((("abcd1234abcd1234", "sys.excepthook", "AttributeError: bad attr"),))
     assert "PRIORITNÁ OPRAVA RUNTIME CHÝB" in block
     assert "abcd1234abcd1234" in block
-    rendered = render_prompt(
-        PromptRenderInput(
-            user_prompt="Bežná úloha",
-            coding_rules="Dodrž pravidlá.",
-            runtime_errors_text=block,
-        )
+    spec = OrderedPromptSpec(
+        global_manifest="Dodrž pravidlá.",
+        wip_text=block,
+        user_request="Bežná úloha",
     )
-    assert rendered.is_ok
-    text = rendered.unwrap()
+    text = "\n\n".join((*render_ordered_prefix_sections(spec), *render_ordered_suffix_sections(spec)))
     assert "PRIORITNÁ OPRAVA RUNTIME CHÝB" in text
     assert text.index("PRIORITNÁ OPRAVA RUNTIME CHÝB") < text.index("Bežná úloha")

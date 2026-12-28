@@ -94,7 +94,7 @@ def _normalize_command(command: str | Sequence[str]) -> Result[tuple[list[str], 
     return Result.ok((cleaned, " ".join(cleaned)))
 
 
-def _resolve_venv_executable(args: list[str], work_dir: Path | None) -> list[str]:
+def resolve_venv_executable(args: list[str], work_dir: Path | None) -> list[str]:
     if work_dir is None or not args:
         return args
     cmd = args[0]
@@ -138,7 +138,7 @@ def _build_timeout_result(
     )
 
 
-def _terminate_process(proc: subprocess.Popen[str]) -> None:
+def terminate_process(proc: subprocess.Popen[str]) -> None:
     if proc.poll() is not None:
         return
     try:
@@ -170,11 +170,11 @@ def _execute_with_cancel(
     )
     while True:
         if cancel_token.is_cancelled:
-            _terminate_process(proc)
+            terminate_process(proc)
             return Result.fail(f"Príkaz '{display_cmd}' bol zrušený.", error_code="COMMAND_CANCELLED")
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            _terminate_process(proc)
+            terminate_process(proc)
             out, err = proc.communicate()
             exc = subprocess.TimeoutExpired(resolved_args, timeout_sec, output=out, stderr=err)
             return _build_timeout_result(display_cmd, timeout_sec, exc, max_error_lines, max_error_chars)
@@ -184,6 +184,17 @@ def _execute_with_cancel(
             continue
         completed = subprocess.CompletedProcess(resolved_args, proc.returncode or 0, out, err)
         return Result.ok((completed, max(0.0, time.monotonic() - started)))
+
+
+def _build_subprocess_env(work_dir: Path | None, env: Mapping[str, str] | None) -> dict[str, str]:
+    run_env = {**os.environ, **(env or {})}
+    if work_dir is not None:
+        root_str = str(work_dir.resolve())
+        existing = run_env.get("PYTHONPATH", "")
+        parts = [p for p in existing.split(os.pathsep) if p]
+        if root_str not in parts:
+            run_env["PYTHONPATH"] = os.pathsep.join([root_str, *parts])
+    return run_env
 
 
 def _execute_subprocess(
@@ -198,8 +209,8 @@ def _execute_subprocess(
 ) -> Result[tuple[subprocess.CompletedProcess[str], float]]:
     if cancel_token is not None and cancel_token.is_cancelled:
         return Result.fail(f"Príkaz '{display_cmd}' bol zrušený pred spustením.", error_code="COMMAND_CANCELLED")
-    resolved_args = _resolve_venv_executable(args, work_dir)
-    run_env = {**os.environ, **env} if env is not None else None
+    resolved_args = resolve_venv_executable(args, work_dir)
+    run_env = _build_subprocess_env(work_dir, env)
     creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     started = time.monotonic()
     try:

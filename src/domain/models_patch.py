@@ -1,10 +1,36 @@
 from __future__ import annotations
-#FP: [V3|dom:C] | Nemenné DTO modely pre patch operácie, patch plán, AI odpoveď a výsledky testov.
+#FP: [V3|dom:C] | Nemenné DTO modely pre patch operácie, blokový protokol, prílohy a výsledky testov.
 
 from dataclasses import dataclass
+from typing import Any
 
 from src.domain.enums import DeltaQuestionType, IdeaCategory, PatchAction
-from src.domain.models_wip import ImprovementProposal, RoundStats
+
+
+@dataclass(frozen=True, slots=True)
+class AttachedFileMeta:
+    """Metadáta priloženého súboru bez uloženia jeho obsahu."""
+
+    rel_path: str
+    size_bytes: int = 0
+    estimated_tokens: int = 0
+    is_binary: bool = False
+    included: bool = True
+
+    def __post_init__(self) -> None:
+        if not self.rel_path.strip():
+            raise ValueError("rel_path v AttachedFileMeta nesmie byť prázdny.")
+        if self.size_bytes < 0 or self.estimated_tokens < 0:
+            raise ValueError("size_bytes a estimated_tokens nesmú byť záporné.")
+
+    def to_json_dict(self) -> dict[str, Any]:
+        return {
+            "rel_path": self.rel_path,
+            "size_bytes": self.size_bytes,
+            "estimated_tokens": self.estimated_tokens,
+            "is_binary": self.is_binary,
+            "included": self.included,
+        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,41 +48,6 @@ class PatchOperation:
             raise ValueError("rel_path operácie nesmie byť prázdna.")
         if self.action == PatchAction.REPLACE and not self.search:
             raise ValueError("Operácia REPLACE vyžaduje neprázdny blok search.")
-
-
-@dataclass(frozen=True, slots=True)
-class PatchPlan:
-    """Plán úprav súborov a následných overovacích príkazov."""
-
-    plan_id: str
-    summary: str
-    operations: tuple[PatchOperation, ...] = ()
-    verify_commands: tuple[str, ...] = ()
-
-    def __post_init__(self) -> None:
-        if not self.plan_id.strip():
-            raise ValueError("plan_id nesmie byť prázdny.")
-        if not self.summary.strip():
-            raise ValueError("summary plánu nesmie byť prázdny.")
-
-
-@dataclass(frozen=True, slots=True)
-class AiResponse:
-    """Štruktúrovaná AI odpoveď s patch plánom, návrhmi a telemetriou."""
-
-    request_id: str
-    summary: str
-    patch_plan: PatchPlan | None = None
-    improvements: tuple[ImprovementProposal, ...] = ()
-    round_stats: RoundStats | None = None
-    required_files: tuple[str, ...] = ()
-    raw_text: str = ""
-
-    def __post_init__(self) -> None:
-        if not self.request_id.strip():
-            raise ValueError("request_id nesmie byť prázdny.")
-        if not self.summary.strip():
-            raise ValueError("summary odpovede nesmie byť prázdny.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +82,8 @@ class TestProgressEvent:
     failed_count: int = 0
     failure_log: str = ""
     finished: bool = False
+    total_count: int = 0
+    percent: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,8 +105,6 @@ class BlockHeader:
 
 @dataclass(frozen=True, slots=True)
 class DeltaTask:
-    """Úloha z JSON delty blokového protokolu."""
-
     id: str
     title: str
     status: str
@@ -125,16 +116,12 @@ class DeltaTask:
 
 @dataclass(frozen=True, slots=True)
 class DeltaFileNote:
-    """Poznámka k súboru z JSON delty blokového protokolu."""
-
     path: str
     note: str
 
 
 @dataclass(frozen=True, slots=True)
 class DeltaQuestion:
-    """Rozhodovacia otázka z JSON delty blokového protokolu."""
-
     id: str
     question: str
     question_type: DeltaQuestionType
@@ -143,8 +130,6 @@ class DeltaQuestion:
 
 @dataclass(frozen=True, slots=True)
 class DeltaIdea:
-    """Návrh na zlepšenie z JSON delty (max. 2 na kolo)."""
-
     category: IdeaCategory
     title: str
     description: str = ""

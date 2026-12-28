@@ -9,8 +9,9 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from src.bootstrap import build_app_container
 from src.domain.models_project import BlacklistConfig, ProjectProfile
-from src.gui.components.wip_card_panel import WipCardPanel
+from src.gui.components.file_tree import FileTreePanel
 from src.gui.dialogs.settings_dialog import SettingsDialog
+from src.gui.dialogs.wip_dialog import WipDialog
 from src.gui.main_window.events import MainWindowController
 from src.gui.main_window.signals import MainWindowSignals
 from src.gui.main_window.view import MainWindowView
@@ -37,7 +38,6 @@ def test_settings_dialog_search_and_blacklist_editor(tmp_path: Path) -> None:
     )
     dlg = SettingsDialog(cfg)
     assert dlg.tabs.count() == 3
-    dlg.search_edit.setText("blacklist")
     assert dlg.global_tab.blacklist_edit is not None
     assert "secret.env" in dlg.project_tab.blacklist_edit.toPlainText()
     dlg.project_tab.blacklist_edit.setPlainText("dist/\nbuild/")
@@ -50,9 +50,39 @@ def test_settings_dialog_search_and_blacklist_editor(tmp_path: Path) -> None:
 
 def test_icon_only_buttons_across_dialogs_and_panels() -> None:
     _app()
-    wip = WipCardPanel()
-    assert wip.add_task_btn.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
-    assert wip.delete_task_btn.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
+    tree = FileTreePanel()
+    assert tree.clear_btn.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
+    assert tree.clear_btn.text() == ""
+    dlg = WipDialog()
+    assert dlg.add_btn.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
+    assert dlg.delete_btn.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
+    assert dlg.clear_done_btn.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
+    assert dlg.add_btn.text() == ""
+    assert dlg.delete_btn.text() == ""
+    assert dlg.clear_done_btn.text() == ""
+    assert dlg.progress_bar.value() == 0
+    assert dlg.clear_done_btn.isEnabled() is False
+
+    from src.domain.enums import WipTaskStatus
+    from src.domain.models_wip import WipEngineState, WipEngineTask
+    from src.gui.dialogs.wip_dialog import WipDialogTask
+    from src.workflows.loop_wip_ops import clear_done_tasks_from_state
+
+    dlg.set_tasks([
+        WipDialogTask("T1", "Hotová", "done"),
+        WipDialogTask("T2", "Otvorená", "pending"),
+    ])
+    assert dlg.progress_bar.maximum() == 2
+    assert dlg.progress_bar.value() == 1
+    assert "1 / 2 (50 %)" in dlg.progress_bar.text()
+    assert dlg.clear_done_btn.isEnabled() is True
+
+    state = WipEngineState(tasks=(
+        WipEngineTask(id="T1", title="Hotová", status=WipTaskStatus.DONE),
+        WipEngineTask(id="T2", title="Otvorená", status=WipTaskStatus.PENDING),
+    ))
+    cleaned = clear_done_tasks_from_state(state).unwrap()
+    assert [t.id for t in cleaned.tasks] == ["T2"]
 
 
 def test_controller_clipboard_scan_and_create_project(tmp_path: Path, monkeypatch) -> None:
@@ -133,8 +163,8 @@ def test_controller_active_bg_ops_and_auto_stop_on_pack_error(tmp_path: Path, mo
 
 def test_controller_apply_pack_result_attaches_existing_binaries(tmp_path: Path, monkeypatch) -> None:
     _app()
-    from src.domain.models_project import ContextBundle
     from src.domain.result import Result
+    from src.services.context_budgeter import BudgetedPromptResult
     from src.workflows.pack_workflow import PackResult
 
     existing_bin = tmp_path / "img.png"
@@ -157,7 +187,16 @@ def test_controller_apply_pack_result_attaches_existing_binaries(tmp_path: Path,
 
     monkeypatch.setattr(ctrl._browser_paster, "start_paste", _fake_start_paste)
     pack_res = PackResult(
-        bundle=ContextBundle(parts=()),
+        bundle=BudgetedPromptResult(
+            parts=(),
+            total_tokens=0,
+            included_files=(),
+            dropped_files=(),
+            attached_binary_files=(),
+            screenshot_paths=(),
+            maintenance_files=(),
+            total_attachments=0,
+        ),
         written_paths=(prompt_file,),
         selected_files=(),
         screenshot_paths=(),
@@ -185,22 +224,24 @@ def test_controller_prepare_fix_prompt_includes_wip_state_failed_tasks(tmp_path:
         status=WipTaskStatus.TEST_FAILED,
         files=("src/a.py",),
     )
-    monkeypatch.setattr(container.wip_workflow, "load_state", lambda: Result.fail("Prázdne"))
+    from src.workflows.loop_workflow import LoopWorkflow
+    from src.workflows.verify_workflow import VerifyWorkflow
+
     monkeypatch.setattr(
-        container.loop_workflow,
+        LoopWorkflow,
         "load_wip_engine_state",
-        lambda: Result.ok(WipEngineState(tasks=(failed_task,))),
+        lambda _self: Result.ok(WipEngineState(tasks=(failed_task,))),
     )
     captured_tasks: list[tuple] = []
     monkeypatch.setattr(
-        container.verify_workflow,
+        VerifyWorkflow,
         "collect_failed_files",
-        lambda targets, tasks, failed: (captured_tasks.append(tasks) or ("src/a.py",)),
+        lambda _self, targets, tasks, failed: (captured_tasks.append(tasks) or ("src/a.py",)),
     )
     monkeypatch.setattr(
-        container.verify_workflow,
+        VerifyWorkflow,
         "build_fix_prompt",
-        lambda tasks, verify_res, fallback="": "FIX PROMPT",
+        lambda _self, tasks, verify_res, fallback="": "FIX PROMPT",
     )
 
     ctrl.handle_prepare_fix_prompt()
@@ -234,14 +275,20 @@ def test_controller_turn_review_outcomes(tmp_path: Path, monkeypatch) -> None:
         ("rollback", "", [True], [True]),
     ]:
         class _FakeReviewDlg:
-            def __init__(self, *_a, **_kw) -> None:
-                pass
+            def __init__(self, *_a, _outcome: str = outcome, _prompt: str = new_prompt, **_kw) -> None:
+                self._outcome = _outcome
+                self._prompt = _prompt
 
             def exec(self) -> int:
                 return 0
 
             def decision_payload(self) -> TurnReviewDecision:
-                return TurnReviewDecision(outcome=outcome, new_prompt=new_prompt)
+                return TurnReviewDecision(
+                    outcome=self._outcome,
+                    answers=(),
+                    idea_decisions=(),
+                    new_prompt=self._prompt,
+                )
 
         monkeypatch.setattr(events_mod, "TurnReviewDialog", _FakeReviewDlg)
         loop_res = LoopResult(
@@ -251,7 +298,9 @@ def test_controller_turn_review_outcomes(tmp_path: Path, monkeypatch) -> None:
             tests_passed=True,
             error_output="",
             wip_state=WipEngineState(),
+            iter_name="iter_01",
             next_round=2,
+            validation_level="A",
         )
         ctrl._apply_loop_result(loop_res)
         assert packed == exp_pack

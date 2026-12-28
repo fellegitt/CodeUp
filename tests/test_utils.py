@@ -1,12 +1,7 @@
 from __future__ import annotations
 
-#FP: [V3|test:C] | Jednotkové testy utilít pre cesty, JSON extrakciu, tokeny a sanitizáciu textu.
+#FP: [V3|test:C] | Jednotkové testy utilít pre cesty, tokeny a sanitizáciu textu.
 import pytest
-from src.utils.json_utils import (
-    extract_json_block,
-    parse_json_object,
-    safe_parse_json_object,
-)
 from src.utils.path_utils import (
     is_safe_relative_path,
     join_relative_paths,
@@ -56,33 +51,6 @@ def test_path_utils_rejects_invalid_paths(bad_path: str) -> None:
     assert is_safe_relative_path(bad_path) is False
     with pytest.raises(ValueError):
         validate_relative_path(bad_path)
-
-
-def test_json_utils_plain_and_fenced_blocks() -> None:
-    plain = 'Odpoveď je {"ok": true, "count": 2} koniec.'
-    assert parse_json_object(plain) == {"ok": True, "count": 2}
-
-    fence3 = "Text\n```json\n{\"status\": \"COMPLETED\"}\n```\nKoniec"
-    assert parse_json_object(fence3) == {"status": "COMPLETED"}
-
-    fence4 = (
-        "Text\n````json\n"
-        '{"note": "obsahuje ```python\\nprint(1)\\n``` blok", "n": 4}\n'
-        "````\nKoniec"
-    )
-    assert parse_json_object(fence4) == {
-        "note": "obsahuje ```python\nprint(1)\n``` blok",
-        "n": 4,
-    }
-
-
-def test_json_utils_invalid_inputs() -> None:
-    assert extract_json_block("") is None
-    assert extract_json_block("   ") is None
-    assert safe_parse_json_object("ziadny json") is None
-    assert safe_parse_json_object("[1, 2, 3]") is None
-    with pytest.raises(ValueError):
-        parse_json_object("[1, 2, 3]")
 
 
 def test_token_utils_estimate_and_truncation() -> None:

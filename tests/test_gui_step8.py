@@ -127,7 +127,6 @@ def test_wip_dialog_highlights_and_awaiting_close() -> None:
     assert closed_ids == ["t-2"]
 
     dlg.title_edit.setText("Nová úloha")
-    dlg.criteria_edit.setText("prejde test")
     dlg.add_btn.click()
-    assert added == [("Nová úloha", "prejde test")]
+    assert added == [("Nová úloha", "")]
     dlg.close()

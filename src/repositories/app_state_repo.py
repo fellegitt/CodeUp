@@ -14,6 +14,12 @@ APP_STATE_DIR_NAME: Final[str] = "CodeUp"
 APP_STATE_FILENAME: Final[str] = "app_state.json"
 
 
+def _is_temp_test_project(path_str: str) -> bool:
+    """Rozpozná dočasné pytest priečinky, ktoré nepatria do používateľského zoznamu projektov."""
+    norm = path_str.replace("\\", "/").lower()
+    return "/pytest-of-" in norm or "/pytest-" in norm
+
+
 def default_app_state_path() -> Path:
     """Vráti kanonickú cestu k app_state.json v %LOCALAPPDATA%/CodeUp alebo ~/.codeup."""
     if os.name == "nt":
@@ -21,6 +27,9 @@ def default_app_state_path() -> Path:
         base = Path(local_app_data) if local_app_data else (Path.home() / "AppData" / "Local")
         return base / APP_STATE_DIR_NAME / APP_STATE_FILENAME
     return Path.home() / ".codeup_app" / APP_STATE_FILENAME
+
+
+_PRODUCTION_APP_STATE_PATH: Final[Path] = default_app_state_path()
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +85,8 @@ class AppStateRepository:
     def record_project(self, project_root: Path) -> Result[AppState]:
         """Zaznamená otvorený projekt ako posledný a zaradí ho na začiatok histórie."""
         resolved = str(project_root.resolve())
+        if self.state_path == _PRODUCTION_APP_STATE_PATH and _is_temp_test_project(resolved):
+            return self.load()
         current = self.load().unwrap_or(AppState())
         recent = tuple(dict.fromkeys((resolved, *current.recent_projects)))[:MAX_RECENT_PROJECTS]
         updated = AppState(last_project_path=resolved, recent_projects=recent)
@@ -100,4 +111,21 @@ class AppStateRepository:
         save_res = self.save(updated)
         if save_res.is_fail:
             return Result.fail(save_res.error or "Chyba uloženia stavu aplikácie", save_res.error_code or "IO_ERROR")
+        return Result.ok(updated)
+
+    def prune_missing_projects(self) -> Result[AppState]:
+        """Odstráni zo zoznamu nedávnych projektov všetky neexistujúce a testovacie pytest priečinky."""
+        current = self.load().unwrap_or(AppState())
+        block_temp = self.state_path == _PRODUCTION_APP_STATE_PATH
+        def _keep(item: str) -> bool:
+            return bool(item) and Path(item).is_dir() and not (block_temp and _is_temp_test_project(item))
+        existing = tuple(item for item in current.recent_projects if _keep(item))
+        last = current.last_project_path if _keep(current.last_project_path) else ""
+        if not last and existing:
+            last = existing[0]
+        updated = AppState(last_project_path=last, recent_projects=existing)
+        if updated != current:
+            save_res = self.save(updated)
+            if save_res.is_fail:
+                return Result.fail(save_res.error or "Chyba uloženia stavu aplikácie", save_res.error_code or "IO_ERROR")
         return Result.ok(updated)

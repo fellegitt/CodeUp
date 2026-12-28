@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 
 from src.domain.models_project import GlobalConfig, ProjectProfile
 from src.domain.models_wip import ReviewIdeaDecision, ReviewQuestionAnswer
+from src.gui.dialogs.instructions_dialog import InstructionsDialog
 from src.gui.dialogs.settings_dialog import SettingsDialog
 from src.gui.dialogs.turn_review_dialog import (
     ReviewIdea,
@@ -36,11 +37,33 @@ def test_settings_dialog_three_tabs_contract_and_live_tokens(tmp_path: Path) -> 
     profile = ProjectProfile(name="Demo", root_path=str(tmp_path), project_manifest="Short manifest")
     stored = StoredProjectConfig(profile=profile, show_tooltips=True)
     global_cfg: GlobalConfig = default_global_config()
-    dlg = SettingsDialog(stored, global_config=global_cfg)
 
+    pref_dlg = SettingsDialog(stored, global_config=global_cfg)
+    assert pref_dlg.tabs.count() == 3
+    assert [pref_dlg.tabs.tabText(i) for i in range(3)] == ["Globálne", "Vzhľad", "Projekt"]
+    pref_dlg.close()
+
+    dlg = InstructionsDialog(profile, global_cfg, show_tooltips=True)
     assert dlg.tabs.count() == 3
     assert [dlg.tabs.tabText(i) for i in range(3)] == ["Systém", "Globálne", "Projekt"]
     assert dlg.system_tab.viewer.isReadOnly() is True
+
+    # Ľavé navigačné menu: prvá položka je Manifest a nedá sa vymazať
+    assert dlg.global_tab.nav_list.item(0).text() == "Manifest"
+    assert dlg.project_tab.nav_list.item(0).text() == "Manifest"
+    dlg.project_tab.nav_list.setCurrentRow(0)
+    assert dlg.project_tab.content_stack.currentIndex() == 0
+    dlg.project_tab.remove_selected_section()
+    assert dlg.project_tab.nav_list.count() == 1
+    assert dlg.project_tab.nav_list.item(0).text() == "Manifest"
+
+    dlg.project_tab.add_section()
+    assert dlg.project_tab.nav_list.count() == 2
+    assert dlg.project_tab.content_stack.currentIndex() == 1
+    dlg.project_tab.title_edit.setText("API Rules")
+    assert dlg.project_tab.nav_list.item(1).text() == "API Rules"
+    dlg.project_tab.remove_selected_section()
+    assert dlg.project_tab.nav_list.count() == 1
 
     raw_json = dlg.system_tab.copy_contract_to_clipboard()
     parsed = json.loads(raw_json)
@@ -79,9 +102,12 @@ def test_turn_review_dialog_sorts_zjednodusenie_first_and_shows_test_warning() -
         ideas=ideas,
     )
     dlg = TurnReviewDialog(data)
-    assert dlg.rollback_btn.text() == "Rollback"
-    assert dlg.stop_btn.text() == "Zastaviť"
-    assert dlg.continue_btn.text() == "Pokračovať"
+    assert dlg.rollback_btn.text() == ""
+    assert dlg.stop_btn.text() == ""
+    assert dlg.continue_btn.text() == ""
+    assert "Rollback" in dlg.rollback_btn.toolTip()
+    assert "Zastaviť" in dlg.stop_btn.toolTip()
+    assert "Pokračovať" in dlg.continue_btn.toolTip()
     dlg._finish("continue")
     decision = dlg.decision_payload()
     assert decision is not None

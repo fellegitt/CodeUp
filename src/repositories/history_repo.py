@@ -59,7 +59,7 @@ class HistoryRecord:
 
 
 def _utc_now_iso() -> str:
-    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+    return dt.datetime.now(dt.UTC).replace(microsecond=0).isoformat()
 
 
 def normalize_error_text(raw_error: str) -> str:

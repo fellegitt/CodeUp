@@ -87,7 +87,7 @@ def compute_error_hash(error_code: str, error_message: str) -> str:
     """Vypočíta deterministický skrátený SHA-256 hash z normalizovaného kódu a správy chyby."""
     code = classify_failure(error_code, error_message)
     normalized = _WHITESPACE_RE.sub(" ", error_message.strip()).lower()
-    digest = hashlib.sha256(f"{code}:{normalized}".encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(f"{code}:{normalized}".encode()).hexdigest()
     return digest[:16]
 
 

@@ -6,19 +6,33 @@
   "python_version": "3.14.3",
   "rules_path": ".codeup/coding_rules.md",
   "overview_path": "docs/OVERVIEW.md",
+  "accent_color": "#2B62EA",
   "ignore_patterns": [],
   "blacklist": {
     "files": [],
     "dirs": [
-      "codev"
+      ".git",
+      ".venv",
+      "__pycache__",
+      "build",
+      ".dart_tool",
+      "android/.gradle",
+      "windows/flutter/ephemeral",
+      "ios",
+      "macos",
+      "linux",
+      "web"
     ],
-    "extensions": []
+    "extensions": [
+      ".g.dart",
+      ".freezed.dart"
+    ]
   },
   "show_tooltips": true,
   "gemini_url": "https://gemini.google.com/app",
   "ai_studio_url": "https://aistudio.google.com/",
   "limits": {
-    "max_tokens_per_file": 40000,
+    "max_tokens_per_file": 60000,
     "max_files": 10,
     "command_timeout_sec": 120
   },
@@ -34,5 +48,13 @@
     ],
     "build_command": [],
     "timeout_sec": 120
+  },
+  "project_manifest": "",
+  "project_sections": [],
+  "overrides": {
+    "max_tokens_per_file": null,
+    "max_files": null,
+    "command_timeout_sec": null,
+    "blacklist_patterns": null
   }
 }

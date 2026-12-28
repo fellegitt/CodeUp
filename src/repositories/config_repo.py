@@ -155,6 +155,7 @@ def _deserialize_sections(raw: Any) -> tuple[InstructionSection, ...]:
 
 def serialize_project_config(config: StoredProjectConfig) -> dict[str, Any]:
     """Serializuje StoredProjectConfig a ProjectProfile do JSON slovníka."""
+    # FUNCTION-EXCEPTION: explicit_json_schema
     profile = config.profile
     return {
         "schema_version": profile.schema_version,

@@ -141,12 +141,13 @@ def _parse_replace_block(lines: list[str], start: int, raw_arg: str) -> Result[t
 
 
 def _parse_blocks(lines: list[str]) -> Result[tuple[_RawHeader, tuple[PatchOperation, ...], int]]:
+    # FUNCTION-EXCEPTION: protocol_state_machine
     header: _RawHeader | None = None
     ops: list[PatchOperation] = []
     idx = 0
     while idx < len(lines):
         stripped = lines[idx].strip()
-        if not stripped or _BACKTICK_FENCE_RE.match(stripped):
+        if not stripped or _BACKTICK_FENCE_RE.match(stripped) or stripped.startswith(_FENCE_PREFIX):
             idx += 1
             continue
         if stripped == _DELTA_MARKER:
@@ -154,6 +155,9 @@ def _parse_blocks(lines: list[str]) -> Result[tuple[_RawHeader, tuple[PatchOpera
                 return Result.fail("Chýba povinná hlavička #@@ HEADER.", "INVALID_HEADER")
             return Result.ok((header, tuple(ops), idx + 1))
         if not stripped.startswith(_TAG_PREFIX):
+            if header is None:
+                idx += 1
+                continue
             return Result.fail(f"Neočakávaný riadok mimo bloku: {stripped[:60]}", "INVALID_BLOCK")
         parts = stripped[len(_TAG_PREFIX):].split(None, 1)
         cmd = parts[0]
@@ -203,9 +207,10 @@ def _parse_tasks(raw: object) -> Result[tuple[DeltaTask, ...]]:
     for item in raw:
         if not isinstance(item, dict):
             return Result.fail("Položka v 'tasks' musí byť objekt.", "INVALID_DELTA")
-        tid, title, status = item.get("id"), item.get("title"), item.get("status")
-        if not all(isinstance(val, str) and val.strip() for val in (tid, title, status)):
-            return Result.fail("Úloha v 'tasks' vyžaduje id, title a status.", "INVALID_DELTA")
+        tid, title_raw, status = item.get("id"), item.get("title"), item.get("status")
+        if not isinstance(tid, str) or not tid.strip() or not isinstance(status, str) or not status.strip():
+            return Result.fail("Úloha v 'tasks' vyžaduje id a status (title je povinné len pri novej úlohe).", "INVALID_DELTA")
+        title = title_raw.strip() if isinstance(title_raw, str) else ""
         files_res = _parse_str_list(item.get("files", []), "tasks.files")
         if files_res.is_fail:
             return Result.fail(files_res.error or "Neplatné súbory úlohy.", "INVALID_DELTA")
@@ -227,6 +232,13 @@ def _parse_file_notes(raw: object) -> Result[tuple[DeltaFileNote, ...]]:
     return Result.ok(tuple(notes))
 
 
+_QUESTION_TYPE_ALIASES: Final[dict[str, str]] = {
+    "single_choice": "single",
+    "multiple_choice": "multiple",
+    "boolean": "yes_no",
+}
+
+
 def _parse_questions(raw: object) -> Result[tuple[DeltaQuestion, ...]]:
     if not isinstance(raw, list):
         return Result.fail("Pole 'questions' musí byť zoznam.", "INVALID_DELTA")
@@ -235,24 +247,28 @@ def _parse_questions(raw: object) -> Result[tuple[DeltaQuestion, ...]]:
         if not isinstance(entry, dict):
             return Result.fail("Položka 'questions' musí byť objekt.", "INVALID_DELTA")
         qid = entry.get("id")
-        text = entry.get("question")
-        qtype_raw = entry.get("type")
-        if not isinstance(qid, str) or not isinstance(text, str) or not isinstance(qtype_raw, str):
-            return Result.fail("Otázka vyžaduje id, question a type.", "INVALID_DELTA")
-        try:
-            qtype = DeltaQuestionType(qtype_raw)
-        except ValueError:
-            return Result.fail(f"Neplatný typ otázky: {qtype_raw}", "INVALID_DELTA")
+        text = entry.get("question") or entry.get("prompt") or entry.get("text")
         opts_res = _parse_str_list(entry.get("options", []), "questions.options")
         if opts_res.is_fail:
             return Result.fail(opts_res.error or "Neplatné options otázky.", "INVALID_DELTA")
         options = opts_res.unwrap()
-        if qtype in (DeltaQuestionType.SINGLE, DeltaQuestionType.MULTIPLE):
-            if not options or any(not opt.strip() for opt in options):
-                return Result.fail(
-                    f"Otázka '{qid}' typu '{qtype.value}' vyžaduje neprázdne options.",
-                    "INVALID_DELTA",
-                )
+        qtype_raw = entry.get("type")
+        if not isinstance(qtype_raw, str) or not qtype_raw.strip():
+            qtype_raw = "single" if options else "yes_no"
+        norm_type = _QUESTION_TYPE_ALIASES.get(qtype_raw.strip().lower(), qtype_raw.strip().lower())
+        if not isinstance(qid, str) or not qid.strip() or not isinstance(text, str) or not text.strip():
+            return Result.fail("Otázka vyžaduje id a question (type: single|multiple|yes_no).", "INVALID_DELTA")
+        try:
+            qtype = DeltaQuestionType(norm_type)
+        except ValueError:
+            return Result.fail(f"Neplatný typ otázky: {qtype_raw}", "INVALID_DELTA")
+        if qtype in (DeltaQuestionType.SINGLE, DeltaQuestionType.MULTIPLE) and (
+            not options or any(not opt.strip() for opt in options)
+        ):
+            return Result.fail(
+                f"Otázka '{qid}' typu '{qtype.value}' vyžaduje neprázdne options.",
+                "INVALID_DELTA",
+            )
         items.append(DeltaQuestion(id=qid, question=text, question_type=qtype, options=options))
     return Result.ok(tuple(items))
 
@@ -279,6 +295,7 @@ def _parse_ideas(raw: object) -> Result[tuple[DeltaIdea, ...]]:
 
 
 def _parse_json_delta(raw_json: str) -> Result[BlockDelta]:
+    # FUNCTION-EXCEPTION: delta_schema_validation
     delta_lines = raw_json.splitlines()
     while delta_lines and (not delta_lines[0].strip() or _BACKTICK_FENCE_RE.match(delta_lines[0].strip())):
         delta_lines.pop(0)
@@ -287,10 +304,17 @@ def _parse_json_delta(raw_json: str) -> Result[BlockDelta]:
     stripped = "\n".join(delta_lines).strip()
     if not stripped:
         return Result.fail("Prázdna JSON delta za '#!!#'.", "TRUNCATED_RESPONSE")
-    try:
-        payload = json.loads(stripped)
-    except json.JSONDecodeError as exc:
-        return Result.fail(f"Neplatná alebo neuzavretá JSON delta: {exc}", "TRUNCATED_RESPONSE")
+    brace_pos = stripped.find("{")
+    if brace_pos >= 0:
+        try:
+            payload, _end = json.JSONDecoder().raw_decode(stripped[brace_pos:])
+        except json.JSONDecodeError as exc:
+            return Result.fail(f"Neplatná alebo neuzavretá JSON delta: {exc}", "TRUNCATED_RESPONSE")
+    else:
+        try:
+            payload = json.loads(stripped)
+        except json.JSONDecodeError as exc:
+            return Result.fail(f"Neplatná alebo neuzavretá JSON delta: {exc}", "TRUNCATED_RESPONSE")
     if not isinstance(payload, dict):
         return Result.fail("JSON delta musí byť objekt.", "INVALID_DELTA")
     session = payload.get("session")

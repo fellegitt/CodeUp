@@ -9,15 +9,11 @@ pytest.importorskip("PySide6")
 
 from types import SimpleNamespace
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton
 
 from src.domain.models_patch import TestResult
-from src.domain.models_wip import (
-    RoundStats,
-    VerifyReport,
-    WipEngineState,
-    WipState,
-)
+from src.domain.models_wip import VerifyReport, WipEngineState
 import sys
 import threading
 
@@ -61,14 +57,14 @@ def test_create_main_window_and_render_wip_questionnaire(tmp_path: Path) -> None
         view.set_tooltips_enabled(True)
 
         controller._update_wip_badge(WipEngineState())
-        assert view.wip_badge_label.text() == "0"
+        assert view.wip_badge_label.text() == "(0)"
 
         view.set_wip_badge(2, 1)
-        assert view.wip_badge_label.text() == "2 (1!)"
+        assert view.wip_badge_label.text() == "(2 / 1!)"
         assert view.wip_badge_label.property("failed") == "true"
 
         view.set_wip_badge(1, 0)
-        assert view.wip_badge_label.text() == "1"
+        assert view.wip_badge_label.text() == "(1)"
         assert view.wip_badge_label.property("failed") == "false"
 
         view.show_auto_continue_banner(3)
@@ -93,8 +89,7 @@ def test_prepare_fix_prompt_and_controls(tmp_path: Path) -> None:
         verify_res = VerifyResult(
             report=VerifyReport(exit_code=1, error_output="AssertionError", failed_tests=("tests/test_fail.py::test_x",)),
             test_results=(TestResult(command="pytest", passed=False, exit_code=1, stderr="AssertionError"),),
-            round_stats=RoundStats(round_number=1),
-            wip_state=WipState(),
+            wip_state=WipEngineState(),
         )
         controller._apply_verify_result(verify_res)
         assert view.prepare_fix_btn.isEnabled() is True
@@ -108,9 +103,10 @@ def test_prepare_fix_prompt_and_controls(tmp_path: Path) -> None:
         view.signals.sidebar_toggled.connect(sidebar_events.append)
         view.right_sidebar.toggle()
         assert sidebar_events == [True]
-        assert view.toggle_files_btn.isChecked() is True
+        assert view.right_sidebar.is_expanded() is True
         view.right_sidebar.toggle()
         assert sidebar_events == [True, False]
+        assert all("WIP" not in act.text() for act in view.file_menu.actions())
 
         controller.handle_screenshot_pasted(b"\x89PNG\r\n\x1a\n", "test_shot.png")
         assert len(view.prompt_edit.screenshots()) == 1
@@ -118,25 +114,35 @@ def test_prepare_fix_prompt_and_controls(tmp_path: Path) -> None:
         assert view.prompt_edit.screenshots() == ()
 
         assert view.findChildren(QPushButton) == []
+        assert view.project_title_label.text() == "Projekt"
+        assert view.ai_target_label.text() == "AI"
         assert view.prompt_target_combo.itemText(0) == "Gemini"
         assert view.prompt_target_combo.itemText(1) == "AI Studio"
+        assert view.file_menu.title() == "Projekt"
         action_texts = [a.text() for a in view.file_menu.actions() if not a.isSeparator()]
         assert "Vytvoriť projekt..." in action_texts
         assert "Otvoriť projekt..." in action_texts
         assert "Naposledy otvorené projekty" in action_texts
         assert "Obnoviť mapu projektu" in action_texts
-        assert "WIP úlohy..." in action_texts
-        assert "Nastavenia..." in action_texts
+        assert "Rollback poslednej zmeny" in action_texts
+        assert "WIP úlohy..." not in action_texts
+        assert view.settings_menu.title() == "Nastavenia"
+        settings_texts = [a.text() for a in view.settings_menu.actions() if not a.isSeparator()]
+        assert "Preferencie..." in settings_texts
+        assert "O aplikácii..." in settings_texts
+        assert view.instructions_action.text() == "Inštrukcie"
         assert view.settings_action.toolTip() != ""
+        settings_tip = view.settings_action.toolTip()
         view.set_tooltips_enabled(False)
-        assert view.settings_action.toolTip() == ""
+        assert view.settings_action.toolTip() != settings_tip
         view.set_tooltips_enabled(True)
-        assert view.settings_action.toolTip() != ""
+        assert view.settings_action.toolTip() == settings_tip
         settings_clicks: list[bool] = []
         view.signals.open_settings_dialog_requested.connect(lambda: settings_clicks.append(True))
         view.settings_action.trigger()
         assert settings_clicks == [True]
-        assert view.pack_btn.text() == "Štart"
+        assert view.pack_btn.text() == ""
+        assert view.pack_btn.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonIconOnly
     finally:
         controller.shutdown()
         container.task_runner.shutdown(wait=True)
@@ -211,16 +217,16 @@ def test_handle_open_settings_dialog_saves_accent_color_and_updates_view(
             def result_payload(self) -> SimpleNamespace:
                 return self._payload
 
-        theme_calls: list[str] = []
+        appearance_calls: list[object] = []
         header_calls: list[tuple[str, str, str]] = []
         recent_calls: list[tuple[tuple[str, ...], str, dict[str, str] | None]] = []
-        orig_apply_theme = view.apply_accent_theme
+        orig_apply_appearance = view.apply_appearance
         orig_set_header = view.set_project_header
         orig_set_recent = view.set_recent_projects
 
-        def _spy_theme(accent_color: str) -> None:
-            theme_calls.append(accent_color)
-            orig_apply_theme(accent_color)
+        def _spy_appearance(appearance: object) -> None:
+            appearance_calls.append(appearance)
+            orig_apply_appearance(appearance)  # type: ignore[arg-type]
 
         def _spy_header(name: str, platform: str, accent_color: str = "") -> None:
             header_calls.append((name, platform, accent_color))
@@ -235,7 +241,7 @@ def test_handle_open_settings_dialog_saves_accent_color_and_updates_view(
             orig_set_recent(paths, current_path=current_path, project_colors=project_colors)
 
         monkeypatch.setattr("src.gui.main_window.events.SettingsDialog", _FakeSettingsDialog)
-        monkeypatch.setattr(view, "apply_accent_theme", _spy_theme)
+        monkeypatch.setattr(view, "apply_appearance", _spy_appearance)
         monkeypatch.setattr(view, "set_project_header", _spy_header)
         monkeypatch.setattr(view, "set_recent_projects", _spy_recent)
 
@@ -244,8 +250,9 @@ def test_handle_open_settings_dialog_saves_accent_color_and_updates_view(
         reloaded = container.project_workflow.load_config()
         assert reloaded.is_ok
         assert reloaded.unwrap().profile.accent_color == "#2563EB"
-        assert theme_calls == ["#2563EB"]
-        assert header_calls == [(stored.profile.name, stored.profile.platform.value, "#2563EB")]
+        # Globálny vzhľad sa aplikuje nezávisle od projektového akcentu
+        assert len(appearance_calls) == 1
+        assert header_calls == [(stored.profile.name, stored.profile.platform.value, "")]
         assert len(recent_calls) == 1
         assert recent_calls[0][2] is not None
         assert recent_calls[0][2].get(stored.profile.root_path) == "#2563EB"

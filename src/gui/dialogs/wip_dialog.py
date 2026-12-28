@@ -1,85 +1,48 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | WIP dialóg na zobrazenie úloh, priority, done_criteria, zvýraznenie test_failed a uzavretie awaiting_test.
+#FP: [V3|ui:C] | Moderný icon-only WIP dialóg na správu úloh, priority, done_criteria a uzavretie awaiting_test.
 #FD: id=ui.wip_dialog | triggers=add_task,close_awaiting_test,toggle_priority,delete_task | inputs=WipDialogTask | outputs=Qt_signals
 
 from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import Final
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
-    QToolButton,
+    QProgressBar,
     QTreeWidget,
-    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
-from src.gui.theme.icons import get_icon
-from src.gui.theme.stylesheet import apply_tooltip
-
-_FAILED_FG: Final[str] = "#F48771"
-_FAILED_BG: Final[str] = "#3B1F1F"
-_AWAITING_FG: Final[str] = "#CCA700"
-_DONE_FG: Final[str] = "#858585"
-_PRIO_FG: Final[str] = "#CCA700"
-
-
-@dataclass(frozen=True, slots=True)
-class WipDialogTask:
-    """Zobrazovací model jednej WIP úlohy bez väzby na repozitár."""
-
-    task_id: str
-    title: str
-    status: str
-    priority: bool = False
-    done_criteria: str = ""
-    note: str = ""
-    files: tuple[str, ...] = ()
-
-
-def _task_sort_key(task: WipDialogTask) -> tuple[int, int, int, str]:
-    status = task.status.strip().lower()
-    is_done = 1 if status == "done" else 0
-    is_failed = 0 if status == "test_failed" else 1
-    is_prio = 0 if task.priority else 1
-    return (is_done, is_failed, is_prio, task.task_id)
-
-
-def _format_task_tooltip(task: WipDialogTask) -> str:
-    parts = [f"ID: {task.task_id}", f"Stav: {task.status}"]
-    if task.done_criteria.strip():
-        parts.append(f"Done kritérium: {task.done_criteria.strip()}")
-    if task.files:
-        parts.append(f"Súbory: {', '.join(task.files)}")
-    if task.note.strip():
-        parts.append(f"Poznámka: {task.note.strip()}")
-    return "\n".join(parts)
+from src.gui.components.wip_tree_helper import (
+    WipDialogTask,
+    populate_wip_tree,
+    show_wip_context_menu,
+)
+from src.gui.dialogs.wip_task_edit_dialog import WipTaskEditDialog
+from src.gui.theme.icons import make_icon_button
+from src.gui.theme.stylesheet import apply_dark_title_bar, apply_tooltip
 
 
 class WipDialog(QDialog):
-    """Samostatný modálny/nemodálny dialóg pre správu WIP úloh podľa plan.md kap. 5.8."""
+    """Icon-only dialóg pre správu WIP úloh projektu."""
 
     add_task_requested = Signal(str, str)
+    add_task_full_requested = Signal(str, str, str, bool)
+    edit_task_requested = Signal(str, str, str, str, bool)
     close_awaiting_requested = Signal(str)
     toggle_priority_requested = Signal(str)
     delete_task_requested = Signal(str)
+    clear_done_requested = Signal()
 
-    def __init__(
-        self,
-        tasks: Sequence[WipDialogTask] = (),
-        show_tooltips: bool = True,
-        parent: QWidget | None = None,
-    ) -> None:
+    def __init__(self, tasks: Sequence[WipDialogTask] = (), show_tooltips: bool = True, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("WIP úlohy projektu")
-        self.resize(860, 520)
+        self.setWindowTitle("WIP úlohy")
+        self.resize(840, 500)
+        apply_dark_title_bar(self)
         self._tooltips_enabled = show_tooltips
         self._tasks_by_id: dict[str, WipDialogTask] = {}
         self._build_ui()
@@ -88,175 +51,129 @@ class WipDialog(QDialog):
         self.set_tooltips_enabled(show_tooltips)
 
     def _build_ui(self) -> None:
+        # FUNCTION-EXCEPTION: wip_dialog_layout
         root = QVBoxLayout(self)
+        root.setContentsMargins(14, 14, 14, 14)
         root.setSpacing(8)
-
-        self.summary_label = QLabel("Otvorené: 0 | test_failed: 0 | awaiting_test: 0", self)
+        self.summary_label = QLabel("Otvorené: 0 | Dokončené: 0 / 0", self)
         self.summary_label.setObjectName("mutedLabel")
         root.addWidget(self.summary_label)
 
+        self.progress_bar = QProgressBar(self)
+        self.progress_bar.setObjectName("wipProgressBar")
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
+        self.progress_bar.setFormat("0 / 0 (0 %)")
+        root.addWidget(self.progress_bar)
+
         add_row = QHBoxLayout()
-        add_row.setSpacing(6)
         self.title_edit = QLineEdit(self)
         self.title_edit.setPlaceholderText("Názov novej WIP úlohy...")
-        self.criteria_edit = QLineEdit(self)
-        self.criteria_edit.setPlaceholderText("Done kritérium (overiteľný výsledok alebo test)...")
-        self.add_btn = self._make_btn("add", "primaryButton", "#FFFFFF")
-        add_row.addWidget(self.title_edit, 2)
-        add_row.addWidget(self.criteria_edit, 2)
+        self.add_btn = make_icon_button(self, "add", obj_name="primaryButton", icon_color="#FFFFFF")
+        add_row.addWidget(self.title_edit, 1)
         add_row.addWidget(self.add_btn)
         root.addLayout(add_row)
 
         self.tree = QTreeWidget(self)
-        self.tree.setColumnCount(4)
-        self.tree.setHeaderLabels(["Stav", "Priorita", "Úloha", "Done kritérium"])
+        self.tree.setColumnCount(3)
+        self.tree.setHeaderLabels(["Stav", "!", "Úloha"])
+        self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         hdr = self.tree.header()
-        hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        hdr.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        for col, mode in ((0, QHeaderView.ResizeMode.ResizeToContents), (1, QHeaderView.ResizeMode.ResizeToContents), (2, QHeaderView.ResizeMode.Stretch)):
+            hdr.setSectionResizeMode(col, mode)
         root.addWidget(self.tree, 1)
 
         actions = QHBoxLayout()
-        actions.setSpacing(6)
-        self.close_awaiting_btn = self._make_btn("check", "primaryButton", "#FFFFFF")
-        self.close_awaiting_btn.setText("Uzavrieť awaiting_test")
-        self.close_awaiting_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.close_awaiting_btn = make_icon_button(self, "check", obj_name="primaryButton", icon_color="#FFFFFF")
         self.close_awaiting_btn.setEnabled(False)
-        self.toggle_priority_btn = self._make_btn("priority")
-        self.delete_btn = self._make_btn("trash")
-        self.close_dialog_btn = self._make_btn("close")
-        actions.addWidget(self.close_awaiting_btn)
-        actions.addWidget(self.toggle_priority_btn)
-        actions.addWidget(self.delete_btn)
+        self.toggle_priority_btn = make_icon_button(self, "priority")
+        self.delete_btn = make_icon_button(self, "trash")
+        self.clear_done_btn = make_icon_button(self, "clear")
+        self.clear_done_btn.setEnabled(False)
+        self.close_dialog_btn = make_icon_button(self, "close")
+        for w in (self.close_awaiting_btn, self.toggle_priority_btn, self.delete_btn, self.clear_done_btn):
+            actions.addWidget(w)
         actions.addStretch(1)
         actions.addWidget(self.close_dialog_btn)
         root.addLayout(actions)
 
-    def _make_btn(
-        self,
-        icon_name: str,
-        object_name: str = "iconActionBtn",
-        color: str | None = None,
-    ) -> QToolButton:
-        btn = QToolButton(self)
-        btn.setObjectName(object_name)
-        btn.setIcon(get_icon(icon_name, color=color))
-        btn.setAutoRaise(True)
-        btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        return btn
-
     def _connect_signals(self) -> None:
         self.add_btn.clicked.connect(self._on_add_clicked)
         self.title_edit.returnPressed.connect(self._on_add_clicked)
-        self.criteria_edit.returnPressed.connect(self._on_add_clicked)
         self.tree.currentItemChanged.connect(lambda _c, _p: self._sync_action_state())
+        self.tree.customContextMenuRequested.connect(self._show_context_menu)
+        self.tree.itemDoubleClicked.connect(lambda _it, _col: self._open_edit_dialog())
         self.close_awaiting_btn.clicked.connect(self._on_close_awaiting_clicked)
-        self.toggle_priority_btn.clicked.connect(self._on_toggle_priority_clicked)
-        self.delete_btn.clicked.connect(self._on_delete_clicked)
+        self.toggle_priority_btn.clicked.connect(lambda: (tid := self.selected_task_id()) and self.toggle_priority_requested.emit(tid))
+        self.delete_btn.clicked.connect(lambda: (tid := self.selected_task_id()) and self.delete_task_requested.emit(tid))
+        self.clear_done_btn.clicked.connect(self.clear_done_requested.emit)
         self.close_dialog_btn.clicked.connect(self.accept)
 
     def set_tasks(self, tasks: Sequence[WipDialogTask]) -> None:
-        """Naplní tabuľku úloh a zvýrazní stavy test_failed a awaiting_test."""
-        self.tree.clear()
-        self._tasks_by_id = {task.task_id: task for task in tasks}
-        ordered = sorted(tasks, key=_task_sort_key)
-        open_count = 0
-        failed_count = 0
-        awaiting_count = 0
-
-        for task in ordered:
-            status = task.status.strip().lower()
-            if status != "done":
-                open_count += 1
-            if status == "test_failed":
-                failed_count += 1
-            if status == "awaiting_test":
-                awaiting_count += 1
-            prio_label = "Vysoká" if task.priority else "Bežná"
-            item = QTreeWidgetItem([task.status, prio_label, task.title, task.done_criteria])
-            item.setData(0, Qt.ItemDataRole.UserRole, task.task_id)
-            self._apply_row_style(item, task, status)
-            tip = _format_task_tooltip(task) if self._tooltips_enabled else ""
-            for col in range(4):
-                item.setToolTip(col, tip)
-            self.tree.addTopLevelItem(item)
-
-        self.summary_label.setText(
-            f"Otvorené: {open_count} | test_failed: {failed_count} | awaiting_test: {awaiting_count}"
+        self._tasks_by_id = populate_wip_tree(
+            self.tree, self.progress_bar, self.summary_label, self.clear_done_btn,
+            tasks, tooltips_enabled=self._tooltips_enabled,
         )
         self._sync_action_state()
 
-    def _apply_row_style(self, item: QTreeWidgetItem, task: WipDialogTask, status: str) -> None:
-        if status == "test_failed":
-            fg = QColor(_FAILED_FG)
-            bg = QColor(_FAILED_BG)
-            for col in range(4):
-                item.setForeground(col, fg)
-                item.setBackground(col, bg)
-            return
-        if status == "awaiting_test":
-            item.setForeground(0, QColor(_AWAITING_FG))
-        elif status == "done":
-            fg = QColor(_DONE_FG)
-            for col in range(4):
-                item.setForeground(col, fg)
-        if task.priority and status != "done":
-            item.setForeground(1, QColor(_PRIO_FG))
-
     def selected_task_id(self) -> str:
-        """Vráti ID aktuálne vybranej úlohy alebo prázdny reťazec."""
         item = self.tree.currentItem()
-        if item is None:
-            return ""
-        return str(item.data(0, Qt.ItemDataRole.UserRole) or "")
+        return str(item.data(0, Qt.ItemDataRole.UserRole) or "") if item else ""
 
     def _sync_action_state(self) -> None:
-        task_id = self.selected_task_id()
-        task = self._tasks_by_id.get(task_id)
-        is_awaiting = task is not None and task.status.strip().lower() == "awaiting_test"
-        self.close_awaiting_btn.setEnabled(is_awaiting)
+        task = self._tasks_by_id.get(self.selected_task_id())
+        self.close_awaiting_btn.setEnabled(task is not None and task.status.strip().lower() == "awaiting_test")
         self.toggle_priority_btn.setEnabled(task is not None)
         self.delete_btn.setEnabled(task is not None)
 
-    def _on_add_clicked(self) -> None:
-        title = self.title_edit.text().strip()
-        if not title:
+    def _show_context_menu(self, pos: QPoint) -> None:
+        show_wip_context_menu(
+            self.tree, pos, self._tasks_by_id.get(self.selected_task_id()),
+            any(t.status.strip().lower() == "done" for t in self._tasks_by_id.values()),
+            on_add=self._open_add_dialog, on_edit=self._open_edit_dialog,
+            on_delete=self.delete_task_requested.emit, on_clear_done=self.clear_done_requested.emit,
+        )
+
+    def _open_add_dialog(self) -> None:
+        dlg = WipTaskEditDialog(window_title="Nová WIP úloha", show_tooltips=self._tooltips_enabled, parent=self)
+        if dlg.exec() == dlg.DialogCode.Accepted and (res := dlg.result_payload()) is not None:
+            self.add_task_full_requested.emit(res.title, res.done_criteria, res.note, res.priority)
+
+    def _open_edit_dialog(self) -> None:
+        task = self._tasks_by_id.get(self.selected_task_id())
+        if task is None:
             return
-        criteria = self.criteria_edit.text().strip()
+        dlg = WipTaskEditDialog(
+            window_title=f"Upraviť WIP úlohu ({task.task_id})",
+            title=task.title, done_criteria=task.done_criteria, note=task.note,
+            priority=task.priority, show_tooltips=self._tooltips_enabled, parent=self,
+        )
+        if dlg.exec() == dlg.DialogCode.Accepted and (res := dlg.result_payload()) is not None:
+            self.edit_task_requested.emit(task.task_id, res.title, res.done_criteria, res.note, res.priority)
+
+    def _on_add_clicked(self) -> None:
+        if not (title := self.title_edit.text().strip()):
+            return
         self.title_edit.clear()
-        self.criteria_edit.clear()
-        self.add_task_requested.emit(title, criteria)
+        self.add_task_requested.emit(title, "")
 
     def _on_close_awaiting_clicked(self) -> None:
-        task_id = self.selected_task_id()
-        task = self._tasks_by_id.get(task_id)
+        task = self._tasks_by_id.get(self.selected_task_id())
         if task is not None and task.status.strip().lower() == "awaiting_test":
-            self.close_awaiting_requested.emit(task_id)
-
-    def _on_toggle_priority_clicked(self) -> None:
-        task_id = self.selected_task_id()
-        if task_id:
-            self.toggle_priority_requested.emit(task_id)
-
-    def _on_delete_clicked(self) -> None:
-        task_id = self.selected_task_id()
-        if task_id:
-            self.delete_task_requested.emit(task_id)
+            self.close_awaiting_requested.emit(task.task_id)
 
     def set_tooltips_enabled(self, enabled: bool) -> None:
-        """Nastaví alebo skryje slovenské tooltipy všetkých prvkov dialógu."""
         self._tooltips_enabled = enabled
-        tooltips = {
-            self.summary_label: "Počet otvorených, zlyhaných a na test čakajúcich WIP úloh.",
-            self.title_edit: "Názov novej úlohy, ktorú chcete pridať do WIP.",
-            self.criteria_edit: "Overiteľné kritérium dokončenia novej úlohy.",
-            self.add_btn: "Pridá novú úlohu do WIP fronty.",
-            self.tree: "Zoznam WIP úloh projektu. Stavy test_failed sú farebne zvýraznené.",
-            self.close_awaiting_btn: "Ručne uzavrie vybranú úlohu v stave awaiting_test.",
-            self.toggle_priority_btn: "Prepne vysokú prioritu vybranej WIP úlohy.",
-            self.delete_btn: "Odstráni vybranú úlohu z WIP fronty.",
-            self.close_dialog_btn: "Zavrie okno WIP úloh.",
-        }
-        for widget, text in tooltips.items():
-            apply_tooltip(widget, text, enabled)
+        for w, tip in (
+            (self.summary_label, "Počet otvorených, zlyhaných, na test čakajúcich a dokončených WIP úloh."),
+            (self.progress_bar, "Priebeh dokončenia WIP úloh podľa počtu úloh."),
+            (self.title_edit, "Názov novej úlohy do WIP."),
+            (self.add_btn, "Pridať novú úlohu do WIP."),
+            (self.tree, "Zoznam WIP úloh projektu."),
+            (self.close_awaiting_btn, "Ručne uzavrieť vybranú úlohu (awaiting_test -> done)."),
+            (self.toggle_priority_btn, "Prepnúť prioritu vybranej úlohy."),
+            (self.delete_btn, "Odstrániť vybranú úlohu."),
+            (self.clear_done_btn, "Odstrániť všetky úplne dokončené úlohy (done) z WIP."),
+            (self.close_dialog_btn, "Zavrieť WIP dialóg."),
+        ):
+            apply_tooltip(w, tip, enabled)

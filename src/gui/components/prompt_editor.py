@@ -84,9 +84,10 @@ class PromptEditor(QWidget):
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
+        layout.setSpacing(0)
 
         self.text_edit = _PasteAwareTextEdit(self)
+        self.text_edit.setObjectName("promptTextEdit")
         self.text_edit.setPlaceholderText(DEFAULT_PROMPT_PLACEHOLDER)
         self.text_edit.textChanged.connect(self._on_text_changed)
         self.text_edit.image_pasted.connect(self.screenshot_pasted.emit)
@@ -94,10 +95,12 @@ class PromptEditor(QWidget):
 
         self.screenshot_strip = ScreenshotStrip(self)
         self.screenshot_strip.screenshot_removed.connect(self.screenshot_removed.emit)
+        self.screenshot_strip.screenshot_clicked.connect(self.insert_screenshot_reference)
         layout.addWidget(self.screenshot_strip)
 
         self.stats_label = QLabel("0 znakov | ~0 tokenov", self)
         self.stats_label.setObjectName("mutedLabel")
+        self.stats_label.setContentsMargins(14, 3, 14, 4)
         layout.addWidget(self.stats_label)
 
     def toPlainText(self) -> str:
@@ -127,6 +130,19 @@ class PromptEditor(QWidget):
     def add_screenshot_preview(self, path: Path) -> None:
         """Pridá nový screenshot do náhľadovej lišty."""
         self.screenshot_strip.add_screenshot_preview(path)
+
+    def insert_screenshot_reference(self, filename: str) -> None:
+        """Vloží názov screenshotu do promptu v hranatých zátvorkách."""
+        clean = filename.strip()
+        if not clean:
+            return
+        cursor = self.text_edit.textCursor()
+        pos = cursor.position()
+        doc_text = self.text_edit.toPlainText()
+        prefix = " " if pos > 0 and not doc_text[pos - 1].isspace() else ""
+        cursor.insertText(f"{prefix}[{clean}]")
+        self.text_edit.setTextCursor(cursor)
+        self.text_edit.setFocus()
 
     def _on_text_changed(self) -> None:
         text = self.text_edit.toPlainText()

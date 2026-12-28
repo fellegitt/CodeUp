@@ -7,15 +7,17 @@ from pathlib import Path
 
 import pytest
 
-from src.domain.enums import WipStatus
-from src.domain.models_wip import WipState, WipTask
+from src.domain.enums import WipTaskStatus
+from src.domain.models_wip import WipEngineState, WipEngineTask
 from src.domain.result import Result
-from src.repositories.project_fs_repo import (
-    ProjectFsRepository,
-    detect_rollback_conflicts,
-    validate_manifest_payload,
+from src.repositories.fs_atomic import (
+    atomic_write_manifest,
+    check_rollback_conflicts,
+    read_manifest_safe,
+    validate_transaction_manifest,
 )
-from src.services.wip_state_engine import apply_verify_report, build_verify_report
+from src.repositories.project_fs_repo import ProjectFsRepository
+from src.services.wip_state_engine import apply_verify_report_to_engine, build_verify_report
 from src.workflows.pack_workflow import PackWorkflow
 
 
@@ -29,14 +31,13 @@ def test_empty_verify_report_is_never_success() -> None:
     assert not report.passed
     assert report.error_output
 
-    task = WipTask("t1", "Úloha", "Popis", WipStatus.AWAITING_TEST, ("src/a.py",))
-    state = WipState(tasks=(task,))
-    updated = apply_verify_report(state, report)
-    assert updated.tasks[0].status == WipStatus.TEST_FAILED
+    task = WipEngineTask(id="t1", title="Úloha", status=WipTaskStatus.AWAITING_TEST, files=("src/a.py",))
+    state = WipEngineState(tasks=(task,))
+    updated = apply_verify_report_to_engine(state, report)
+    assert updated.tasks[0].status == WipTaskStatus.TEST_FAILED
 
 
 def test_manifest_atomic_write_and_validation(tmp_path: Path) -> None:
-    repo = ProjectFsRepository(project_root=tmp_path)
     backup_dir = tmp_path / ".codeup" / "backups" / "iter_1"
     manifest = {
         "transaction_status": "in_progress",
@@ -53,16 +54,16 @@ def test_manifest_atomic_write_and_validation(tmp_path: Path) -> None:
             }
         },
     }
-    write_res = repo.write_transaction_manifest(backup_dir, manifest)
+    write_res = atomic_write_manifest(backup_dir / "manifest.json", manifest)
     assert write_res.is_ok
-    read_res = repo.read_transaction_manifest(backup_dir)
+    read_res = read_manifest_safe(backup_dir / "manifest.json")
     assert read_res.is_ok
     assert read_res.unwrap()["transaction_status"] == "in_progress"
 
     corrupt = backup_dir / "manifest.json"
     corrupt.write_text(json.dumps({"transaction_status": "broken"}), encoding="utf-8")
-    assert repo.read_transaction_manifest(backup_dir).is_fail
-    assert validate_manifest_payload({"transaction_status": "invalid", "files": {}}).is_fail
+    assert read_manifest_safe(corrupt).is_fail
+    assert validate_transaction_manifest({"transaction_status": "invalid", "files": {}}).is_fail
 
 
 def test_rollback_conflict_detection_written_and_crash_states(tmp_path: Path) -> None:
@@ -72,7 +73,6 @@ def test_rollback_conflict_detection_written_and_crash_states(tmp_path: Path) ->
     new_h = _sha256("new")
     other_h = _sha256("other")
 
-    # Pád medzi zápisom a aktualizáciou manifestu: hash sa zhoduje s expected_post_hash -> bez konfliktu
     crash_manifest = {
         "transaction_status": "in_progress",
         "files": {
@@ -88,15 +88,15 @@ def test_rollback_conflict_detection_written_and_crash_states(tmp_path: Path) ->
             }
         },
     }
-    assert detect_rollback_conflicts(tmp_path, crash_manifest) == ()
+    crash_res = check_rollback_conflicts(tmp_path, crash_manifest)
+    assert crash_res.is_ok
+    assert crash_res.unwrap() == ("a.txt",)
 
-    # Externá zmena -> ROLLBACK_CONFLICT
     target.write_text("external", encoding="utf-8")
-    conflicts = detect_rollback_conflicts(tmp_path, crash_manifest)
-    assert len(conflicts) == 1
-    assert "ROLLBACK_CONFLICT" in conflicts[0]
+    conflict_res = check_rollback_conflicts(tmp_path, crash_manifest)
+    assert conflict_res.is_fail
+    assert conflict_res.error_code == "ROLLBACK_CONFLICT"
 
-    # written=True, deleted=True, ale súbor znovu existuje -> ROLLBACK_CONFLICT
     del_manifest = {
         "transaction_status": "in_progress",
         "files": {
@@ -112,9 +112,9 @@ def test_rollback_conflict_detection_written_and_crash_states(tmp_path: Path) ->
             }
         },
     }
-    assert any("ROLLBACK_CONFLICT" in c for c in detect_rollback_conflicts(tmp_path, del_manifest))
+    del_res = check_rollback_conflicts(tmp_path, del_manifest)
+    assert del_res.is_fail and del_res.error_code == "ROLLBACK_CONFLICT"
 
-    # written=True, deleted=False, nezhoda post_hash -> ROLLBACK_CONFLICT
     post_manifest = {
         "transaction_status": "in_progress",
         "files": {
@@ -130,7 +130,8 @@ def test_rollback_conflict_detection_written_and_crash_states(tmp_path: Path) ->
             }
         },
     }
-    assert any("ROLLBACK_CONFLICT" in c for c in detect_rollback_conflicts(tmp_path, post_manifest))
+    post_res = check_rollback_conflicts(tmp_path, post_manifest)
+    assert post_res.is_fail and post_res.error_code == "ROLLBACK_CONFLICT"
 
 
 def test_project_fs_repo_rejects_symlinks(tmp_path: Path) -> None:
@@ -169,7 +170,6 @@ def test_pack_workflow_token_cache_uses_mtime_and_size(tmp_path: Path) -> None:
         config_repo=_DummyRepo(),  # type: ignore[arg-type]
         map_repo=_DummyRepo(),  # type: ignore[arg-type]
         rules_repo=_DummyRepo(),  # type: ignore[arg-type]
-        wip_repo=_DummyRepo(),  # type: ignore[arg-type]
         fs_repo=fs_stub,  # type: ignore[arg-type]
         project_root=tmp_path,
     )

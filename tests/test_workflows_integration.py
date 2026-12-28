@@ -12,7 +12,6 @@ from src.domain.models_project import CommandConfig
 from src.domain.models_wip import (
     ReviewIdeaDecision,
     ReviewQuestionAnswer,
-    RoundStats,
     WipEngineState,
     WipEngineTask,
     WipIdea,
@@ -78,8 +77,8 @@ def test_e2e_pack_workflow_context_budgeter_round_increment_and_binary(tmp_path:
 
     pack2 = container.pack_workflow.pack_prompt("", selected_files=["src/calc.py"])
     assert pack2.is_ok, pack2.error
-    assert pack2.unwrap().round_number == 2
-    assert container.wip_state_repo.load_state().unwrap().current_round == 2
+    assert pack2.unwrap().round_number == 1
+    assert container.wip_state_repo.load_state().unwrap().current_round == 1
 
     assert container.pack_workflow.delete_screenshot("ui_bug.png").unwrap() is True
     assert container.pack_workflow.list_screenshots().unwrap() == ()
@@ -149,7 +148,8 @@ def test_e2e_loop_workflow_wip_state_manual_close_and_turn_review(tmp_path: Path
 
     closed_res = container.loop_workflow.manually_close_awaiting_test("T1")
     assert closed_res.is_ok, closed_res.error
-    assert closed_res.unwrap().tasks[0].status == WipTaskStatus.DONE
+    # Dokončené úlohy sa z WIP odstraňujú automaticky
+    assert closed_res.unwrap().tasks == ()
 
     rev_res = container.loop_workflow.apply_turn_review_decisions(
         answers=(ReviewQuestionAnswer(question_id="q1", values=("Áno",), comment="Bez výnimiek"),),
@@ -193,7 +193,7 @@ def test_e2e_project_refresh_map_and_verify_workflow(tmp_path: Path) -> None:
     assert verify_res.is_ok, verify_res.error
     verified = verify_res.unwrap()
     assert verified.report.passed is True
-    assert verified.round_stats is None or isinstance(verified.round_stats, RoundStats)
+    assert isinstance(verified.wip_state, WipEngineState)
     assert container.verify_workflow.global_config_repo is container.global_config_repo
 
 

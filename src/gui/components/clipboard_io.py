@@ -128,9 +128,8 @@ def _extract_json_dict(raw_text: str) -> dict[str, object] | None:
         tail = re.sub(r"(?:`{3,}|~{4,})\s*(?:</details>)?.*$", "", tail, flags=re.DOTALL).strip()
         if (parsed := _try_parse_json_dict(tail)) is not None:
             return parsed
-    if text.startswith("{"):
-        if (parsed := _try_parse_json_dict(text)) is not None:
-            return parsed
+    if text.startswith("{") and (parsed := _try_parse_json_dict(text)) is not None:
+        return parsed
     for match in _JSON_FENCE_RE.finditer(text):
         if (parsed := _try_parse_json_dict(match.group(1))) is not None:
             return parsed

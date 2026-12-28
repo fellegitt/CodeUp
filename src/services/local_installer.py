@@ -11,7 +11,7 @@ import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 from typing import Final
 
@@ -287,7 +287,7 @@ def _shortcut_targets(options: InstallOptions) -> list[Path]:
 def _write_manifest(install_dir: Path, shortcuts: tuple[Path, ...]) -> Result[Path]:
     payload = {
         "app_name": APP_DISPLAY_NAME,
-        "installed_at": datetime.now(timezone.utc).isoformat(),
+        "installed_at": datetime.now(UTC).isoformat(),
         "install_dir": str(install_dir),
         "shortcuts": [str(path) for path in shortcuts],
     }

@@ -1,5 +1,5 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | Znovupoužiteľný editor zoznamu sekcií inštrukcií s prioritou, filtrovaním a živým odhadom tokenov.
+#FP: [V3|ui:C] | Znovupoužiteľný icon-only editor zoznamu sekcií inštrukcií s prioritou, filtrovaním a tokenmi.
 
 from collections.abc import Callable, Sequence
 from uuid import uuid4
@@ -14,101 +14,90 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPlainTextEdit,
     QSpinBox,
-    QToolButton,
+    QSplitter,
     QVBoxLayout,
     QWidget,
 )
 
 from src.domain.models_project import InstructionSection
-from src.gui.theme.icons import get_icon
+from src.gui.theme.icons import make_icon_button
 from src.gui.theme.stylesheet import apply_tooltip
 from src.utils.token_utils import estimate_tokens
 
 
 class SectionListEditor(QWidget):
-    # Editor sekcií inštrukcií (id, title, priority, enabled, locked_priority, content).
+    """Editor sekcií inštrukcií (id, title, priority, enabled, locked_priority, content)."""
 
     def __init__(
-        self,
-        sections: Sequence[InstructionSection],
-        title_label: str,
-        on_tokens_changed: Callable[[], None] | None = None,
-        parent: QWidget | None = None,
+        self, sections: Sequence[InstructionSection], title_label: str,
+        on_tokens_changed: Callable[[], None] | None = None, parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self._items: list[InstructionSection] = sorted(sections, key=lambda s: (s.priority, s.title))
-        self._active_index = -1
-        self._on_tokens_changed = on_tokens_changed
-        self._loading = False
+        self._items = sorted(sections, key=lambda s: (s.priority, s.title))
+        self._active_index, self._on_tokens_changed, self._loading = -1, on_tokens_changed, False
         self._build_ui(title_label)
         self._refresh_list()
         if self._items:
             self.section_list.setCurrentRow(0)
 
     def _build_ui(self, title_label: str) -> None:
+        # FUNCTION-EXCEPTION: qt_section_editor_layout
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(6)
-        header = QHBoxLayout()
-        header.addWidget(QLabel(title_label, self))
-        header.addStretch(1)
+        hdr = QHBoxLayout()
+        hdr.addWidget(QLabel(title_label, self))
+        hdr.addStretch(1)
         self.tokens_label = QLabel("~0 tokenov", self)
-        header.addWidget(self.tokens_label)
-        root.addLayout(header)
-        body = QHBoxLayout()
-        self.section_list = QListWidget(self)
-        self.section_list.setFixedWidth(210)
-        self.section_list.currentRowChanged.connect(self._on_row_changed)
-        body.addWidget(self.section_list)
-        body.addLayout(self._build_editor_col(), 1)
-        root.addLayout(body, 1)
-        root.addLayout(self._build_action_bar())
+        self.tokens_label.setObjectName("mutedLabel")
+        hdr.addWidget(self.tokens_label)
+        root.addLayout(hdr)
 
-    def _build_editor_col(self) -> QVBoxLayout:
-        col = QVBoxLayout()
+        self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
+        self.section_list = QListWidget(self.splitter)
+        self.section_list.setMinimumWidth(140)
+        self.section_list.currentRowChanged.connect(self._on_row_changed)
+        self.splitter.addWidget(self.section_list)
+
+        right = QWidget(self.splitter)
+        col = QVBoxLayout(right)
+        col.setContentsMargins(0, 0, 0, 0)
         meta = QHBoxLayout()
-        self.enabled_check = QCheckBox("Aktívna", self)
-        self.title_edit = QLineEdit(self)
+        self.enabled_check = QCheckBox("Aktívna", right)
+        self.title_edit = QLineEdit(right)
         self.title_edit.setPlaceholderText("Názov sekcie (EN)")
-        self.priority_spin = QSpinBox(self)
+        self.priority_spin = QSpinBox(right)
         self.priority_spin.setRange(1, 999)
-        meta.addWidget(self.enabled_check)
-        meta.addWidget(self.title_edit, 1)
-        meta.addWidget(QLabel("Priorita:", self))
-        meta.addWidget(self.priority_spin)
+        for w in (self.enabled_check, self.title_edit, QLabel("Priorita:", right), self.priority_spin):
+            meta.addWidget(w, 1 if w is self.title_edit else 0)
         col.addLayout(meta)
-        self.content_edit = QPlainTextEdit(self)
+        self.content_edit = QPlainTextEdit(right)
         self.content_edit.setPlaceholderText("Obsah inštrukcie (EN)...")
         col.addWidget(self.content_edit, 1)
-        self.enabled_check.toggled.connect(self._sync_current)
-        self.title_edit.textChanged.connect(self._sync_current)
-        self.priority_spin.valueChanged.connect(self._sync_current)
-        self.content_edit.textChanged.connect(self._sync_current)
-        return col
+        for sig in (self.enabled_check.toggled, self.title_edit.textChanged, self.priority_spin.valueChanged, self.content_edit.textChanged):
+            sig.connect(self._sync_current)
+        self.splitter.addWidget(right)
+        self.splitter.setSizes([200, 560])
+        root.addWidget(self.splitter, 1)
 
-    def _build_action_bar(self) -> QHBoxLayout:
-        row = QHBoxLayout()
-        self.add_btn = QToolButton(self)
-        self.add_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        self.add_btn.setIcon(get_icon("add"))
+        bar = QHBoxLayout()
+        self.add_btn = make_icon_button(self, "add")
         self.add_btn.clicked.connect(self._add_section)
-        self.remove_btn = QToolButton(self)
-        self.remove_btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
-        self.remove_btn.setIcon(get_icon("trash"))
+        self.remove_btn = make_icon_button(self, "trash")
         self.remove_btn.clicked.connect(self._remove_section)
-        row.addWidget(self.add_btn)
-        row.addWidget(self.remove_btn)
-        row.addStretch(1)
-        return row
+        bar.addWidget(self.add_btn)
+        bar.addWidget(self.remove_btn)
+        bar.addStretch(1)
+        root.addLayout(bar)
+
+    def _fmt(self, sec: InstructionSection) -> str:
+        return f"{sec.priority}. {'[Z] ' if sec.locked_priority else ''}{sec.title}{'' if sec.enabled else ' (vyp.)'}"
 
     def _refresh_list(self) -> None:
         self._loading = True
         self.section_list.clear()
         for sec in self._items:
-            prefix = "[Z] " if sec.locked_priority else ""
-            state = "" if sec.enabled else " (vyp.)"
-            item = QListWidgetItem(f"{sec.priority}. {prefix}{sec.title}{state}")
-            self.section_list.addItem(item)
+            self.section_list.addItem(QListWidgetItem(self._fmt(sec)))
         self._loading = False
         self._update_tokens()
 
@@ -117,9 +106,8 @@ class SectionListEditor(QWidget):
             return
         self._active_index = row
         valid = 0 <= row < len(self._items)
-        self.enabled_check.setEnabled(valid)
-        self.title_edit.setEnabled(valid)
-        self.content_edit.setEnabled(valid)
+        for w in (self.enabled_check, self.title_edit, self.content_edit):
+            w.setEnabled(valid)
         if not valid:
             self.priority_spin.setEnabled(False)
             self.remove_btn.setEnabled(False)
@@ -138,35 +126,18 @@ class SectionListEditor(QWidget):
         if self._loading or not (0 <= self._active_index < len(self._items)):
             return
         prev = self._items[self._active_index]
-        title = self.title_edit.text().strip() or prev.title
-        prio = prev.priority if prev.locked_priority else int(self.priority_spin.value())
-        updated = InstructionSection(
-            id=prev.id,
-            title=title,
-            priority=prio,
-            enabled=bool(self.enabled_check.isChecked()),
-            locked_priority=prev.locked_priority,
-            content=self.content_edit.toPlainText(),
+        upd = InstructionSection(
+            prev.id, self.title_edit.text().strip() or prev.title,
+            prev.priority if prev.locked_priority else int(self.priority_spin.value()),
+            bool(self.enabled_check.isChecked()), prev.locked_priority, self.content_edit.toPlainText(),
         )
-        self._items[self._active_index] = updated
-        item = self.section_list.item(self._active_index)
-        if item is not None:
-            prefix = "[Z] " if updated.locked_priority else ""
-            state = "" if updated.enabled else " (vyp.)"
-            item.setText(f"{updated.priority}. {prefix}{updated.title}{state}")
+        self._items[self._active_index] = upd
+        if (item := self.section_list.item(self._active_index)) is not None:
+            item.setText(self._fmt(upd))
         self._update_tokens()
 
     def _add_section(self) -> None:
-        next_prio = max((s.priority for s in self._items), default=1) + 1
-        new_sec = InstructionSection(
-            id=f"sec_{uuid4().hex[:6]}",
-            title="New Section",
-            priority=next_prio,
-            enabled=True,
-            locked_priority=False,
-            content="",
-        )
-        self._items.append(new_sec)
+        self._items.append(InstructionSection(f"sec_{uuid4().hex[:6]}", "New Section", max((s.priority for s in self._items), default=1) + 1, True, False, ""))
         self._refresh_list()
         self.section_list.setCurrentRow(len(self._items) - 1)
 
@@ -181,31 +152,30 @@ class SectionListEditor(QWidget):
             self.section_list.setCurrentRow(min(idx, len(self._items) - 1))
 
     def _update_tokens(self) -> None:
-        total = self.total_tokens()
-        self.tokens_label.setText(f"~{total} tokenov (aktívne)")
+        self.tokens_label.setText(f"~{self.total_tokens()} tokenov (aktívne)")
         if self._on_tokens_changed is not None:
             self._on_tokens_changed()
 
     def apply_filter(self, query: str) -> None:
         needle = query.strip().lower()
         for idx, sec in enumerate(self._items):
-            item = self.section_list.item(idx)
-            if item is None:
-                continue
-            matched = not needle or needle in sec.title.lower() or needle in sec.content.lower()
-            item.setHidden(not matched)
+            if (item := self.section_list.item(idx)) is not None:
+                item.setHidden(bool(needle) and needle not in sec.title.lower() and needle not in sec.content.lower())
 
     def set_tooltips_enabled(self, enabled: bool) -> None:
-        apply_tooltip(self.section_list, "Zoznam sekcií inštrukcií zoradených podľa priority.", enabled)
-        apply_tooltip(self.enabled_check, "Zapne alebo vypne zaradenie sekcie do promptu.", enabled)
-        apply_tooltip(self.title_edit, "Názov sekcie inštrukcie (anglicky).", enabled)
-        apply_tooltip(self.priority_spin, "Priorita sekcie (1 = najvyššia).", enabled)
-        apply_tooltip(self.content_edit, "Obsah sekcie v angličtine.", enabled)
-        apply_tooltip(self.add_btn, "Pridá novú sekciu inštrukcií.", enabled)
-        apply_tooltip(self.remove_btn, "Odstráni vybranú neuzamknutú sekciu.", enabled)
+        for w, tip in (
+            (self.section_list, "Zoznam sekcií inštrukcií podľa priority."),
+            (self.enabled_check, "Zapnúť/vypnúť zaradenie sekcie do promptu."),
+            (self.title_edit, "Názov sekcie inštrukcie (EN)."),
+            (self.priority_spin, "Priorita sekcie (1 = najvyššia)."),
+            (self.content_edit, "Obsah sekcie (EN)."),
+            (self.add_btn, "Pridať novú sekciu."),
+            (self.remove_btn, "Odstrániť vybranú sekciu."),
+        ):
+            apply_tooltip(w, tip, enabled)
 
     def total_tokens(self) -> int:
-        return sum(estimate_tokens(sec.content) for sec in self._items if sec.enabled and sec.content.strip())
+        return sum(estimate_tokens(s.content) for s in self._items if s.enabled and s.content.strip())
 
     def collect_sections(self) -> tuple[InstructionSection, ...]:
         return tuple(sorted(self._items, key=lambda s: (s.priority, s.title)))

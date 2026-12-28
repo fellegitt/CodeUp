@@ -4,14 +4,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from src.domain.enums import ImprovementCategory, WipTaskStatus
+from src.domain.enums import WipTaskStatus
 from src.domain.models_patch import TestResult
-from src.domain.models_wip import ImprovementProposal, WipEngineState, WipEngineTask, WipState
+from src.domain.models_wip import WipEngineState, WipEngineTask
 from src.domain.result import Result
 from src.repositories.error_log_repo import ErrorLogRepository
 from src.repositories.history_repo import HistoryRepository, compute_error_hash
 from src.repositories.wip_repo import WipStateRepository
-from src.services.wip_state_engine import apply_improvement_proposals
 from src.workflows.loop_workflow import LoopWorkflow
 
 
@@ -126,8 +125,9 @@ def test_double_apply_blocked_after_restart(tmp_path: Path) -> None:
     wip_repo = WipStateRepository(tmp_path)
     wip_repo.save_state(WipEngineState(active_session="s1", current_round=1))
     hist_repo = HistoryRepository(tmp_path)
-    runner = lambda cmds, cwd=None, timeout_sec=120, env=None: Result.ok((TestResult(command="pytest", passed=True, exit_code=0),))
-    wf1 = LoopWorkflow(tmp_path, wip_repo, hist_repo, runner, test_command_builder=lambda t, l: (("pytest",),))
+    def runner(cmds, cwd=None, timeout_sec=120, env=None):
+        return Result.ok((TestResult(command="pytest", passed=True, exit_code=0),))
+    wf1 = LoopWorkflow(tmp_path, wip_repo, hist_repo, runner, test_command_builder=lambda targets, level: (("pytest",),))
     resp = _make_response("s1", 1, "#@@ REPLACE src/a.py\n#@@ SEARCH\nx = 1\n#@@ WITH\nx = 2\n#@@ END")
     assert wf1.execute_round(resp).is_ok
 
@@ -155,7 +155,7 @@ def test_ast_error_triggers_immediate_rollback_without_tests(tmp_path: Path) -> 
         wip_repo,
         HistoryRepository(tmp_path),
         _runner,
-        test_command_builder=lambda t, l: (("pytest",),),
+        test_command_builder=lambda targets, level: (("pytest",),),
     )
     bad = _make_response("s1", 1, "#@@ REPLACE src/a.py\n#@@ SEARCH\nx = 1\n#@@ WITH\ndef broken(:\n#@@ END")
     res = wf.execute_round(bad)
@@ -207,7 +207,7 @@ def test_warning_on_test_file_modification(tmp_path: Path) -> None:
         wip_repo,
         HistoryRepository(tmp_path),
         lambda cmds, cwd=None, timeout_sec=120, env=None: Result.ok((TestResult(command="pytest", passed=True, exit_code=0),)),
-        test_command_builder=lambda t, l: (("pytest",),),
+        test_command_builder=lambda targets, level: (("pytest",),),
     )
     resp = _make_response("s1", 1, "#@@ REPLACE tests/test_demo.py\n#@@ SEARCH\n    assert True\n#@@ WITH\n    assert 1 == 1\n#@@ END")
     res = wf.execute_round(resp)
@@ -223,13 +223,6 @@ def test_prepare_next_round_increments_on_repair(tmp_path: Path) -> None:
     assert session == "s1"
     assert next_round == 4
     assert wip_repo.load_state().unwrap().current_round == 4
-
-
-def test_no_auto_approval_for_tech_proposals() -> None:
-    proposal = ImprovementProposal("p1", "Tech návrh", "Popis", ImprovementCategory.TECHNICAL, ("src/a.py",))
-    state = apply_improvement_proposals(WipState(), (proposal,))
-    assert state.tasks == ()
-    assert len(state.improvements) == 1
 
 
 def test_no_configured_tests_keeps_no_false_test_failed(tmp_path: Path) -> None:

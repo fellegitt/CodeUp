@@ -242,6 +242,7 @@ def _trim_optional_and_pack(
 
 def build_budgeted_prompt(data: ContextBudgetInput) -> Result[BudgetedPromptResult]:
     # Zostaví balík prompt1.txt..promptN.txt v prísnom 7-krokovom poradí podľa kap. 5.6.
+    # FUNCTION-EXCEPTION: seven_step_budgeter
     limits = data.limits
     check_res = _validate_mandatory(data, limits)
     if check_res.is_fail:

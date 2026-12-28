@@ -8,9 +8,10 @@ from pathlib import Path
 import re
 from typing import Final
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtCore import QPoint, QTimer, Qt, Signal
+from PySide6.QtGui import QEnterEvent, QImage, QMouseEvent, QPixmap
 from PySide6.QtWidgets import (
+    QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from src.gui.components.screenshot_preview import ScreenshotHoverPreview, ScreenshotPreviewDialog
 from src.gui.theme.icons import get_icon
 from src.gui.theme.stylesheet import apply_tooltip
 
@@ -101,10 +103,51 @@ def save_screenshot_webp(
     )
 
 
+class _ScreenshotThumbLabel(QLabel):
+    """Miniatúra s hover náhľadom, single-click vložením do promptu a double-click zoom dialógom."""
+
+    clicked = Signal(str)
+    double_clicked = Signal(Path)
+    hovered = Signal(Path, QPoint)
+    hover_left = Signal()
+
+    def __init__(self, shot_path: Path, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._shot_path = shot_path
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._click_timer = QTimer(self)
+        self._click_timer.setSingleShot(True)
+        self._click_timer.timeout.connect(lambda: self.clicked.emit(self._shot_path.name))
+
+    def enterEvent(self, event: QEnterEvent) -> None:
+        self.hovered.emit(self._shot_path, self.mapToGlobal(QPoint(0, 0)))
+        super().enterEvent(event)
+
+    def leaveEvent(self, event: object) -> None:
+        self.hover_left.emit()
+        super().leaveEvent(event)  # type: ignore[arg-type]
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            interval = QApplication.doubleClickInterval() if QApplication.instance() is not None else 250
+            self._click_timer.start(interval)
+        super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._click_timer.stop()
+            self.hover_left.emit()
+            self.double_clicked.emit(self._shot_path)
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+
 class ScreenshotStrip(QFrame):
     """Kompaktná lišta miniatúr screenshotov s krížikom na odstránenie."""
 
     screenshot_removed = Signal(str)
+    screenshot_clicked = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -113,6 +156,7 @@ class ScreenshotStrip(QFrame):
         self._screenshots: list[Path] = []
         self._remove_buttons: list[QToolButton] = []
         self._thumb_widgets: list[tuple[QWidget, str]] = []
+        self._hover_preview = ScreenshotHoverPreview(self)
         self._strip_layout = QHBoxLayout(self)
         self._strip_layout.setContentsMargins(6, 4, 6, 4)
         self._strip_layout.setSpacing(6)
@@ -151,12 +195,15 @@ class ScreenshotStrip(QFrame):
             apply_tooltip(btn, tip, enabled)
 
     def _rebuild_thumbnails(self) -> None:
+        self._hover_preview.hide()
         self._remove_buttons.clear()
         self._thumb_widgets.clear()
         while self._strip_layout.count():
             item = self._strip_layout.takeAt(0)
             widget = item.widget()
             if widget is not None:
+                widget.hide()
+                widget.setParent(None)
                 widget.deleteLater()
         for shot_path in self._screenshots:
             self._strip_layout.addWidget(self._make_thumb_card(shot_path))
@@ -170,7 +217,7 @@ class ScreenshotStrip(QFrame):
         row.setContentsMargins(4, 3, 4, 3)
         row.setSpacing(4)
 
-        thumb = QLabel(card)
+        thumb = _ScreenshotThumbLabel(shot_path, card)
         pix = QPixmap(str(shot_path))
         if not pix.isNull():
             scaled = pix.scaled(
@@ -182,6 +229,10 @@ class ScreenshotStrip(QFrame):
             thumb.setPixmap(scaled)
         else:
             thumb.setText("[IMG]")
+        thumb.hovered.connect(self._hover_preview.show_for)
+        thumb.hover_left.connect(self._hover_preview.hide)
+        thumb.clicked.connect(self.screenshot_clicked.emit)
+        thumb.double_clicked.connect(self._open_preview_dialog)
         apply_tooltip(card, shot_path.name, self._tooltips_enabled)
         apply_tooltip(thumb, shot_path.name, self._tooltips_enabled)
         self._thumb_widgets.append((card, shot_path.name))
@@ -200,3 +251,7 @@ class ScreenshotStrip(QFrame):
         row.addWidget(thumb)
         row.addWidget(rm_btn, 0, Qt.AlignmentFlag.AlignTop)
         return card
+
+    def _open_preview_dialog(self, shot_path: Path) -> None:
+        self._hover_preview.hide()
+        ScreenshotPreviewDialog(shot_path, show_tooltips=self._tooltips_enabled, parent=self).exec()

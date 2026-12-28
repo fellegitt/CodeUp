@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 152,
     "py_count": 115,
-    "total_loc": 25582,
+    "total_loc": 25741,
     "max_cc": 71,
     "avg_cc": 10.12
   },
@@ -846,9 +846,9 @@
     },
     "src/gui/main_window/events.py": {
       "fp": "",
-      "loc": 940,
+      "loc": 934,
       "cc": 19,
-      "updated_at": "2026-12-28T15:45:57",
+      "updated_at": "2026-12-28T15:50:35",
       "imports": [
         "src/background/task_runner.py",
         "src/bootstrap.py",
@@ -1015,9 +1015,9 @@
     },
     "src/repositories/ai_interaction_repo.py": {
       "fp": "",
-      "loc": 264,
+      "loc": 366,
       "cc": 13,
-      "updated_at": "2026-12-28T15:07:05",
+      "updated_at": "2026-12-28T15:50:35",
       "imports": [
         "src/domain/constants.py",
         "src/domain/result.py"
@@ -1572,9 +1572,9 @@
     },
     "src/workflows/loop_workflow.py": {
       "fp": "",
-      "loc": 1161,
+      "loc": 1159,
       "cc": 71,
-      "updated_at": "2026-12-28T15:07:05",
+      "updated_at": "2026-12-28T15:50:35",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -1607,7 +1607,7 @@
       "fp": "",
       "loc": 573,
       "cc": 37,
-      "updated_at": "2026-12-28T15:07:05",
+      "updated_at": "2026-12-28T15:50:35",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",
@@ -1685,9 +1685,9 @@
     },
     "src/workflows/verify_workflow.py": {
       "fp": "",
-      "loc": 386,
+      "loc": 381,
       "cc": 16,
-      "updated_at": "2026-12-28T15:12:18",
+      "updated_at": "2026-12-28T15:50:35",
       "imports": [
         "src/background/task_runner.py",
         "src/domain/enums.py",
@@ -1750,9 +1750,9 @@
     },
     "tests/test_ai_interaction_repo.py": {
       "fp": "",
-      "loc": 443,
+      "loc": 513,
       "cc": 13,
-      "updated_at": "2026-12-28T15:42:50",
+      "updated_at": "2026-12-28T15:50:37",
       "imports": [
         "src/bootstrap.py",
         "src/domain/models_patch.py",

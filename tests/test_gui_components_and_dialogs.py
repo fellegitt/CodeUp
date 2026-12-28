@@ -1,5 +1,5 @@
 from __future__ import annotations
-#FP: [V3|test:C] | Unit testy komponentov FileTreePanel, WipCardPanel, PromptEditor, CollapsibleSidebar a SettingsDialog.
+#FP: [V3|test:C] | Unit testy komponentov FileTreePanel, PromptEditor, CollapsibleSidebar a SettingsDialog.
 
 from pathlib import Path
 
@@ -7,13 +7,10 @@ from PySide6.QtCore import QMimeData, Qt, QUrl
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication, QLabel, QSplitter
 
-from src.domain.enums import WipStatus
 from src.domain.models_project import ProjectProfile
-from src.domain.models_wip import WipTask
 from src.gui.components.collapsible_sidebar import CollapsibleSidebar
 from src.gui.components.file_tree import FileTreePanel
 from src.gui.components.prompt_editor import PromptEditor
-from src.gui.components.wip_card_panel import WipCardPanel
 from src.gui.dialogs.settings_dialog import SettingsDialog
 from src.repositories.config_repo import ConfigRepository, StoredProjectConfig
 
@@ -52,28 +49,6 @@ def test_file_tree_preserve_checked_tooltips_and_budget() -> None:
     assert tree.clear_btn.toolTip() != ""
 
 
-def test_wip_card_panel_sorting_prefix_delete_and_tooltip() -> None:
-    _ensure_qapp()
-    panel = WipCardPanel()
-    tasks = (
-        WipTask(task_id="done1", title="Hotová", status=WipStatus.DONE),
-        WipTask(task_id="todo1", title="[!] Bežná priorita", status=WipStatus.TODO, priority=2),
-        WipTask(task_id="fail1", title="Zlyhaný test", status=WipStatus.TEST_FAILED, files=("src/a.py",), last_error="AssertionError"),
-    )
-    panel.render_tasks(tasks)
-    assert panel.wip_list.count() == 3
-    assert "Zlyhaný test" in panel.wip_list.item(0).text()
-    assert panel.wip_list.item(1).text() == "[!] [todo] Bežná priorita"
-    assert "Hotová" in panel.wip_list.item(2).text()
-    assert "AssertionError" in panel.wip_list.item(0).toolTip()
-
-    deleted: list[str] = []
-    panel.delete_task_requested.connect(deleted.append)
-    panel.wip_list.setCurrentRow(0)
-    panel.delete_task_btn.click()
-    assert deleted == ["fail1"]
-
-
 def test_file_tree_multicolumn_and_folder_propagation(tmp_path: Path) -> None:
     _ensure_qapp()
     tree = FileTreePanel()
@@ -83,8 +58,9 @@ def test_file_tree_multicolumn_and_folder_propagation(tmp_path: Path) -> None:
         ["src/a.py", "src/sub/b.py", "README.md", "secret.env", "build/out.txt", "src/x.pyc"],
         file_tokens={"src/a.py": 100, "src/sub/b.py": 200},
     )
-    src_item = tree.tree.topLevelItem(1)
+    src_item = tree.tree.topLevelItem(0)
     assert src_item is not None and src_item.text(0) == "src"
+    assert tree.tree.topLevelItem(1).text(0) == "README.md"
     assert src_item.isExpanded() is False
     assert src_item.text(1) == "Priečinok"
     tree.watch_directory(tmp_path)

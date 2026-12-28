@@ -118,9 +118,9 @@ def test_patch_planner_expected_post_hashes() -> None:
     assert res.is_ok
     plan = res.unwrap()
 
-    expected_mod = hashlib.sha256("val = 2\n".encode("utf-8")).hexdigest()
+    expected_mod = hashlib.sha256(b"val = 2\n").hexdigest()
     expected_bom = hashlib.sha256(b"\xef\xbb\xbfa = 2\r\n").hexdigest()
-    expected_new = hashlib.sha256("ok = True\n".encode("utf-8")).hexdigest()
+    expected_new = hashlib.sha256(b"ok = True\n").hexdigest()
 
     assert plan.expected_post_hashes["src/mod.py"] == expected_mod
     assert plan.expected_post_hashes["src/bom.py"] == expected_bom
@@ -132,7 +132,7 @@ def test_patch_planner_expected_post_hashes() -> None:
 
 def test_plan_patch_bytes_utf8_bom_and_invalid_encoding() -> None:
     raw_snapshot = {
-        "src/utf8.py": "x = 1\r\n".encode("utf-8"),
+        "src/utf8.py": b"x = 1\r\n",
         "src/bom.py": b"\xef\xbb\xbfname = 'a'\r\n",
     }
     ops = (

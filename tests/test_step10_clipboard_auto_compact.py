@@ -82,15 +82,17 @@ def test_clipboard_scanner_event_driven_debounce() -> None:
     app = _ensure_app()
     clipboard = app.clipboard()
     assert clipboard is not None
+    clipboard.clear()
+    app.processEvents()
     scanner = ClipboardScanner(clipboard=clipboard, debounce_ms=20)
     seen: list[str] = []
-    scanner.contract_detected.connect(seen.append)
+    loop = QEventLoop()
+    scanner.contract_detected.connect(lambda payload: (seen.append(payload), loop.quit()))
     scanner.start()
     assert scanner.is_active() is True
     try:
         clipboard.setText(_VALID_BLOCK)
-        loop = QEventLoop()
-        QTimer.singleShot(120, loop.quit)
+        QTimer.singleShot(1500, loop.quit)
         loop.exec()
         assert len(seen) == 1
     finally:

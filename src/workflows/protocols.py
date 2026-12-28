@@ -12,17 +12,14 @@ from src.domain.result import Result
 if TYPE_CHECKING:
     from src.background.task_runner import CancelToken, TaskHandle
     from src.domain.models_project import GlobalConfig
-    from src.domain.models_wip import WipEngineState, WipState
+    from src.domain.models_wip import WipEngineState
+    from src.repositories.ai_interaction_repo import AiInteractionRecord
     from src.repositories.app_state_repo import AppState
     from src.repositories.config_repo import StoredProjectConfig
-    from src.repositories.ai_interaction_repo import AiInteractionRecord
     from src.repositories.history_repo import HistoryRecord
-    from src.repositories.project_fs_repo import UndoSnapshot
 
 
 class AppStateRepoProtocol(Protocol):
-    """Kontrakt repozitára globálneho stavu aplikácie (nedávne projekty)."""
-
     @property
     def state_path(self) -> Path: ...
     def load(self) -> Result[AppState]: ...
@@ -30,8 +27,6 @@ class AppStateRepoProtocol(Protocol):
 
 
 class ConfigRepoProtocol(Protocol):
-    """Kontrakt repozitára konfigurácie projektu."""
-
     def load_config(self) -> Result[StoredProjectConfig]: ...
     def save_config(self, config: StoredProjectConfig) -> Result[Path]: ...
     def load_profile(self) -> Result[ProjectProfile]: ...
@@ -39,15 +34,11 @@ class ConfigRepoProtocol(Protocol):
 
 
 class GlobalConfigRepoProtocol(Protocol):
-    """Kontrakt repozitára globálnej konfigurácie a blacklistu."""
-
     def load(self) -> Result[GlobalConfig]: ...
     def save(self, config: GlobalConfig) -> Result[Path]: ...
 
 
 class MapRepoProtocol(Protocol):
-    """Kontrakt repozitára mapy kódu a mtime cache."""
-
     def load_map(self) -> Result[str]: ...
     def save_map(self, content: str) -> Result[Path]: ...
     def load_cache(self) -> Result[dict[str, Any]]: ...
@@ -55,23 +46,12 @@ class MapRepoProtocol(Protocol):
 
 
 class RulesRepoProtocol(Protocol):
-    """Kontrakt repozitára Coding Rules."""
-
     def load_rules(self) -> Result[str]: ...
     def save_rules(self, content: str) -> Result[Path]: ...
     def reset_to_default(self) -> Result[str]: ...
 
 
-class WipRepoProtocol(Protocol):
-    """Kontrakt repozitára WIP stavu."""
-
-    def load(self) -> Result[WipState]: ...
-    def save(self, state: WipState) -> Result[Path]: ...
-
-
 class WipStateRepoProtocol(Protocol):
-    """Kontrakt repozitára .codeup/wip_state.json a .codeup/wip.txt."""
-
     @property
     def state_path(self) -> Path: ...
     def load_state(self) -> Result[WipEngineState]: ...
@@ -80,8 +60,6 @@ class WipStateRepoProtocol(Protocol):
 
 
 class HistoryRepoProtocol(Protocol):
-    """Kontrakt append-only repozitára .codeup/history.jsonl."""
-
     @property
     def history_path(self) -> Path: ...
     def append_record(self, record: HistoryRecord) -> Result[HistoryRecord]: ...
@@ -90,8 +68,6 @@ class HistoryRepoProtocol(Protocol):
 
 
 class AiInteractionRepoProtocol(Protocol):
-    """Kontrakt repozitára štruktúrovaného logu interakcie AI a programu."""
-
     @property
     def log_path(self) -> Path: ...
     def append_record(self, record: AiInteractionRecord) -> Result[AiInteractionRecord]: ...
@@ -99,15 +75,9 @@ class AiInteractionRepoProtocol(Protocol):
 
 
 class ProjectFsRepoProtocol(Protocol):
-    """Kontrakt repozitára zdrojových súborov, undo snapshotov a promptov."""
-
     def read_file(self, rel_path: str) -> Result[str]: ...
     def write_file(self, rel_path: str, content: str) -> Result[Path]: ...
     def delete_file(self, rel_path: str) -> Result[bool]: ...
-    def create_undo_snapshot(self, rel_paths: Sequence[str]) -> Result[UndoSnapshot]: ...
-    def count_undo_snapshots(self) -> int: ...
-    def load_undo_snapshot(self) -> Result[UndoSnapshot]: ...
-    def restore_undo_snapshot(self, snapshot: UndoSnapshot | None = None) -> Result[tuple[str, ...]]: ...
     def save_screenshot(self, filename: str, data: bytes) -> Result[Path]: ...
     def list_screenshots(self) -> Result[tuple[Path, ...]]: ...
     def delete_screenshot(self, filename: str) -> Result[bool]: ...
@@ -116,8 +86,6 @@ class ProjectFsRepoProtocol(Protocol):
 
 
 class CommandRunnerProtocol(Protocol):
-    """Kontrakt spúšťača lokálnych testovacích a lint príkazov."""
-
     def __call__(
         self,
         commands: Sequence[str | Sequence[str]],
@@ -128,8 +96,6 @@ class CommandRunnerProtocol(Protocol):
 
 
 class TaskRunnerProtocol(Protocol):
-    """Kontrakt spúšťača úloh na pozadí."""
-
     def submit[T](
         self,
         fn: Callable[[CancelToken], Result[T]],

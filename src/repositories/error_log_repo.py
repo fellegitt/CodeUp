@@ -16,6 +16,7 @@ from src.repositories.fs_atomic import atomic_write_json, read_json_object, read
 _LOG = logging.getLogger(__name__)
 MAX_ERROR_LOG_ENTRIES: Final[int] = 50
 FAULTHANDLER_LOG_REL_PATH: Final[str] = f"{CODEUP_DIR}/faulthandler.log"
+_BENIGN_FAULTHANDLER_CODES: Final[tuple[str, ...]] = ("0x8001010d",)
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,7 +34,7 @@ class ErrorLogEntry:
 
 def compute_runtime_error_hash(source: str, error_type: str, message: str) -> str:
     """Vypočíta krátky deterministický SHA-256 hash chyby (16 hex znakov)."""
-    payload = f"{source.strip()}|{error_type.strip()}|{message.strip()}".encode("utf-8")
+    payload = f"{source.strip()}|{error_type.strip()}|{message.strip()}".encode()
     return hashlib.sha256(payload).hexdigest()[:16]
 
 
@@ -121,6 +122,7 @@ class ErrorLogRepository:
         traceback_text: str = "",
     ) -> Result[ErrorLogEntry]:
         """Atomicky zapíše alebo agreguje runtime chybu do errors.json podľa error_hash."""
+        # FUNCTION-EXCEPTION: dedup_error_logging
         clean_source = source.strip() or "runtime"
         clean_type = error_type.strip() or "Error"
         clean_msg = message.strip()
@@ -220,6 +222,13 @@ class ErrorLogRepository:
             return Result.fail(read_res.error or "Chyba čítania faulthandler.log.", read_res.error_code or "IO_ERROR")
         text = read_res.unwrap().strip()
         if not text:
+            return Result.ok(None)
+        if any(code in text.lower() for code in _BENIGN_FAULTHANDLER_CODES):
+            try:
+                dump_path.unlink(missing_ok=True)
+            except OSError as exc:
+                _LOG.debug("Nepodarilo sa odstrániť neškodný faulthandler.log: %s", exc)
+            _LOG.debug("Ignorovaný nefatálny Windows COM SEH výpis (0x8001010d).")
             return Result.ok(None)
         first_line = text.splitlines()[0][:160]
         rec_res = self.record_error("faulthandler", "FatalCrash", first_line, traceback_text=text)

@@ -10,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
 
 from src.domain.models_patch import TestProgressEvent, TestResult
-from src.domain.models_wip import RoundStats, VerifyReport, WipState
+from src.domain.models_wip import VerifyReport, WipEngineState
 from src.gui.components.screenshot_strip import ScreenshotStrip
 from src.gui.dialogs.test_runner_dialog import TestRunnerDialog
 from src.gui.theme.app_icon import load_app_icon
@@ -41,8 +41,7 @@ def test_test_runner_dialog_progress_and_send_to_ai() -> None:
     verify_res = VerifyResult(
         report=VerifyReport(exit_code=1, command="pytest -v", error_output="FAILED test_bad", failed_tests=("test_bad",)),
         test_results=(TestResult(command="pytest -v", passed=False, exit_code=1, stderr="FAILED test_bad"),),
-        round_stats=RoundStats(round_number=1),
-        wip_state=WipState(),
+        wip_state=WipEngineState(),
     )
     dlg.set_finished(verify_res)
     assert dlg.send_to_ai_btn.isEnabled()

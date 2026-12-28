@@ -1,64 +1,52 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | Opt-in strom súborov (Názov, Typ, Tokeny) bez WIP/Git výberu, s filtrom a token metrom.
+#FP: [V3|ui:C] | Opt-in strom súborov (Názov, Typ, Tokeny) s icon-only akciami, filtrom a token metrom.
 #FD: id=ui.file_tree | triggers=set_files,set_checked_files,apply_filter | inputs=rel_paths,file_tokens,query | outputs=selection_changed
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from PySide6.QtCore import QFileSystemWatcher, QTimer, Qt, Signal
+from PySide6.QtCore import QFileSystemWatcher, QPoint, QTimer, Qt, Signal
+from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
-    QToolButton,
+    QMenu,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
-from src.gui.theme.icons import get_icon
+from src.gui.theme.icons import get_icon, make_icon_button
 from src.gui.theme.stylesheet import apply_tooltip
 
-_LEVEL_OBJECT_NAMES: dict[str, str] = {
-    "normal": "mutedLabel",
-    "success": "successLabel",
-    "warning": "warningLabel",
-    "danger": "dangerLabel",
-}
-
-
-def _file_type_label(rel_path: str) -> str:
-    suffix = Path(rel_path).suffix.upper()
-    return suffix if suffix else "Súbor"
-
-
-def _token_text(tokens: int | None) -> str:
-    return f"{tokens} tok" if tokens is not None else "—"
+_LEVEL_NAMES: dict[str, str] = {"normal": "mutedLabel", "success": "successLabel", "warning": "warningLabel", "danger": "dangerLabel"}
 
 
 def _is_blacklisted(rel_path: str, files: set[str], dirs: set[str], exts: set[str]) -> bool:
     norm = rel_path.strip().replace("\\", "/")
-    if norm in files:
-        return True
     p = Path(norm)
-    if p.name in files:
-        return True
-    if any(part in dirs for part in p.parts[:-1]):
-        return True
-    return bool(p.suffix.lower() in exts)
+    return norm in files or p.name in files or any(part in dirs for part in p.parts[:-1]) or p.suffix.lower() in exts
+
+
+def _path_sort_key(rel_path: str) -> tuple[tuple[int, str], ...]:
+    parts = [p for p in rel_path.strip().replace("\\", "/").split("/") if p]
+    return tuple((1 if i == len(parts) - 1 else 0, part.lower()) for i, part in enumerate(parts))
 
 
 class FileTreePanel(QWidget):
     """Viacstĺpcový komponent stromu súborov projektu s filtrom, blacklistom a sledovaním zmien."""
 
     selection_changed = Signal(tuple)
-    auto_select_requested = Signal()
-    git_select_requested = Signal()
     files_changed_on_disk = Signal()
+    blacklist_pattern_requested = Signal(str)
+    open_file_requested = Signal(str)
+    delete_path_requested = Signal(str, bool)
 
     def __init__(self, parent: QWidget | None = None) -> None:
+        # FUNCTION-EXCEPTION: file_tree_layout
         super().__init__(parent)
         self._file_items: dict[str, QTreeWidgetItem] = {}
         self._file_tokens: dict[str, int] = {}
@@ -73,77 +61,73 @@ class FileTreePanel(QWidget):
         self._watch_timer.timeout.connect(self.files_changed_on_disk.emit)
         self._watcher.directoryChanged.connect(lambda _p: self._watch_timer.start())
         self._watcher.fileChanged.connect(lambda _p: self._watch_timer.start())
-        self._build_ui()
-        self.set_tooltips_enabled(True)
 
-    def _build_ui(self) -> None:
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(6)
-        top_row = QHBoxLayout()
-        top_row.setSpacing(4)
+        top = QHBoxLayout()
         self.filter_edit = QLineEdit(self)
         self.filter_edit.setPlaceholderText("Filtrovať súbory...")
         self.filter_edit.textChanged.connect(self.apply_filter)
-        top_row.addWidget(self.filter_edit, 1)
-        self.clear_btn = QToolButton(self)
-        self.clear_btn.setObjectName("iconActionBtn")
-        self.clear_btn.setIcon(get_icon("close"))
-        self.clear_btn.setAutoRaise(True)
+        self.clear_btn = make_icon_button(self, "close")
         self.clear_btn.clicked.connect(self.clear_selection)
-        top_row.addWidget(self.clear_btn)
-        root.addLayout(top_row)
+        top.addWidget(self.filter_edit, 1)
+        top.addWidget(self.clear_btn)
+        root.addLayout(top)
         self.budget_label = QLabel("Vybrané: 0 súborov | ~0 tokenov | 1 časť", self)
         self.budget_label.setObjectName("mutedLabel")
         root.addWidget(self.budget_label)
         self.tree = QTreeWidget(self)
+        self.tree.setObjectName("fileTreeWidget")
         self.tree.setColumnCount(3)
-        self.tree.setHeaderLabels(["Názov", "Typ", "Tokeny"])
+        self.tree.setHeaderLabels(["Názov", "Typ", "Tok"])
+        self.tree.setUniformRowHeights(True)
+        self.tree.setIndentation(16)
+        self.tree.setRootIsDecorated(True)
+        self.tree.setItemsExpandable(True)
+        self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.tree.customContextMenuRequested.connect(self._show_context_menu)
         hdr = self.tree.header()
-        hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setMinimumSectionSize(36)
+        for col, mode in ((0, QHeaderView.ResizeMode.Stretch), (1, QHeaderView.ResizeMode.ResizeToContents), (2, QHeaderView.ResizeMode.ResizeToContents)):
+            hdr.setSectionResizeMode(col, mode)
         self.tree.itemChanged.connect(self._on_item_changed)
         root.addWidget(self.tree, 1)
+        self.set_tooltips_enabled(True)
 
     def set_tooltips_enabled(self, enabled: bool) -> None:
-        """Aktualizuje slovenské tooltipy pre všetky prvky opt-in stromu súborov."""
         self._tooltips_enabled = enabled
-        apply_tooltip(self.filter_edit, "Rýchle filtrovanie súborov projektu podľa cesty alebo názvu (Ctrl+F).", enabled)
-        apply_tooltip(self.clear_btn, "Zruší zaškrtnutie všetkých súborov v strome.", enabled)
-        apply_tooltip(self.budget_label, "Živý odhad počtu vybraných súborov, tokenov a častí prompt_XX.txt.", enabled)
-        apply_tooltip(self.tree, "Opt-in strom súborov projektu (po úspešnom kole sa výber automaticky zruší).", enabled)
+        for w, tip in (
+            (self.filter_edit, "Filtrovanie súborov podľa cesty (Ctrl+F)."),
+            (self.clear_btn, "Zrušiť zaškrtnutie všetkých súborov."),
+            (self.budget_label, "Živý odhad vybraných súborov a tokenov."),
+            (self.tree, "Opt-in strom súborov projektu."),
+        ):
+            apply_tooltip(w, tip, enabled)
         self._refresh_item_tooltips()
 
     def set_budget_status(self, text: str, level: str = "normal") -> None:
-        """Aktualizuje živý indikátor tokenového rozpočtu a jeho farebný štýl."""
         self.budget_label.setText(text)
-        obj_name = _LEVEL_OBJECT_NAMES.get(level, "mutedLabel")
-        if self.budget_label.objectName() != obj_name:
-            self.budget_label.setObjectName(obj_name)
+        obj = _LEVEL_NAMES.get(level, "mutedLabel")
+        if self.budget_label.objectName() != obj:
+            self.budget_label.setObjectName(obj)
             self.budget_label.style().unpolish(self.budget_label)
             self.budget_label.style().polish(self.budget_label)
 
-    def set_files(
-        self,
-        rel_paths: Sequence[str],
-        preserve_checked: bool = True,
-        file_tokens: Mapping[str, int] | None = None,
-    ) -> None:
-        """Naplní strom hierarchiou relatívnych ciest so zachovaním zaškrtnutých súborov."""
+    def set_files(self, rel_paths: Sequence[str], preserve_checked: bool = True, file_tokens: Mapping[str, int] | None = None) -> None:
         prev_checked = set(self.checked_files()) if preserve_checked else set()
         if file_tokens is not None:
             self._file_tokens = {k.strip().replace("\\", "/"): v for k, v in file_tokens.items()}
         self.tree.blockSignals(True)
         self.tree.clear()
         self._file_items.clear()
-        folder_nodes: dict[str, QTreeWidgetItem] = {}
-        for rel_path in sorted(set(rel_paths)):
-            clean = rel_path.strip().replace("\\", "/")
+        folders: dict[str, QTreeWidgetItem] = {}
+        for rel in sorted(set(rel_paths), key=_path_sort_key):
+            clean = rel.strip().replace("\\", "/")
             if clean and not _is_blacklisted(clean, self._bl_files, self._bl_dirs, self._bl_exts):
-                self._insert_path(clean, folder_nodes)
-        for rel_path, item in self._file_items.items():
-            if rel_path in prev_checked:
+                self._insert_path(clean, folders)
+        for rel, item in self._file_items.items():
+            if rel in prev_checked:
                 item.setCheckState(0, Qt.CheckState.Checked)
         self._sync_all_folders(self.tree.invisibleRootItem())
         self.tree.collapseAll()
@@ -153,163 +137,163 @@ class FileTreePanel(QWidget):
         if preserve_checked and prev_checked:
             self.selection_changed.emit(self.checked_files())
 
-    def set_blacklist_patterns(
-        self,
-        files: Sequence[str] = (),
-        dirs: Sequence[str] = (),
-        extensions: Sequence[str] = (),
-    ) -> None:
-        """Nastaví pravidlá blacklistu pre skrytie položiek v strome súborov."""
+    def set_blacklist_patterns(self, files: Sequence[str] = (), dirs: Sequence[str] = (), extensions: Sequence[str] = ()) -> None:
         self._bl_files = {f.strip().replace("\\", "/") for f in files if f.strip()}
         self._bl_dirs = {d.strip().strip("/\\") for d in dirs if d.strip()}
-        self._bl_exts = {
-            (e.strip().lower() if e.strip().startswith(".") else f".{e.strip().lower()}")
-            for e in extensions
-            if e.strip()
-        }
+        self._bl_exts = {(e.strip().lower() if e.strip().startswith(".") else f".{e.strip().lower()}") for e in extensions if e.strip()}
 
     def watch_directory(self, root_path: Path | None) -> None:
-        """Sleduje zmeny súborov v koreňovom priečinku projektu a podpriečinkoch."""
         self.stop_watching()
         if root_path is None or not root_path.is_dir():
             return
         ignored = {".git", ".venv", "__pycache__", ".codeup"} | self._bl_dirs
-        dirs_to_watch = [str(root_path)]
-        for sub in root_path.rglob("*"):
-            if sub.is_dir() and not any(part in ignored for part in sub.relative_to(root_path).parts):
-                dirs_to_watch.append(str(sub))
-        if dirs_to_watch:
-            self._watcher.addPaths(dirs_to_watch[:256])
+        dirs = [str(root_path)] + [str(sub) for sub in root_path.rglob("*") if sub.is_dir() and not any(p in ignored for p in sub.relative_to(root_path).parts)]
+        self._watcher.addPaths(dirs[:256])
 
     def stop_watching(self) -> None:
-        """Ukončí sledovanie zmien na disku."""
         self._watch_timer.stop()
-        watched_dirs = self._watcher.directories()
-        if watched_dirs:
-            self._watcher.removePaths(watched_dirs)
-        watched_files = self._watcher.files()
-        if watched_files:
-            self._watcher.removePaths(watched_files)
+        for items in (self._watcher.directories(), self._watcher.files()):
+            if items:
+                self._watcher.removePaths(items)
 
     def set_checked_files(self, rel_paths: Sequence[str]) -> None:
-        """Zaškrtne zadané súbory v strome a ostatné odškrtne."""
         wanted = {p.strip().replace("\\", "/") for p in rel_paths}
         self.tree.blockSignals(True)
-        for rel_path, item in self._file_items.items():
-            item.setCheckState(0, Qt.CheckState.Checked if rel_path in wanted else Qt.CheckState.Unchecked)
+        for rel, item in self._file_items.items():
+            item.setCheckState(0, Qt.CheckState.Checked if rel in wanted else Qt.CheckState.Unchecked)
         self._sync_all_folders(self.tree.invisibleRootItem())
         self.tree.blockSignals(False)
         self.selection_changed.emit(self.checked_files())
 
     def clear_selection(self) -> None:
-        """Odškrtne všetky súbory v strome."""
         self.set_checked_files(())
 
     def checked_files(self) -> tuple[str, ...]:
-        """Vráti zoradenú n-ticu relatívnych ciest zaškrtnutých súborov."""
-        return tuple(
-            sorted(
-                rel_path
-                for rel_path, item in self._file_items.items()
-                if item.checkState(0) == Qt.CheckState.Checked
-            )
-        )
+        return tuple(sorted(rel for rel, item in self._file_items.items() if item.checkState(0) == Qt.CheckState.Checked))
 
     def apply_filter(self, query: str) -> None:
-        """Zobrazí len položky vyhovujúce textovému filtru a ich rodičovské priečinky."""
-        needle = query.strip().lower()
-        root = self.tree.invisibleRootItem()
+        needle, root = query.strip().lower(), self.tree.invisibleRootItem()
         for idx in range(root.childCount()):
             self._filter_branch(root.child(idx), needle)
 
-    def _get_or_create_folder(
-        self, folder: str, key: str, parent_item: QTreeWidgetItem | None, folder_nodes: dict[str, QTreeWidgetItem]
-    ) -> QTreeWidgetItem:
-        existing = folder_nodes.get(key)
-        if existing is not None:
-            return existing
-        node = QTreeWidgetItem([folder, "Priečinok", ""])
-        node.setFlags(node.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-        node.setCheckState(0, Qt.CheckState.Unchecked)
-        self.tree.addTopLevelItem(node) if parent_item is None else parent_item.addChild(node)
-        folder_nodes[key] = node
-        return node
-
-    def _insert_path(self, rel_path: str, folder_nodes: dict[str, QTreeWidgetItem]) -> None:
-        parts = [part for part in rel_path.split("/") if part]
+    def _insert_path(self, rel_path: str, folders: dict[str, QTreeWidgetItem]) -> None:
+        parts = [p for p in rel_path.split("/") if p]
         if not parts:
             return
-        parent_item: QTreeWidgetItem | None = None
+        parent: QTreeWidgetItem | None = None
         acc: list[str] = []
         for folder in parts[:-1]:
             acc.append(folder)
-            parent_item = self._get_or_create_folder(folder, "/".join(acc), parent_item, folder_nodes)
-        tokens = self._file_tokens.get(rel_path)
-        leaf = QTreeWidgetItem([parts[-1], _file_type_label(rel_path), _token_text(tokens)])
+            key = "/".join(acc)
+            if (node := folders.get(key)) is None:
+                node = QTreeWidgetItem([folder, "Priečinok", ""])
+                node.setFlags(node.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                node.setCheckState(0, Qt.CheckState.Unchecked)
+                node.setData(0, Qt.ItemDataRole.UserRole, key)
+                node.setData(0, Qt.ItemDataRole.UserRole + 1, True)
+                self.tree.addTopLevelItem(node) if parent is None else parent.addChild(node)
+                folders[key] = node
+            parent = node
+        tok = self._file_tokens.get(rel_path)
+        tok_text = f"{tok}" if tok is not None else "—"
+        leaf = QTreeWidgetItem([parts[-1], Path(rel_path).suffix.upper() or "Súbor", tok_text])
         leaf.setFlags(leaf.flags() | Qt.ItemFlag.ItemIsUserCheckable)
         leaf.setCheckState(0, Qt.CheckState.Unchecked)
         leaf.setData(0, Qt.ItemDataRole.UserRole, rel_path)
+        leaf.setData(0, Qt.ItemDataRole.UserRole + 1, False)
         leaf.setTextAlignment(2, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.tree.addTopLevelItem(leaf) if parent_item is None else parent_item.addChild(leaf)
+        self.tree.addTopLevelItem(leaf) if parent is None else parent.addChild(leaf)
         self._file_items[rel_path] = leaf
 
     def _refresh_item_tooltips(self) -> None:
-        for rel_path, item in self._file_items.items():
-            if not self._tooltips_enabled:
-                item.setToolTip(0, "")
-                continue
-            tokens = self._file_tokens.get(rel_path)
-            item.setToolTip(0, f"{rel_path} (~{tokens} tokenov)" if tokens is not None else rel_path)
+        for rel, item in self._file_items.items():
+            tok = self._file_tokens.get(rel)
+            item.setToolTip(0, (f"{rel} (~{tok} tokenov)" if tok is not None else rel) if self._tooltips_enabled else "")
 
     def _filter_branch(self, item: QTreeWidgetItem, needle: str) -> bool:
         if item.childCount() == 0:
-            rel_path = str(item.data(0, Qt.ItemDataRole.UserRole) or item.text(0)).lower()
-            visible = not needle or needle in rel_path
-            item.setHidden(not visible)
-            return visible
-        any_visible = any(self._filter_branch(item.child(idx), needle) for idx in range(item.childCount()))
-        item.setHidden(not any_visible)
-        if needle and any_visible:
+            vis = not needle or needle in str(item.data(0, Qt.ItemDataRole.UserRole) or item.text(0)).lower()
+            item.setHidden(not vis)
+            return vis
+        any_vis = any(self._filter_branch(item.child(i), needle) for i in range(item.childCount()))
+        item.setHidden(not any_vis)
+        if needle and any_vis:
             item.setExpanded(True)
-        return any_visible
+        return any_vis
 
-    def _set_subtree_check_state(self, item: QTreeWidgetItem, state: Qt.CheckState) -> None:
-        for idx in range(item.childCount()):
-            child = item.child(idx)
+    def _set_subtree(self, item: QTreeWidgetItem, state: Qt.CheckState) -> None:
+        for i in range(item.childCount()):
+            child = item.child(i)
             child.setCheckState(0, state)
             if child.childCount() > 0:
-                self._set_subtree_check_state(child, state)
+                self._set_subtree(child, state)
 
-    def _sync_parent_states(self, item: QTreeWidgetItem | None) -> None:
+    def _sync_parents(self, item: QTreeWidgetItem | None) -> None:
         while item is not None:
             states = {item.child(i).checkState(0) for i in range(item.childCount())}
-            if states == {Qt.CheckState.Checked}:
-                item.setCheckState(0, Qt.CheckState.Checked)
-            elif states == {Qt.CheckState.Unchecked}:
-                item.setCheckState(0, Qt.CheckState.Unchecked)
-            elif states:
-                item.setCheckState(0, Qt.CheckState.PartiallyChecked)
+            if states:
+                item.setCheckState(0, next(iter(states)) if len(states) == 1 else Qt.CheckState.PartiallyChecked)
             item = item.parent()
 
     def _sync_all_folders(self, parent: QTreeWidgetItem) -> Qt.CheckState:
         if parent.childCount() == 0:
             return parent.checkState(0)
         states = {self._sync_all_folders(parent.child(i)) for i in range(parent.childCount())}
-        state = (
-            Qt.CheckState.Checked
-            if states == {Qt.CheckState.Checked}
-            else (Qt.CheckState.Unchecked if states == {Qt.CheckState.Unchecked} else Qt.CheckState.PartiallyChecked)
-        )
+        state = next(iter(states)) if len(states) == 1 else Qt.CheckState.PartiallyChecked
         if parent is not self.tree.invisibleRootItem():
             parent.setCheckState(0, state)
         return state
+
+    def _show_context_menu(self, pos: QPoint) -> None:
+        item = self.tree.itemAt(pos)
+        if item is None:
+            return
+        self.tree.setCurrentItem(item)
+        rel_path = str(item.data(0, Qt.ItemDataRole.UserRole) or "").strip()
+        is_dir = bool(item.data(0, Qt.ItemDataRole.UserRole + 1)) or item.childCount() > 0
+        if not rel_path:
+            return
+        menu = QMenu(self.tree)
+        if not is_dir:
+            open_act = QAction(get_icon("folder_open"), "Otvoriť súbor", menu)
+            open_act.triggered.connect(lambda: self.open_file_requested.emit(rel_path))
+            menu.addAction(open_act)
+            menu.addSeparator()
+            self._add_file_blacklist_actions(menu, rel_path)
+        else:
+            folder_pat = f"{rel_path.strip('/').split('/')[-1]}/"
+            bl_dir_act = QAction(get_icon("cancel"), f"Pridať priečinok '{folder_pat}' do blacklistu", menu)
+            bl_dir_act.triggered.connect(lambda: self.blacklist_pattern_requested.emit(folder_pat))
+            menu.addAction(bl_dir_act)
+        menu.addSeparator()
+        del_lbl = "Odstrániť priečinok" if is_dir else "Odstrániť súbor"
+        del_act = QAction(get_icon("trash"), del_lbl, menu)
+        del_act.triggered.connect(lambda: self.delete_path_requested.emit(rel_path, is_dir))
+        menu.addAction(del_act)
+        menu.exec(self.tree.viewport().mapToGlobal(pos))
+
+    def _add_file_blacklist_actions(self, menu: QMenu, rel_path: str) -> None:
+        bl_file_act = QAction(get_icon("cancel"), "Pridať súbor do blacklistu", menu)
+        bl_file_act.triggered.connect(lambda: self.blacklist_pattern_requested.emit(rel_path))
+        menu.addAction(bl_file_act)
+        parts = rel_path.strip("/").split("/")
+        if len(parts) > 1:
+            folder_pat = f"{parts[-2]}/"
+            bl_dir_act = QAction(get_icon("cancel"), f"Pridať priečinok '{folder_pat}' do blacklistu", menu)
+            bl_dir_act.triggered.connect(lambda: self.blacklist_pattern_requested.emit(folder_pat))
+            menu.addAction(bl_dir_act)
+        if ext := Path(rel_path).suffix.lower():
+            ext_pat = f"*{ext}"
+            bl_ext_act = QAction(get_icon("cancel"), f"Pridať príponu '{ext_pat}' do blacklistu", menu)
+            bl_ext_act.triggered.connect(lambda: self.blacklist_pattern_requested.emit(ext_pat))
+            menu.addAction(bl_ext_act)
 
     def _on_item_changed(self, item: QTreeWidgetItem, column: int) -> None:
         if column != 0:
             return
         self.tree.blockSignals(True)
         if item.childCount() > 0 and item.checkState(0) != Qt.CheckState.PartiallyChecked:
-            self._set_subtree_check_state(item, item.checkState(0))
-        self._sync_parent_states(item.parent())
+            self._set_subtree(item, item.checkState(0))
+        self._sync_parents(item.parent())
         self.tree.blockSignals(False)
         self.selection_changed.emit(self.checked_files())

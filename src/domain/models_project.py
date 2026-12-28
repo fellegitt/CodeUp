@@ -26,6 +26,7 @@ from src.domain.constants import (
     SCHEMA_VERSION,
     SYSTEM_LOCKED_INSTRUCTIONS,
 )
+from src.domain.enums import InstructionScope, PlatformType, PromptTarget
 
 _HEX_DIGITS = frozenset("0123456789ABCDEF")
 
@@ -58,7 +59,6 @@ def resolve_project_accent(raw_color: str | None, seed: str = "") -> str:
     if normalized is not None:
         return normalized
     return deterministic_project_accent(seed)
-from src.domain.enums import InstructionScope, PlatformType, PromptTarget
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,6 +267,51 @@ def build_ai_target_profile(
 
 
 @dataclass(frozen=True, slots=True)
+class UiPreferences:
+    """Perzistentné nastavenia hlavného okna (vybraný AI model, checkboxy, stav panelov)."""
+
+    prompt_target: str = PromptTarget.GEMINI.value
+    copy_as_text: bool = False
+    right_sidebar_expanded: bool = False
+    active_nav_index: int = 0
+    main_splitter_sizes: tuple[int, ...] = ()
+    center_splitter_sizes: tuple[int, ...] = ()
+
+    def __post_init__(self) -> None:
+        valid_targets = {t.value for t in PromptTarget}
+        if self.prompt_target not in valid_targets:
+            object.__setattr__(self, "prompt_target", PromptTarget.GEMINI.value)
+        object.__setattr__(self, "active_nav_index", max(0, min(2, int(self.active_nav_index))))
+
+
+@dataclass(frozen=True, slots=True)
+class AppearanceConfig:
+    """Globálne nastavenie tmavého vzhľadu aplikácie (nezávislé od projektu)."""
+
+    accent_color: str = DEFAULT_PROJECT_ACCENT
+    surface_tint: str = "neutral"
+    ui_font_size: int = 13
+    editor_font_family: str = "Cascadia Code"
+    editor_font_size: int = 13
+    border_radius: int = 4
+    density: str = "normal"
+    title_bar_tint: bool = False
+
+    def __post_init__(self) -> None:
+        resolved = normalize_hex_color(self.accent_color) or DEFAULT_PROJECT_ACCENT
+        object.__setattr__(self, "accent_color", resolved)
+        if self.surface_tint not in ("neutral", "subtle", "tinted"):
+            object.__setattr__(self, "surface_tint", "neutral")
+        object.__setattr__(self, "ui_font_size", max(11, min(16, int(self.ui_font_size))))
+        font = self.editor_font_family.strip() or "Cascadia Code"
+        object.__setattr__(self, "editor_font_family", font)
+        object.__setattr__(self, "editor_font_size", max(10, min(20, int(self.editor_font_size))))
+        object.__setattr__(self, "border_radius", max(0, min(10, int(self.border_radius))))
+        if self.density not in ("compact", "normal", "comfortable"):
+            object.__setattr__(self, "density", "normal")
+
+
+@dataclass(frozen=True, slots=True)
 class GlobalConfig:
     # Globálna konfigurácia používateľa (global_config.json) pre všetky projekty.
     global_manifest: str = DEFAULT_GLOBAL_MANIFEST_EN
@@ -276,11 +321,17 @@ class GlobalConfig:
     show_tooltips: bool = True
     paste_delay_ms: int = DEFAULT_PASTE_DELAY_MS
     blacklist_patterns: tuple[str, ...] = DEFAULT_GLOBAL_BLACKLIST
+    appearance: AppearanceConfig = field(default_factory=AppearanceConfig)
+    ui_prefs: UiPreferences = field(default_factory=UiPreferences)
+    github_token: str = ""
+    github_auto_publish_enabled: bool = False
+    github_auto_publish_interval_sec: int = 300
     schema_version: int = SCHEMA_VERSION
 
     def __post_init__(self) -> None:
         if self.paste_delay_ms < 0:
             raise ValueError("paste_delay_ms nesmie byť záporné číslo.")
+        object.__setattr__(self, "github_auto_publish_interval_sec", max(30, min(86400, int(self.github_auto_publish_interval_sec))))
 
 
 def resolve_effective_limits(global_cfg: GlobalConfig, overrides: ProjectOverrides) -> ContextLimits:

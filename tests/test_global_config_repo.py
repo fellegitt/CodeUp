@@ -5,10 +5,12 @@ from pathlib import Path
 
 from src.domain.constants import DEFAULT_GLOBAL_BLACKLIST, DEFAULT_PASTE_DELAY_MS
 from src.domain.models_project import (
+    AppearanceConfig,
     GlobalConfig,
     InstructionSection,
     ProjectOverrides,
     ProjectProfile,
+    UiPreferences,
     format_enabled_sections,
     resolve_effective_blacklist,
     resolve_effective_limits,
@@ -39,12 +41,30 @@ def test_global_config_defaults_and_roundtrip(tmp_path: Path) -> None:
         ),
         show_tooltips=False,
         paste_delay_ms=2500,
+        appearance=AppearanceConfig(
+            accent_color="#5AA438",
+            surface_tint="neutral",
+            ui_font_size=14,
+            editor_font_family="Consolas",
+            editor_font_size=12,
+            border_radius=6,
+            density="comfortable",
+            title_bar_tint=True,
+        ),
+        ui_prefs=UiPreferences(
+            prompt_target="ai_studio",
+            copy_as_text=True,
+            right_sidebar_expanded=True,
+            active_nav_index=1,
+        ),
     )
     assert repo.save(custom).is_ok
     reloaded = repo.load().unwrap()
     assert reloaded.global_manifest == "Keep UX ultra simple."
     assert reloaded.show_tooltips is False
     assert reloaded.paste_delay_ms == 2500
+    assert reloaded.appearance == custom.appearance
+    assert reloaded.ui_prefs == custom.ui_prefs
     assert reloaded.global_sections[0].id == UNIVERSAL_RULES_SECTION_ID
     assert reloaded.global_sections[1].id == "extra"
 

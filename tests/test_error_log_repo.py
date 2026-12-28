@@ -64,6 +64,13 @@ def test_error_log_repo_ingest_faulthandler_dump(tmp_path: Path) -> None:
     assert not repo.crash_dump_path.exists()
     assert len(repo.load_entries().unwrap()) == 1
 
+    # Benígny Win32 COM SEH výpis 0x8001010d sa ignoruje a nezamoruje errors.json
+    repo.crash_dump_path.write_text("Windows fatal exception: code 0x8001010d\nline 2\n", encoding="utf-8")
+    ignored = repo.ingest_faulthandler_dump()
+    assert ignored.is_ok and ignored.unwrap() is None
+    assert not repo.crash_dump_path.exists()
+    assert len(repo.load_entries().unwrap()) == 1
+
 
 def test_error_log_repo_snapshot_and_clear_resolved_hashes(tmp_path: Path) -> None:
     repo = ErrorLogRepository(tmp_path)
@@ -88,13 +95,14 @@ def test_pack_workflow_prioritizes_runtime_errors(tmp_path: Path) -> None:
     error_repo = ErrorLogRepository(tmp_path)
     err = error_repo.record_error("sys.excepthook", "AttributeError", "StoredProjectConfig nemá profile").unwrap()
 
+    from src.domain.models_project import ProjectProfile
+
     written_texts: list[str] = []
-    fake_profile = SimpleNamespace(project_manifest="", project_sections=())
+    fake_profile = ProjectProfile(name="Demo", root_path=str(tmp_path))
     wf = PackWorkflow(
         config_repo=SimpleNamespace(load_config=lambda: Result.ok(SimpleNamespace(profile=fake_profile))),
         map_repo=SimpleNamespace(load_map=lambda: Result.ok("root/\n src/\n")),
         rules_repo=SimpleNamespace(),
-        wip_repo=SimpleNamespace(),
         fs_repo=SimpleNamespace(
             list_screenshots=lambda: Result.ok(()),
             read_file=lambda _p: Result.fail("nenájdené", "NOT_FOUND"),

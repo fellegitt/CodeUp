@@ -1,13 +1,14 @@
 from __future__ import annotations
-#FP: [V3|ui:C] | Generátor minimalistických SVG ikon v štýle coDev a farebných guličiek projektov.
-#FD: id=ui.theme.icons | triggers=get_icon,get_switch_icon,get_color_dot_icon | inputs=icon_name,color,accent_color,hex_color,size | outputs=QIcon
+#FP: [V3|ui:C] | Generátor minimalistických SVG ikon, farebných guličiek a jednotných icon-only tlačidiel.
+#FD: id=ui.theme.icons | triggers=get_icon,get_switch_icon,get_color_dot_icon,make_icon_button | inputs=icon_name,color,accent_color,size | outputs=QIcon,QToolButton
 
 from pathlib import Path
 from typing import Final
 
-from PySide6.QtCore import QByteArray, Qt
+from PySide6.QtCore import QByteArray, QSize, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import QToolButton, QWidget
 
 from src.domain.constants import DEFAULT_PROJECT_ACCENT
 from src.domain.models_project import normalize_hex_color
@@ -51,71 +52,40 @@ _SVG_PATHS: Final[dict[str, str]] = {
     "switch_on": '<path d="M5 4h6a4 4 0 0 1 0 8H5a4 4 0 0 1 0-8zm6 6.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z"/>',
     "switch_off": '<path d="M5 4h6a4 4 0 0 1 0 8H5a4 4 0 0 1 0-8zm0 1a3 3 0 0 0 0 6h6a3 3 0 0 0 0-6H5zm0 5a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/>',
     "sidebar_right": '<path d="M2 2h12v12H2V2zm1 1v10h6.5V3H3zm7.5 0v10H13V3h-2.5z"/>',
+    "arrow_up": '<path d="M8 3l4.5 4.5-.7.7L8.5 4.9V13h-1V4.9L4.2 8.2l-.7-.7L8 3z"/>',
+    "arrow_down": '<path d="M8 13l-4.5-4.5.7-.7 3.3 3.3V3h1v8.1l3.3-3.3.7.7L8 13z"/>',
+    "about": '<path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1zm0 13a6 6 0 1 1 0-12 6 6 0 0 1 0 12zm-.6-7h1.2v4.5H7.4V7zm0-2.5h1.2v1.3H7.4V4.5z"/>',
+    "exclamation": '<path d="M7.2 2h1.6v8H7.2V2zm0 9.6h1.6V13.4H7.2v-1.8z"/>',
 }
 
 SWITCH_OFF_COLOR: Final[str] = "#858585"
-
-_ACCENT_ICON_NAMES: Final[frozenset[str]] = frozenset(
-    {
-        "prompt",
-        "refresh",
-        "overview",
-        "pack",
-        "copy",
-        "reset",
-        "search",
-        "browser",
-        "sidebar_right",
-    }
-)
+_ACCENT_ICON_NAMES: Final[frozenset[str]] = frozenset({
+    "prompt", "refresh", "overview", "pack", "copy", "reset", "search", "browser", "sidebar_right",
+})
 
 ICON_COLORS: Final[dict[str, str]] = {
-    "prompt": DEFAULT_PROJECT_ACCENT,
-    "wip": "#5AA438",
-    "questionnaire": "#9E2EC4",
-    "folder_open": "#F08A17",
-    "new_project": "#5AA438",
-    "refresh": DEFAULT_PROJECT_ACCENT,
-    "rules": "#9E2EC4",
-    "overview": DEFAULT_PROJECT_ACCENT,
-    "test_run": "#4EC9B0",
-    "play": "#5AA438",
-    "settings": "#B8BEC8",
-    "book": "#4EC9B0",
-    "pack": DEFAULT_PROJECT_ACCENT,
-    "copy": DEFAULT_PROJECT_ACCENT,
-    "audit": "#EC5E1A",
-    "apply": "#5AA438",
-    "undo": "#E53924",
-    "fix": "#F4B41A",
-    "close": "#F48771",
-    "add": "#5AA438",
-    "priority": "#F4B41A",
-    "trash": "#E53924",
-    "clear": "#EC5E1A",
-    "check": "#5AA438",
-    "git": "#EC5E1A",
-    "reset": DEFAULT_PROJECT_ACCENT,
-    "cancel": "#E53924",
-    "lock": "#F4B41A",
-    "search": DEFAULT_PROJECT_ACCENT,
-    "save": "#4EC9B0",
-    "browser": DEFAULT_PROJECT_ACCENT,
-    "sidebar_right": DEFAULT_PROJECT_ACCENT,
+    "prompt": DEFAULT_PROJECT_ACCENT, "wip": "#5AA438", "questionnaire": "#9E2EC4",
+    "folder_open": "#F08A17", "new_project": "#5AA438", "refresh": DEFAULT_PROJECT_ACCENT,
+    "rules": "#9E2EC4", "overview": DEFAULT_PROJECT_ACCENT, "test_run": "#4EC9B0",
+    "play": "#5AA438", "settings": "#B8BEC8", "book": "#4EC9B0", "pack": DEFAULT_PROJECT_ACCENT,
+    "copy": DEFAULT_PROJECT_ACCENT, "audit": "#EC5E1A", "apply": "#5AA438", "undo": "#E53924",
+    "fix": "#F4B41A", "close": "#F48771", "add": "#5AA438", "priority": "#F4B41A",
+    "trash": "#E53924", "clear": "#EC5E1A", "check": "#5AA438", "git": "#EC5E1A",
+    "reset": DEFAULT_PROJECT_ACCENT, "cancel": "#E53924", "lock": "#F4B41A",
+    "search": DEFAULT_PROJECT_ACCENT, "save": "#4EC9B0", "browser": DEFAULT_PROJECT_ACCENT,
+    "sidebar_right": DEFAULT_PROJECT_ACCENT, "arrow_up": "#9AA4B2", "arrow_down": "#9AA4B2",
+    "exclamation": "#F4B41A",
 }
 
 
 def resolve_icon_color(name: str, accent_color: str | None = None) -> str:
-    """Vyberie výslednú farbu ikony s rešpektovaním aktívneho akcentu projektu."""
-    if name in _ACCENT_ICON_NAMES:
-        normalized = normalize_hex_color(accent_color)
-        if normalized is not None:
-            return normalized
+    if name in _ACCENT_ICON_NAMES and (norm := normalize_hex_color(accent_color)) is not None:
+        return norm
     return ICON_COLORS.get(name, "#E2E5E9")
 
 
 def _render_svg_icon(svg: str, size: int) -> QIcon:
-    renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
+    renderer = QSvgRenderer(QByteArray(svg.encode()))
     pixmap = QPixmap(size, size)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
@@ -124,44 +94,44 @@ def _render_svg_icon(svg: str, size: int) -> QIcon:
     return QIcon(pixmap)
 
 
-def get_icon(
-    name: str,
-    color: str | None = None,
-    size: int = 20,
-    accent_color: str | None = None,
-) -> QIcon:
+def get_icon(name: str, color: str | None = None, size: int = 16, accent_color: str | None = None) -> QIcon:
     """Načíta SVG ikonu z src/gui/icons (s fallbackom) a vykreslí ju v cieľovej farbe."""
-    resolved_color = color if color is not None else resolve_icon_color(name, accent_color)
+    resolved = color if color is not None else resolve_icon_color(name, accent_color)
     svg_file = _ICONS_DIR / f"{name}.svg"
     if svg_file.is_file():
-        raw_svg = svg_file.read_text(encoding="utf-8").replace("currentColor", resolved_color)
-        return _render_svg_icon(raw_svg, size)
+        return _render_svg_icon(svg_file.read_text(encoding="utf-8").replace("currentColor", resolved), size)
     body = _SVG_PATHS.get(name, _SVG_PATHS["overview"])
-    svg = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="{resolved_color}">'
-        f"{body}</svg>"
-    )
-    return _render_svg_icon(svg, size)
+    return _render_svg_icon(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="{resolved}">{body}</svg>', size)
 
 
-def get_switch_icon(
-    checked: bool,
-    active_color: str = DEFAULT_PROJECT_ACCENT,
-    size: int = 24,
-) -> QIcon:
-    """Vykreslí prepínaciu ikonu (vo vypnutom stave vždy sivú)."""
-    if checked:
-        resolved = normalize_hex_color(active_color) or DEFAULT_PROJECT_ACCENT
-        return get_icon("switch_on", color=resolved, size=size)
-    return get_icon("switch_off", color=SWITCH_OFF_COLOR, size=size)
+def get_switch_icon(checked: bool, active_color: str = DEFAULT_PROJECT_ACCENT, size: int = 24) -> QIcon:
+    color = (normalize_hex_color(active_color) or DEFAULT_PROJECT_ACCENT) if checked else SWITCH_OFF_COLOR
+    return get_icon("switch_on" if checked else "switch_off", color=color, size=size)
 
 
 def get_color_dot_icon(hex_color: str, size: int = 12) -> QIcon:
-    """Vykreslí kruhovú farebnú guličku projektu (QIcon) pre zadanú hex farbu."""
     resolved = normalize_hex_color(hex_color) or DEFAULT_PROJECT_ACCENT
-    svg = (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">'
-        f'<circle cx="8" cy="8" r="6" fill="{resolved}" stroke="rgba(255,255,255,0.22)" stroke-width="0.9"/>'
-        "</svg>"
-    )
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="{resolved}" stroke="rgba(255,255,255,0.22)" stroke-width="0.9"/></svg>'
     return _render_svg_icon(svg, size)
+
+
+def make_icon_button(
+    parent: QWidget,
+    icon_name: str,
+    *,
+    obj_name: str = "iconActionBtn",
+    icon_color: str | None = None,
+    accent_color: str | None = None,
+    icon_size: int = 16,
+    checkable: bool = False,
+) -> QToolButton:
+    """Vytvorí moderné icon-only QToolButton bez textu (čisté UI podľa Coding Rules)."""
+    btn = QToolButton(parent)
+    btn.setObjectName(obj_name)
+    btn.setIcon(get_icon(icon_name, color=icon_color, size=icon_size, accent_color=accent_color))
+    btn.setIconSize(QSize(icon_size, icon_size))
+    btn.setAutoRaise(True)
+    btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+    btn.setCheckable(checkable)
+    btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    return btn

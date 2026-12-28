@@ -23,6 +23,7 @@ from src.gui.theme.app_icon import load_app_icon, set_windows_app_id
 from src.gui.theme.stylesheet import apply_theme
 from src.repositories.app_state_repo import AppStateRepository
 from src.repositories.error_log_repo import ErrorLogRepository
+from src.repositories.global_config_repo import GlobalConfigRepository
 
 _LOG = logging.getLogger(__name__)
 
@@ -169,7 +170,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if app is None:
         app = QApplication(args)
     if isinstance(app, QApplication):
-        apply_theme(app)
+        g_res = GlobalConfigRepository().load()
+        apply_theme(app, appearance=g_res.unwrap().appearance if g_res.is_ok else None)
         app.setWindowIcon(load_app_icon())
 
     target_root = _resolve_startup_root(args)

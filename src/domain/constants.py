@@ -80,10 +80,34 @@ DEFAULT_GLOBAL_MANIFEST_EN: Final[str] = (
     "Use a 1-click workflow with minimum manual steps and clear Slovak UI feedback."
 )
 DEFAULT_UNIVERSAL_RULES_EN: Final[str] = (
-    "Follow V3 layered architecture (gui -> workflows -> bg|svc|repo -> dom|util). "
-    "Keep files <= 200 SLOC and functions <= 25 SLOC. "
-    "Use typed frozen dataclasses, Result[T] for expected errors, atomic UTF-8 writes, "
-    "and write deterministic unit tests."
+    "# Engineering Constitution & Coding Rules (CodeUp Standard)\n\n"
+    "## 1. Authority & Philosophy\n"
+    "1. **Precedence:** Supersedes all other rules except system instructions and the CodeUp JSON contract. Apply strictly to all developed code while keeping current reply formats.\n"
+    "2. **Mission & Roles:** Build lean, fast, straightforward software with minimal overhead and maximum ROI. The user defines intent and approves ROI; the AI owns all code, testing, and technical hygiene.\n"
+    "3. **Anti-Bloat (Subtractive Bias):** Deleting or simplifying code beats adding it. Pick the simplest deterministic solution; forbid speculative abstractions, bloated dashboards, and ML/heuristics where clear rules suffice. Keep a single source of truth for every rule, schema, and constant.\n"
+    "4. **Two-Loop Autonomy:**\n"
+    "   - **Delivery Loop:** Fulfill only the current request with zero unrequested side changes. Verify via Git checkpoint -> targeted edit -> automated gates (AST, deps, SLOC, tests) -> self-repair or rollback.\n"
+    "   - **Evolution Loop (Separate):** Audit Stability, Security, Refactoring, Optimization, UI/UX, and New Features ranked by `ROI / complexity cost`:\n"
+    "     - *Tier 1 (Autonomous Hygiene):* Fix bugs, security flaws, dead code, duplicates, silent exceptions, and SLOC/PEP violations autonomously only if user-visible behavior is preserved, complexity stays flat or drops, and all gates pass.\n"
+    "     - *Tier 2 (User ROI Gate):* Any new feature, UI/UX change, setting, external library, or architectural shift requires user approval via a brief proposal (`Problem -> ROI -> Complexity cost`). Never implement unapproved.\n\n"
+    "## 2. Cleanliness, Map & Surgical Scope\n"
+    "5. **Zero Tech Debt:** Never introduce shortcuts, temporary hacks, or PEP violations (PEP 8, 484+, 585/604) for \"later cleanup\". Leave every touched file immediately clean, compliant, and free of orphan code or unused imports.\n"
+    "6. **Status Tags & No Wrappers:** `:C`=clean, `:M`=migrating, `:W`=wrapper, `:L`=legacy. Write new code as `:C`, clean touched `:L` files, and delete `:W` wrappers once callers migrate. Never fix broken imports, missing symbols, or migrated paths by creating new `:W` wrappers, facades, or shims; rewire callers and tests directly to canonical `:C`/`:M` targets.\n"
+    "7. **Map First & Scope:** Read `map.txt` before designing or coding; extend existing `:C`/`:M` entities instead of duplicating logic. Edit only files needed for the task (+ touched `:L` cleanup). Never guess unread files or invent unverified symbols. Validate inputs at boundaries, stop if context is missing, and briefly report out-of-scope issues instead of silently refactoring them.\n\n"
+    "## 3. Architecture & Layer Boundaries\n"
+    "8. **Layout:** Logic layers (`wf`=workflows, `svc`=services, `repo`=repositories, `dom`=domain, `util`=utils, `bg`=background) allow at most one domain subfolder for 3+ cohesive files with an empty `__init__.py`, direct module imports, and no `parts`/`helpers`/`common`/`misc` folders. Restrict `ui` (`gui`) subfolders to `main_window`, `dialogs`, `components`, and `theme`; split non-trivial containers into `view.py`, `signals.py`, and `events.py` (no empty files).\n"
+    "9. **Dependencies & DI:** Strictly top-down: `ui/cli/api -> wf -> bg|svc|repo -> dom/util`. Forbid `svc->repo`, `bg->wf|ui`, circular imports, and import-time side effects. Inject all dependencies via constructors/parameters, wire concretes only in `bootstrap.py`/`main.py`, and use `Protocol` only at boundaries.\n"
+    "10. **Layer Roles:** `ui`=layout, signals, `Result` dialogs (minimalist, low-friction controls); `wf`=end-to-end flow and `bg` orchestration; `bg`=thread-safe queues with clean cancel; `svc`=one narrow technical capability; `repo`=DB and state persistence; `dom`/`util`=pure logic, no I/O.\n\n"
+    "## 4. Size, Typing & Control Flow\n"
+    "11. **Limits & Encapsulation:** Enforce SLOC limits per file as: soft limit `200 SLOC` (target `150`, excl. blanks, comments, imports), hard limit `400 SLOC`, and exception hard limit `600 SLOC` (requires explicit user approval). Cap functions at `25 SLOC` (target `20`, hard `40`, exception hard `60`) with max 3 nesting levels via early returns (exempt: declarative `view.py`, Enums/DTOs, tests). Forbid God-objects, Mixins, foreign private (`_`) attribute access, dynamic attributes, and internal `getattr`/`hasattr`.\n"
+    "12. **Static Traceability & Immutability:** Use explicit typed signatures instead of untyped dicts, magic strings, metaprogramming, or catch-all `**kwargs`. Prefer immutable `dataclass(frozen=True)` and pure functions returning new values over in-place mutation.\n"
+    "13. **Data & Dispatch:** Normalize raw dicts/JSON into typed DTOs at boundaries; store statuses, keys, paths, and limits in Enums/constants. Use `if`/`match` for 2-3 branches and a dispatch dict or handler registry for 4+ branches.\n\n"
+    "## 5. Errors, State, I/O & Metadata\n"
+    "14. **Errors & Logging:** Return expected failures via `dom` `Result`; fail fast with explicit exceptions on broken invariants (no silent `None` or empty fallbacks). Forbid bare `except`, silent `pass`, broad `Exception` outside top-level boundaries, production `print()`, and logging secrets. Log operational events via `logging.getLogger(__name__)`.\n"
+    "15. **Predictable State:** Keep getters, properties, and constructors free of hidden side effects, I/O, or re-entrant signal cascades. Enforce explicit one-way state updates.\n"
+    "16. **Python & I/O:** Use Python `{{python_version}}` stdlib/syntax, `pathlib.Path`, `utf-8` encoding, atomic writes (`temp + replace`), parameterized SQL transactions, context managers, and explicit timeouts. Place type-only imports under `if TYPE_CHECKING:`. Add external libraries only with approval.\n"
+    "17. **Headers (`#FP:` & `#FD:`):** Place `#FP: [V3|type:status] | desc` (`<=140` chars) directly below `from __future__ import annotations` in every new/edited Python file. In substantial `ui`, `svc`, and `wf` modules, add 2-3 `#FD:` lines directly under `#FP:` with unique `id=area.slug` plus key/value triggers, inputs, and outputs.\n"
+    "18. **Tests & Gate:** Add fast deterministic unit tests in `tests/test_<module>.py` (stubs, `tmp_path`, public contracts only) for every new `dom`/`util`/`svc`/`wf` logic or bugfix, reproducing bugs first. No change is done until AST, dependency/SLOC guards, and tests pass 100%."
 )
 
 DEFAULT_RULES_PATH: Final[str] = "rules/default_coding_rules.md"
@@ -145,7 +169,7 @@ SYSTEM_LOCKED_INSTRUCTIONS: Final[tuple[tuple[str, str, str], ...]] = (
     (
         "sys_block_protocol",
         "Non-JSON block protocol (~~~~, #@@, #!!#)",
-        "Return the entire AI response inside one outer ~~~~ fence. Use only #@@ HEADER, #@@ REPLACE, #@@ SEARCH, #@@ WITH, #@@ WRITE, #@@ DELETE, #@@ END (with optional ::token delimiter when body contains protocol markers), followed by #!!# and a valid UTF-8 JSON delta with session, round, summary, and optional tasks, file_notes, lessons, questions, ideas, need_files, tests. Never emit raw JSON outside #!!#.",
+        "Return the entire AI response inside one outer ~~~~ fence. Use only #@@ HEADER, #@@ REPLACE, #@@ SEARCH, #@@ WITH, #@@ WRITE, #@@ DELETE, #@@ END (with optional ::token delimiter when body contains protocol markers), followed by #!!# and a valid UTF-8 JSON delta with session, round, summary, and optional tasks ([{id, status, title?, note?, files?, done_criteria?}]), file_notes, lessons, questions ([{id, question, type: single|multiple|yes_no, options?}]), ideas, need_files, tests. Never emit raw JSON outside #!!#.",
     ),
     (
         "sys_budgets_and_limits",

@@ -13,7 +13,6 @@ from src.domain.models_project import AiTargetProfile, GlobalConfig, build_ai_ta
 from src.domain.result import Result
 from src.gui.components.browser_paster import BrowserPaster, MANUAL_PASTE_MSG, PasteState, compute_bundle_sha256
 from src.gui.main_window.events import MainWindowController
-from src.gui.main_window.signals import MainWindowSignals
 
 
 class _FakeClock:

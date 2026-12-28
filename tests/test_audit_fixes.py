@@ -72,8 +72,8 @@ def test_icons_copy_exists_and_settings_sections_uses_add_icon() -> None:
     assert not copy_icon.isNull()
 
     src_text = Path("src/gui/dialogs/settings_sections.py").read_text(encoding="utf-8")
-    assert 'get_icon("plus")' not in src_text
-    assert 'get_icon("add")' in src_text
+    assert '"plus"' not in src_text
+    assert '"add"' in src_text
 
 
 def test_settings_project_tab_preserves_command_timeout_sec() -> None:
@@ -244,7 +244,15 @@ def test_main_window_controller_budget_timer_signal_and_turn_review(
             self.file_tree.checked_files.return_value = ["a.py"]
             self.auto_mode_btn = MagicMock()
             self.copy_as_text_check = MagicMock()
+            self.prompt_target_combo = MagicMock()
+            self.right_sidebar = MagicMock()
+            self.nav_group = MagicMock()
+            self.splitter = MagicMock()
+            self.center_splitter = MagicMock()
             self.test_output_edit = MagicMock()
+            self.wip_panel = MagicMock()
+            self.tests_panel = MagicMock()
+            self.switch_to_tests_tab = MagicMock()
             self.set_status_text = MagicMock()
             self.set_undo_count = MagicMock()
             self.set_wip_badge = MagicMock()
@@ -319,6 +327,7 @@ def test_main_window_controller_budget_timer_signal_and_turn_review(
         error_output="",
         wip_state=WipEngineState(),
         tests_passed=True,
+        test_results=(),
         test_file_warnings=(),
         repeated_error_detected=False,
         repeated_error_hash="",
@@ -362,7 +371,6 @@ def test_pack_workflow_prepare_wip_state_initializes_session_without_double_incr
         config_repo=SimpleNamespace(),
         map_repo=SimpleNamespace(),
         rules_repo=SimpleNamespace(),
-        wip_repo=SimpleNamespace(),
         fs_repo=SimpleNamespace(),
         project_root=tmp_path,
         wip_state_repo=wip_repo,
@@ -394,7 +402,6 @@ def test_pack_workflow_collect_candidates_validates_paths_and_os_error(
         config_repo=SimpleNamespace(),
         map_repo=SimpleNamespace(),
         rules_repo=SimpleNamespace(),
-        wip_repo=SimpleNamespace(),
         fs_repo=SimpleNamespace(),
         project_root=tmp_path,
     )
@@ -442,7 +449,6 @@ def test_pack_workflow_filters_existing_attached_binary_files(tmp_path: Path) ->
         config_repo=SimpleNamespace(),
         map_repo=SimpleNamespace(),
         rules_repo=SimpleNamespace(),
-        wip_repo=SimpleNamespace(),
         fs_repo=SimpleNamespace(),
         project_root=tmp_path,
     )
@@ -461,13 +467,13 @@ def test_project_workflow_regenerate_map_applies_effective_blacklist(
 
     (tmp_path / "src").mkdir(parents=True)
     (tmp_path / "src" / "keep.py").write_text("a = 1\n", encoding="utf-8")
-    (tmp_path / "src" / "glob_skip.tmp").write_text("b = 2\n", encoding="utf-8")
+    (tmp_path / "src" / "glob_skip.gen.py").write_text("b = 2\n", encoding="utf-8")
     (tmp_path / "src" / "proj_skip.py").write_text("c = 3\n", encoding="utf-8")
     (tmp_path / "src" / "ext_skip.log").write_text("d = 4\n", encoding="utf-8")
 
     global_cfg_path = tmp_path / "global_config.json"
     g_repo = GlobalConfigRepository(config_path=global_cfg_path)
-    assert g_repo.save(GlobalConfig(blacklist_patterns=("*.tmp",))).is_ok
+    assert g_repo.save(GlobalConfig(blacklist_patterns=("*.gen.py",))).is_ok
 
     profile = ProjectProfile(
         name="Demo",
@@ -499,7 +505,7 @@ def test_project_workflow_regenerate_map_applies_effective_blacklist(
     assert res_global.is_ok
     map_text = res_global.unwrap().map_text
     assert "keep.py" in map_text
-    assert "glob_skip.tmp" not in map_text
+    assert "glob_skip.gen.py" not in map_text
     assert "proj_skip.py" not in map_text
     assert "ext_skip.log" not in map_text
 
@@ -515,6 +521,6 @@ def test_project_workflow_regenerate_map_applies_effective_blacklist(
     assert res_override.is_ok
     map_override = res_override.unwrap().map_text
     assert "keep.py" in map_override
-    assert "glob_skip.tmp" in map_override
+    assert "glob_skip.gen.py" in map_override
     assert "ext_skip.log" not in map_override
     assert "proj_skip.py" not in map_override

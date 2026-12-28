@@ -2,12 +2,13 @@ from __future__ import annotations
 #FP: [V3|test:C] | Deterministické unit testy štruktúrovaného JSON logovania interakcie AI a programu.
 
 import json
+import logging
 from pathlib import Path
 
 import pytest
 
 from src.domain.models_project import CommandConfig, ProjectProfile
-from src.domain.models_wip import WipEngineState, WipState
+from src.domain.models_wip import WipEngineState
 from src.domain.result import Result
 from src.repositories.ai_interaction_repo import (
     AiInteractionPhase,
@@ -15,6 +16,8 @@ from src.repositories.ai_interaction_repo import (
     AiInteractionRepository,
     AiInteractionStatus,
     AttachedFileMeta,
+    build_interaction_record,
+    log_ai_interaction,
     utc_now_iso,
 )
 from src.bootstrap import build_app_container
@@ -76,14 +79,6 @@ class _RulesRepoStub:
 
     def reset_to_default(self) -> Result[str]:
         return Result.ok("Rule 1")
-
-
-class _WipRepoStub:
-    def load(self) -> Result[WipState]:
-        return Result.ok(WipState())
-
-    def save(self, state: WipState) -> Result[Path]:
-        return Result.ok(Path(".codeup/wip.json"))
 
 
 class _ProjectFsRepoStub:
@@ -185,7 +180,6 @@ def test_pack_workflow_logs_metadata_without_file_contents(tmp_path: Path) -> No
         config_repo=_ConfigRepoStub(),
         map_repo=_MapRepoStub(),
         rules_repo=_RulesRepoStub(),
-        wip_repo=_WipRepoStub(),
         fs_repo=_ProjectFsRepoStub(tmp_path),
         project_root=tmp_path,
         wip_state_repo=WipStateRepository(tmp_path),
@@ -281,8 +275,8 @@ def test_verify_workflow_logs_verification_phase(tmp_path: Path) -> None:
         project_root=tmp_path,
         config_repo=_ConfigRepoStub(),
         map_repo=_MapRepoStub(),
-        wip_repo=_WipRepoStub(),
         run_commands=_pass_runner,
+        wip_state_repo=WipStateRepository(tmp_path),
         interaction_repo=interaction_repo,
     )
     res_ok = wf_ok.verify(["tests/test_a.py"])
@@ -295,8 +289,8 @@ def test_verify_workflow_logs_verification_phase(tmp_path: Path) -> None:
         project_root=tmp_path,
         config_repo=_ConfigRepoStub(),
         map_repo=_MapRepoStub(),
-        wip_repo=_WipRepoStub(),
         run_commands=_fail_runner,
+        wip_state_repo=WipStateRepository(tmp_path),
         interaction_repo=interaction_repo,
     )
     res_fail = wf_fail.verify(["tests/test_a.py"])
@@ -343,6 +337,9 @@ class _ClipboardScannerStub:
         self.contract_detected = _SignalStub()
 
     def register_outgoing_hash(self, text: str) -> None:
+        return None
+
+    def register_outgoing_text(self, text: str) -> None:
         return None
 
     def mark_processed(self, text: str) -> None:
@@ -441,3 +438,70 @@ def test_events_controller_logs_send_and_receive_phases(tmp_path: Path, monkeypa
     finally:
         controller.shutdown()
         view.close()
+
+
+def test_build_interaction_record_defaults_rounding_and_metadata(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("src.repositories.ai_interaction_repo.utc_now_iso", lambda: "2026-01-02T03:04:05+00:00")
+    rec_default = build_interaction_record(
+        phase=AiInteractionPhase.VERIFICATION,
+        run_id="verify",
+        round_number=2,
+        status=AiInteractionStatus.OK,
+        duration_ms=12.3456,
+        metadata={"mode": "standard", "commands": 3},
+    )
+    assert rec_default.timestamp == "2026-01-02T03:04:05+00:00"
+    assert rec_default.duration_ms == 12.35
+    assert rec_default.metadata == (("mode", "standard"), ("commands", 3))
+
+    rec_explicit = build_interaction_record(
+        phase=AiInteractionPhase.PROMPT_BUILD,
+        timestamp="2026-05-06T00:00:00+00:00",
+        attached_files=[AttachedFileMeta(rel_path="src/a.py", size_bytes=10)],
+        metadata=(("source", "manual"),),
+    )
+    assert rec_explicit.timestamp == "2026-05-06T00:00:00+00:00"
+    assert rec_explicit.attached_files == (AttachedFileMeta(rel_path="src/a.py", size_bytes=10),)
+    assert rec_explicit.metadata == (("source", "manual"),)
+
+
+def test_log_ai_interaction_handles_none_success_and_failure_logging(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    assert log_ai_interaction(None, phase=AiInteractionPhase.PROMPT_BUILD, run_id="r0") is None
+
+    repo = AiInteractionRepository(project_root=tmp_path)
+    ok_res = log_ai_interaction(
+        repo,
+        phase=AiInteractionPhase.VERIFICATION,
+        timestamp="2026-01-01T00:00:00+00:00",
+        run_id="verify",
+        round_number=1,
+        status=AiInteractionStatus.OK,
+        duration_ms=4.567,
+        result_summary="Prešlo",
+        metadata={"mode": "standard"},
+    )
+    assert ok_res is not None and ok_res.is_ok
+    saved = repo.read_records().unwrap()
+    assert len(saved) == 1
+    assert saved[0].duration_ms == 4.57
+    assert saved[0].metadata == (("mode", "standard"),)
+
+    class _FailingRepoStub:
+        def append_record(self, record: AiInteractionRecord) -> Result[AiInteractionRecord]:
+            return Result.fail("Disk je plný", "IO_ERROR")
+
+    test_logger = logging.getLogger("test.ai_interaction")
+    with caplog.at_level(logging.WARNING, logger="test.ai_interaction"):
+        fail_res = log_ai_interaction(
+            _FailingRepoStub(),
+            phase=AiInteractionPhase.VERIFICATION,
+            timestamp="2026-01-01T00:00:01+00:00",
+            status=AiInteractionStatus.FAILED,
+            logger=test_logger,
+        )
+    assert fail_res is not None and fail_res.is_fail
+    assert "verification" in caplog.text
+    assert "Disk je plný" in caplog.text

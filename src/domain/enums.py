@@ -1,5 +1,5 @@
 from __future__ import annotations
-#FP: [V3|dom:C] | Definuje doménové Enumy pre platformy, WIP stavy, vylepšenia, otázky a patch akcie.
+#FP: [V3|dom:C] | Doménové Enumy pre platformy, WIP engine, blokový protokol a logovanie AI interakcií.
 
 from enum import StrEnum
 
@@ -11,33 +11,6 @@ class PlatformType(StrEnum):
     ANDROID_GRADLE = "android_gradle"
     FLUTTER = "flutter"
     GENERIC = "generic"
-
-
-class WipStatus(StrEnum):
-    """Životný cyklus úlohy vo WIP frontoch."""
-
-    TODO = "todo"
-    IN_PROGRESS = "in_progress"
-    AWAITING_TEST = "awaiting_test"
-    TEST_FAILED = "test_failed"
-    DONE = "done"
-
-
-class ImprovementCategory(StrEnum):
-    """Kategórie návrhov na vylepšenie projektu."""
-
-    TECHNICAL = "technical"
-    UI_UX = "ui_ux"
-    WORKFLOW = "workflow"
-    SIMPLICITY = "simplicity"
-
-
-class QuestionType(StrEnum):
-    """Typy položiek v interaktívnom dotazníku."""
-
-    SINGLE_CHOICE = "single_choice"
-    MULTIPLE_CHOICE = "multiple_choice"
-    YES_NO = "yes_no"
 
 
 class PatchAction(StrEnum):
@@ -81,7 +54,7 @@ class IdeaCategory(StrEnum):
 
 
 class WipTaskStatus(StrEnum):
-    """Stavy úlohy v novom WIP engine (.codeup/wip_state.json)."""
+    """Stavy úlohy v WIP engine (.codeup/wip_state.json)."""
 
     PENDING = "pending"
     IN_PROGRESS = "in_progress"
@@ -89,3 +62,26 @@ class WipTaskStatus(StrEnum):
     TEST_FAILED = "test_failed"
     BLOCKED = "blocked"
     DONE = "done"
+
+
+class AiInteractionPhase(StrEnum):
+    """Fázy životného cyklu interakcie medzi AI a aplikáciou CodeUp."""
+
+    PROMPT_BUILD = "prompt_build"
+    PROMPT_SEND_CLIPBOARD = "prompt_send_clipboard"
+    PROMPT_SEND_BROWSER = "prompt_send_browser"
+    RESPONSE_RECEIVE = "response_receive"
+    BLOCK_PARSE = "block_parse"
+    PATCH_PLAN = "patch_plan"
+    PATCH_APPLY = "patch_apply"
+    VERIFICATION = "verification"
+    ERROR = "error"
+
+
+class AiInteractionStatus(StrEnum):
+    """Výsledný stav zaznamenanej fázy interakcie."""
+
+    OK = "ok"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+    SKIPPED = "skipped"

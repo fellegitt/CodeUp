@@ -270,6 +270,31 @@ def test_compiled_wip_txt_contains_all_required_sections(tmp_path: Path) -> None
     assert loaded.unwrap() == text
 
 
+def test_compiled_wip_txt_omits_empty_sections_and_duplicate_error() -> None:
+    from src.domain.models_wip import PendingRepair
+
+    repair = PendingRepair(
+        error_code="TEST_FAILED",
+        error_message="AssertionError: boom",
+        affected_files=("src/app.py",),
+        error_hash="abc123",
+        attempt_count=1,
+    )
+    state = WipEngineState(
+        active_session="sess-2",
+        current_round=2,
+        last_verify_exit_code=1,
+        last_verify_error="AssertionError: boom",
+        pending_repair=repair,
+    )
+    text = compile_wip_txt(state)
+    assert "## PRIORITY_REPAIR" in text
+    assert text.count("AssertionError: boom") == 1
+    assert "see ## PRIORITY_REPAIR" in text
+    for empty_header in ("## COMPLETED_TASKS", "## FILE_NOTES", "## LESSONS", "## QUESTIONS", "## IDEAS"):
+        assert empty_header not in text
+
+
 def test_unified_verify_transition_for_engine_state() -> None:
     assert resolve_verify_task_status(WipTaskStatus.AWAITING_TEST, True) == WipTaskStatus.DONE
     assert resolve_verify_task_status(WipTaskStatus.AWAITING_TEST, False) == WipTaskStatus.TEST_FAILED

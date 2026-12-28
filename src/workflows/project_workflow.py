@@ -4,6 +4,7 @@ from __future__ import annotations
 #FD: id=wf.project.rules | triggers=load_rules,reset_rules | inputs=rules_content | outputs=Result[str],Result[Path]
 
 import logging
+import shutil
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -22,10 +23,13 @@ from src.domain.models_project import (
 from src.domain.result import Result
 from src.repositories.config_repo import StoredProjectConfig
 from src.repositories.global_config_repo import GlobalConfigRepository, default_global_config
+from src.services.github_service import publish_project_to_github, sync_project_changes
+from src.services.project_creator import create_new_project
 from src.services.project_detector import DetectedProject, build_project_profile, detect_project
 from src.services.project_mapper import (
     ProjectMapSnapshot,
     deserialize_cache,
+    list_all_project_files,
     list_git_modified_files,
     scan_project_map,
     serialize_cache,
@@ -136,6 +140,46 @@ class ProjectWorkflow:
     app_state_repo: AppStateRepoProtocol | None = None
     global_config_repo: GlobalConfigRepository | None = None
 
+    def create_project(
+        self,
+        parent_dir: Path,
+        name: str,
+        *,
+        create_venv: bool = True,
+        create_git: bool = True,
+    ) -> Result[Path]:
+        """Vytvorí nový projekt vo vybranom priečinku s voliteľným .venv a GIT."""
+        return create_new_project(
+            parent_dir=parent_dir,
+            name=name,
+            create_venv=create_venv,
+            create_git=create_git,
+        )
+
+    def publish_to_github(
+        self,
+        *,
+        repo_name: str | None = None,
+        private: bool = True,
+        commit_message: str = "chore: publish changes to GitHub",
+    ) -> Result[str]:
+        """Publikuje aktuálny projekt na GitHub s použitím uloženého master kľúča."""
+        g_res = self.load_global_config()
+        token = g_res.unwrap().github_token if g_res.is_ok else ""
+        return publish_project_to_github(
+            self.project_root,
+            token,
+            repo_name=repo_name,
+            private=private,
+            commit_message=commit_message,
+        )
+
+    def sync_github_changes(self, *, commit_message: str = "chore: auto-publish changes") -> Result[bool]:
+        """Automaticky commitne a pushne zmeny na GitHub, ak je niečo zmenené."""
+        g_res = self.load_global_config()
+        token = g_res.unwrap().github_token if g_res.is_ok else ""
+        return sync_project_changes(self.project_root, token, commit_message=commit_message)
+
     def open_project(
         self,
         name: str | None = None,
@@ -173,6 +217,18 @@ class ProjectWorkflow:
             map_repo=self.map_repo,
             profile=profile,
             global_config_repo=self.global_config_repo,
+        )
+
+    def list_tree_files(self, profile: ProjectProfile | None = None) -> tuple[str, ...]:
+        """Vráti všetky súbory projektu pre stromové zobrazenie okrem blacklistovaných."""
+        resolved = _resolve_profile(self.config_repo, profile)
+        if resolved.is_fail:
+            return list_all_project_files(self.project_root)
+        active = resolved.unwrap()
+        return list_all_project_files(
+            self.project_root,
+            blacklist=active.blacklist,
+            ignore_patterns=_effective_ignore_patterns(active, self.global_config_repo),
         )
 
     def load_config(self) -> Result[StoredProjectConfig]:
@@ -230,6 +286,78 @@ class ProjectWorkflow:
             return Result.fail(res.error or "Uloženie nedávnych projektov zlyhalo.", res.error_code or "IO_ERROR")
         return Result.ok(res.unwrap())
 
+    def remove_recent_project(self, project_root: Path) -> Result[AppState | None]:
+        """Odstráni projekt zo zoznamu nedávno otvorených projektov."""
+        if self.app_state_repo is None:
+            return Result.ok(None)
+        res = self.app_state_repo.remove_recent_project(project_root)
+        if res.is_fail:
+            _LOG.warning("Odstránenie nedávneho projektu zlyhalo: %s", res.error)
+            return Result.fail(res.error or "Odstránenie nedávneho projektu zlyhalo.", res.error_code or "IO_ERROR")
+        return Result.ok(res.unwrap())
+
+    def prune_missing_recent_projects(self) -> Result[AppState | None]:
+        """Automaticky odstráni z histórie projekty, ktorých priečinok už neexistuje."""
+        if self.app_state_repo is None:
+            return Result.ok(None)
+        res = self.app_state_repo.prune_missing_projects()
+        if res.is_fail:
+            _LOG.warning("Čistenie neexistujúcich projektov zlyhalo: %s", res.error)
+            return Result.fail(res.error or "Čistenie nedávnych projektov zlyhalo.", res.error_code or "IO_ERROR")
+        return Result.ok(res.unwrap())
+
+    def add_blacklist_pattern(self, pattern: str) -> Result[StoredProjectConfig]:
+        """Pridá súbor, priečinok alebo príponu do blacklistu projektu a uloží konfiguráciu."""
+        clean = pattern.strip().replace("\\", "/")
+        if not clean:
+            return Result.fail("Vzor blacklistu nesmie byť prázdny.", error_code="INVALID_PATTERN")
+        cfg_res = self.load_config()
+        if cfg_res.is_fail:
+            return cfg_res
+        stored = cfg_res.unwrap()
+        bl = stored.profile.blacklist
+        if clean.endswith("/"):
+            new_bl = BlacklistConfig(bl.files, tuple(dict.fromkeys((*bl.dirs, clean.rstrip("/")))), bl.extensions)
+        elif clean.startswith("*.") and "/" not in clean and len(clean) > 2:
+            new_bl = BlacklistConfig(bl.files, bl.dirs, tuple(dict.fromkeys((*bl.extensions, clean[1:]))))
+        else:
+            new_bl = BlacklistConfig(tuple(dict.fromkeys((*bl.files, clean))), bl.dirs, bl.extensions)
+        ov = stored.profile.overrides
+        new_ov = (
+            replace(ov, blacklist_patterns=tuple(dict.fromkeys((*ov.blacklist_patterns, clean))))
+            if ov.blacklist_patterns is not None else ov
+        )
+        updated_stored = StoredProjectConfig(
+            profile=replace(stored.profile, blacklist=new_bl, overrides=new_ov),
+            show_tooltips=stored.show_tooltips,
+            gemini_url=stored.gemini_url,
+            ai_studio_url=stored.ai_studio_url,
+        )
+        save_res = self.config_repo.save_config(updated_stored)
+        return Result.ok(updated_stored) if save_res.is_ok else Result.fail(save_res.error or "Uloženie blacklistu zlyhalo.", save_res.error_code or "IO_ERROR")
+
+    def delete_project_path(self, rel_path: str, *, is_dir: bool) -> Result[Path]:
+        """Bezpečne odstráni súbor alebo priečinok v rámci koreňa projektu."""
+        clean = rel_path.strip().replace("\\", "/").strip("/")
+        if not clean or ".." in Path(clean).parts or Path(clean).is_absolute():
+            return Result.fail(f"Neplatná cesta na odstránenie: {rel_path}", error_code="INVALID_PATH")
+        top = Path(clean).parts[0].lower()
+        if top in {".git", ".codeup", ".venv", "venv"}:
+            return Result.fail(f"Odstránenie chráneného priečinka '{top}' je zakázané.", error_code="PROTECTED_PATH")
+        root = self.project_root.resolve()
+        target = (root / clean).resolve()
+        try:
+            target.relative_to(root)
+        except ValueError:
+            return Result.fail("Cesta vedie mimo koreňového priečinka projektu.", error_code="INVALID_PATH")
+        if not target.exists():
+            return Result.fail(f"Položka neexistuje: {clean}", error_code="NOT_FOUND")
+        try:
+            shutil.rmtree(target) if is_dir else target.unlink()
+        except OSError as exc:
+            return Result.fail(f"Odstránenie '{clean}' zlyhalo: {exc}", error_code="IO_ERROR")
+        return Result.ok(target)
+
     def save_settings(
         self,
         profile: ProjectProfile,
@@ -249,6 +377,7 @@ class ProjectWorkflow:
         global_config: GlobalConfig | None = None,
     ) -> Result[StoredProjectConfig]:
         """Uloží nastavenia projektu vrátane limitov, príkazov, blacklistu a URL odkazov."""
+        # FUNCTION-EXCEPTION: project_and_global_settings
         if global_config is not None and self.global_config_repo is not None:
             g_res = self.global_config_repo.save(global_config)
             if g_res.is_fail:

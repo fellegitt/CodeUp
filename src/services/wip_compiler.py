@@ -51,8 +51,11 @@ def _format_session_section(state: WipEngineState) -> list[str]:
     ]
     if state.last_verify_command:
         lines.append(f"- last_verify_command: {state.last_verify_command}")
-    if state.last_verify_error:
+    repair_err = state.pending_repair.error_message.strip() if state.pending_repair is not None else ""
+    if state.last_verify_error and state.last_verify_error.strip() != repair_err:
         lines.append(f"- last_verify_error: {state.last_verify_error}")
+    elif state.last_verify_error and state.pending_repair is not None:
+        lines.append("- last_verify_error: see ## PRIORITY_REPAIR")
     if state.last_summary:
         lines.append(f"- last_summary: {state.last_summary}")
     return lines
@@ -121,24 +124,23 @@ def compile_wip_txt(state: WipEngineState) -> str:
     open_tasks = _sort_open_tasks(state.tasks)
     lines.append("## OPEN_TASKS")
     lines.extend([_format_task_line(task) for task in open_tasks] or ["- Žiadne otvorené úlohy."])
-    lines.append("")
 
     done_tasks = [task for task in state.tasks if task.status == WipTaskStatus.DONE]
-    lines.append("## COMPLETED_TASKS")
-    lines.extend([f"- [done] {task.id}: {task.title}" for task in done_tasks] or ["- Žiadne dokončené úlohy."])
-    lines.append("")
-
-    lines.append("## FILE_NOTES")
-    lines.extend([f"- {note.path}: {note.note}" for note in state.file_notes] or ["- Žiadne poznámky k súborom."])
-    lines.append("")
-
-    lines.append("## LESSONS")
-    lines.extend([f"- {lesson}" for lesson in state.lessons] or ["- Žiadne poučenia."])
-    lines.append("")
-
-    lines.extend(_format_questions_section(state))
-    lines.append("")
-    lines.extend(_format_ideas_section(state))
+    if done_tasks:
+        lines.extend(["", "## COMPLETED_TASKS"])
+        lines.extend(f"- [done] {task.id}: {task.title}" for task in done_tasks)
+    if state.file_notes:
+        lines.extend(["", "## FILE_NOTES"])
+        lines.extend(f"- {note.path}: {note.note}" for note in state.file_notes)
+    if state.lessons:
+        lines.extend(["", "## LESSONS"])
+        lines.extend(f"- {lesson}" for lesson in state.lessons)
+    if state.questions:
+        lines.append("")
+        lines.extend(_format_questions_section(state))
+    if state.ideas:
+        lines.append("")
+        lines.extend(_format_ideas_section(state))
     return "\n".join(lines).strip() + "\n"
 
 
@@ -175,6 +177,7 @@ def compact_wip_engine_state(
     state: WipEngineState,
     max_tokens: int = WIP_MAX_TOKENS,
 ) -> tuple[WipEngineState, WipCompactionRecord | None]:
+    # FUNCTION-EXCEPTION: deterministic_compaction
     if max_tokens < 1:
         raise ValueError("max_tokens musí byť kladné číslo.")
     tokens_before = estimate_tokens(compile_wip_txt(state))

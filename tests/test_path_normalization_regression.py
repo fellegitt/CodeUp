@@ -4,8 +4,8 @@ from __future__ import annotations
 from pathlib import Path
 import pytest
 
-from src.domain.enums import WipStatus
-from src.domain.models_wip import WipTask
+from src.domain.enums import WipTaskStatus
+from src.domain.models_wip import WipEngineTask
 from src.services.context_budgeter import collect_file_candidates
 from src.services.repair_planner import extract_affected_files, select_repair_files
 from src.workflows.verify_workflow import VerifyWorkflow
@@ -39,14 +39,13 @@ def test_verify_workflow_collect_failed_files_converts_project_abs_paths(tmp_pat
         project_root=tmp_path,
         config_repo=None,  # type: ignore[arg-type]
         map_repo=None,  # type: ignore[arg-type]
-        wip_repo=None,  # type: ignore[arg-type]
         run_commands=None,  # type: ignore[arg-type]
     )
     inside = tmp_path / "tests" / "test_sample.py"
     inside.parent.mkdir(parents=True, exist_ok=True)
     inside.write_text("", encoding="utf-8")
     outside = "/etc/passwd"
-    wip = (WipTask(task_id="1", title="T", status=WipStatus.TEST_FAILED, files=("src/a.py",)),)
+    wip = (WipEngineTask(id="1", title="T", status=WipTaskStatus.TEST_FAILED, files=("src/a.py",)),)
     collected = wf.collect_failed_files(
         test_targets=(str(inside),),
         wip_tasks=wip,

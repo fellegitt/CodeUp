@@ -150,11 +150,12 @@ def _is_file_blocked(rel_path: str, name: str, suffix: str, bl: BlacklistConfig 
     return suffix.lower() in bl.normalized_extensions() or name in bl.files or rel_path in bl.files
 
 
-def _iter_supported_files(
+def _iter_project_files(
     root_path: Path,
     ignore_dirs: frozenset[str],
     ignore_patterns: tuple[str, ...] = (),
     blacklist: BlacklistConfig | None = None,
+    supported_only: bool = True,
 ) -> list[tuple[str, Path]]:
     collected: list[tuple[str, Path]] = []
     for current_root, dir_names, file_names in os.walk(root_path, onerror=lambda _err: None):
@@ -168,7 +169,7 @@ def _iter_supported_files(
         ]
         for fname in sorted(file_names):
             full = base / fname
-            if full.suffix.lower() not in _SUPPORTED_EXTS:
+            if supported_only and full.suffix.lower() not in _SUPPORTED_EXTS:
                 continue
             try:
                 rel = validate_relative_path(normalize_slashes(str(full.relative_to(root_path))))
@@ -177,6 +178,20 @@ def _iter_supported_files(
             if not _is_file_blocked(rel, fname, full.suffix, blacklist) and not _matches_ignore(rel, fname, ignore_patterns):
                 collected.append((rel, full))
     return sorted(collected, key=lambda item: item[0])
+
+
+def list_all_project_files(
+    root_path: Path,
+    blacklist: BlacklistConfig | None = None,
+    ignore_patterns: Sequence[str] = (),
+    ignore_dirs: frozenset[str] | None = None,
+) -> tuple[str, ...]:
+    """Vráti všetky súbory v koreni projektu okrem blacklistovaných priečinkov, súborov a prípon."""
+    if not root_path.is_dir():
+        return ()
+    ignores = DEFAULT_IGNORE_DIRS if ignore_dirs is None else ignore_dirs
+    patterns = tuple(dict.fromkeys((*_load_gitignore_patterns(root_path), *ignore_patterns)))
+    return tuple(rel for rel, _full in _iter_project_files(root_path, ignores, patterns, blacklist, supported_only=False))
 
 
 def _scan_single_file(rel_path: str, file_path: Path) -> FileMapEntry | None:
@@ -228,7 +243,7 @@ def scan_project_map(
     patterns = tuple(dict.fromkeys((*_load_gitignore_patterns(root_path), *ignore_patterns)))
     prev_cache = cache or {}
     entries, updated_cache, reused, scanned = [], {}, 0, 0
-    for rel_path, full_path in _iter_supported_files(root_path, ignores, patterns, blacklist):
+    for rel_path, full_path in _iter_project_files(root_path, ignores, patterns, blacklist, supported_only=True):
         entry, is_reused = _resolve_entry(rel_path, full_path, prev_cache)
         if entry is None:
             continue

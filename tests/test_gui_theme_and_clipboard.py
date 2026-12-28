@@ -17,12 +17,13 @@ from src.gui.components.clipboard_io import (
 )
 from src.domain.constants import DEFAULT_PROJECT_ACCENT, PROJECT_ACCENT_PALETTE
 from src.domain.models_project import (
+    AppearanceConfig,
     GlobalConfig,
     ProjectProfile,
     deterministic_project_accent,
     normalize_hex_color,
 )
-from src.gui.dialogs.settings_project_tab import CUSTOM_COLOR_LABEL, SettingsProjectTab
+from src.gui.dialogs.settings_appearance_tab import CUSTOM_COLOR_LABEL, SettingsAppearanceTab
 from src.gui.theme.app_icon import generate_app_ico, load_app_icon, set_windows_app_id
 from src.gui.theme.icons import (
     ICON_COLORS,
@@ -49,11 +50,16 @@ def _ensure_qapp() -> QApplication:
 
 
 def test_stylesheet_has_high_contrast_and_no_black_on_black() -> None:
+    palette = build_palette()
     qss = build_stylesheet()
-    assert PALETTE["bg_main"] in qss
-    assert PALETTE["text_primary"] in qss
+    assert palette["bg_main"] in qss
+    assert palette["text_primary"] in qss
     assert "#000000" not in qss
-    assert PALETTE["bg_main"].lower() != PALETTE["text_primary"].lower()
+    assert palette["bg_main"].lower() != palette["text_primary"].lower()
+    # Predvolená téma je neutrálna tmavá bez podfarbenia podľa akcentu
+    assert build_palette("#2563EB")["bg_main"] == PALETTE["bg_main"]
+    assert build_palette("#5AA438")["bg_main"] == PALETTE["bg_main"]
+    assert build_palette("#2563EB", surface_tint="tinted")["bg_main"] != build_palette("#5AA438", surface_tint="tinted")["bg_main"]
     assert "warningLabel" in qss
     assert "dangerLabel" in qss
     assert "successLabel" in qss
@@ -170,7 +176,7 @@ def test_project_accent_palette_and_fallback() -> None:
         "#B3CC33",
         "#5AA438",
     )
-    assert PROJECT_ACCENT_PALETTE == expected
+    assert expected == PROJECT_ACCENT_PALETTE
     assert DEFAULT_PROJECT_ACCENT == "#1D94D2"
     assert normalize_hex_color("ec5e1a") == "#EC5E1A"
     assert normalize_hex_color("neplatna") is None
@@ -202,16 +208,35 @@ def test_color_dot_icons_and_dynamic_accent_stylesheet() -> None:
     assert palette["accent_text"] == "#1B1C1E"
 
 
-def test_settings_project_tab_color_selector_and_tooltips() -> None:
+def test_settings_appearance_tab_and_stylesheet_options() -> None:
     _ensure_qapp()
-    profile = ProjectProfile(name="Demo", root_path="D:/Dev/Demo", accent_color="#2B62EA")
-    tab = SettingsProjectTab(profile=profile, global_config=GlobalConfig())
+    cfg = AppearanceConfig(
+        accent_color="#2B62EA",
+        surface_tint="tinted",
+        ui_font_size=14,
+        editor_font_family="Consolas",
+        editor_font_size=15,
+        border_radius=6,
+        density="compact",
+        title_bar_tint=True,
+    )
+    tab = SettingsAppearanceTab(appearance=cfg)
     assert tab.accent_color_combo.count() == len(PROJECT_ACCENT_PALETTE) + 1
     assert tab.accent_color_combo.itemText(tab.accent_color_combo.count() - 1) == CUSTOM_COLOR_LABEL
     assert tab.selected_accent_color() == "#2B62EA"
-    assert tab.collect_project_data().accent_color == "#2B62EA"
+    assert tab.collect_appearance() == cfg
+
+    qss = build_stylesheet(appearance=cfg)
+    assert "Consolas" in qss
+    assert "font-size: 15px" in qss
+    assert "border-radius: 6px" in qss
+    assert "wipProgressBar" in qss
+    assert "instructionsNavList" in qss
 
     tab.set_tooltips_enabled(True)
     assert tab.accent_color_combo.toolTip() != ""
     tab.set_tooltips_enabled(False)
     assert tab.accent_color_combo.toolTip() == ""
+
+    tab.reset_defaults()
+    assert tab.collect_appearance() == AppearanceConfig()

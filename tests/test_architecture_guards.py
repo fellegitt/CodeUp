@@ -234,9 +234,7 @@ def _is_path_replace_call(node: ast.Call) -> bool:
     if len(node.args) != 1 or node.keywords:
         return False
     target = node.func.value
-    if isinstance(target, ast.Constant) and isinstance(target.value, str):
-        return False
-    return True
+    return not (isinstance(target, ast.Constant) and isinstance(target.value, str))
 
 
 def _collect_functions(

@@ -3,19 +3,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from src.domain.enums import ImprovementCategory, PlatformType, QuestionType, WipStatus
-from src.domain.models_patch import TestResult
-from src.domain.enums import InstructionScope
+from src.domain.enums import InstructionScope, PlatformType, WipTaskStatus
 from src.domain.models_project import BlacklistConfig, CommandConfig, ContextLimits, ProjectProfile
-from src.domain.models_wip import (
-    ImprovementProposal,
-    Questionnaire,
-    QuestionItem,
-    QuestionOption,
-    RoundStats,
-    StoredQuestionAnswer,
-    WipTask,
-)
+from src.domain.models_wip import WipEngineState, WipEngineTask
 from src.repositories.app_state_repo import (
     AppState,
     AppStateRepository,
@@ -25,17 +15,9 @@ from src.repositories.app_state_repo import (
 from src.repositories.config_repo import ConfigRepository, StoredProjectConfig
 from src.repositories.fs_atomic import atomic_write_text, delete_file_safe, read_json_object, read_text_safe
 from src.repositories.map_repo import MapRepository, deserialize_map_cache, serialize_map_cache
-from src.repositories.project_fs_repo import (
-    ProjectFsRepository,
-    UndoEntry,
-    UndoSnapshot,
-    deserialize_undo_snapshot,
-    serialize_undo_snapshot,
-)
+from src.repositories.project_fs_repo import ProjectFsRepository
 from src.repositories.rules_repo import RulesRepository
-from src.domain.enums import WipTaskStatus
-from src.domain.models_wip import WipEngineState, WipEngineTask
-from src.repositories.wip_repo import WipRepository, WipState, WipStateRepository
+from src.repositories.wip_repo import WipStateRepository
 
 
 def test_fs_atomic_creates_dirs_and_handles_corrupted_json(tmp_path: Path) -> None:
@@ -93,52 +75,6 @@ def test_rules_repo_default_fallback_and_save(tmp_path: Path) -> None:
     assert repo.save_rules("   ").is_fail
 
 
-def test_wip_repo_full_roundtrip_and_corrupted_json(tmp_path: Path) -> None:
-    repo = WipRepository(project_root=tmp_path)
-    state = WipState(
-        tasks=(WipTask(task_id="t1", title="Uloha 1", status=WipStatus.IN_PROGRESS, files=("src/a.py",)),),
-        round_stats=(
-            RoundStats(
-                round_number=1,
-                prompt_tokens=100,
-                response_tokens=50,
-                wasted_files=("src/w.py",),
-                done_count=2,
-                failed_count=1,
-                added_count=3,
-                auto_tech_count=1,
-                active_count=4,
-            ),
-        ),
-        improvements=(ImprovementProposal(proposal_id="p1", title="Opt", description="Zrýchliť", category=ImprovementCategory.TECHNICAL),),
-        questionnaire=Questionnaire(
-            questionnaire_id="q1",
-            title="Dotazník",
-            questions=(
-                QuestionItem(
-                    question_id="item1",
-                    prompt="Vybrať?",
-                    question_type=QuestionType.SINGLE_CHOICE,
-                    options=(QuestionOption(option_id="o1", label="Áno"),),
-                ),
-            ),
-        ),
-        answers=(StoredQuestionAnswer(question_id="item1", values=("o1",)),),
-        last_verify=TestResult(command="pytest -q", passed=True, exit_code=0, duration_sec=1.2, stdout="ok"),
-    )
-    assert repo.save(state).is_ok
-    loaded = repo.load()
-    assert loaded.is_ok
-    assert loaded.unwrap() == state
-
-    atomic_write_text(repo.wip_path, "[1, 2, 3]")
-    assert repo.load().is_fail
-    atomic_write_text(repo.wip_path, '{"tasks": [{"task_id": "x", "title": "y", "status": "neznamy"}]}')
-    bad_enum = repo.load()
-    assert bad_enum.is_fail
-    assert bad_enum.error_code == "WIP_ERROR"
-
-
 def test_map_repo_operations(tmp_path: Path) -> None:
     repo = MapRepository(project_root=tmp_path)
     assert repo.save_map("root/\n src/\n").is_ok
@@ -150,7 +86,7 @@ def test_map_repo_operations(tmp_path: Path) -> None:
     assert repo.load_cache().is_fail
 
 
-def test_project_fs_repo_prompt_cleanup_and_undo_cycle(tmp_path: Path) -> None:
+def test_project_fs_repo_prompt_cleanup_and_symlink_containment(tmp_path: Path) -> None:
     repo = ProjectFsRepository(project_root=tmp_path)
     assert repo.write_file("src/existing.py", "povodny = 1\n").is_ok
     assert repo.write_file("../escape.py", "nope").is_fail
@@ -164,31 +100,6 @@ def test_project_fs_repo_prompt_cleanup_and_undo_cycle(tmp_path: Path) -> None:
     assert names == ["prompt_01.txt", "prompt_02.txt", "prompt_03.txt"]
     assert (out_dir / "prompt_02.txt").read_text(encoding="utf-8") == "cast 2"
 
-    snap_res = repo.create_undo_snapshot(["src/existing.py", "src/created.py"])
-    assert snap_res.is_ok
-    assert repo.write_file("src/existing.py", "novy = 2\n").is_ok
-    assert repo.write_file("src/created.py", "docasny = True\n").is_ok
-
-    restore_res = repo.restore_undo_snapshot()
-    assert restore_res.is_ok
-    assert set(restore_res.unwrap()) == {"src/existing.py", "src/created.py"}
-    assert (tmp_path / "src" / "existing.py").read_text(encoding="utf-8") == "povodny = 1\n"
-    assert not (tmp_path / "src" / "created.py").exists()
-
-
-def test_project_fs_repo_rotating_undo_history_and_symlink_containment(tmp_path: Path) -> None:
-    repo = ProjectFsRepository(project_root=tmp_path)
-    for idx in range(12):
-        repo.write_file("src/counter.py", f"v = {idx}\n")
-        assert repo.create_undo_snapshot(["src/counter.py"]).is_ok
-    history_files = sorted((tmp_path / ".codeup" / "history").glob("undo_*.json"))
-    assert len(history_files) == 10
-    assert repo.write_file("src/counter.py", "v = 999\n").is_ok
-    assert repo.restore_undo_snapshot().is_ok
-    assert (tmp_path / "src" / "counter.py").read_text(encoding="utf-8") == "v = 11\n"
-    assert repo.restore_undo_snapshot().is_ok
-    assert (tmp_path / "src" / "counter.py").read_text(encoding="utf-8") == "v = 10\n"
-
     outside = tmp_path.parent / "outside_secret.txt"
     outside.write_text("tajne", encoding="utf-8")
     link_path = tmp_path / "src" / "escape_link.txt"
@@ -199,7 +110,7 @@ def test_project_fs_repo_rotating_undo_history_and_symlink_containment(tmp_path:
     assert repo.read_file("src/escape_link.txt").error_code in {"INVALID_PATH", "SYMLINK_FORBIDDEN"}
 
 
-def test_map_repo_full_entry_cache_and_wip_rejected_proposals(tmp_path: Path) -> None:
+def test_map_repo_full_entry_cache(tmp_path: Path) -> None:
     map_repo = MapRepository(project_root=tmp_path)
     full_cache = {
         "src/a.py": {
@@ -212,17 +123,6 @@ def test_map_repo_full_entry_cache_and_wip_rejected_proposals(tmp_path: Path) ->
     }
     assert map_repo.save_cache(full_cache).is_ok
     assert map_repo.load_cache().unwrap() == full_cache
-
-    wip_repo = WipRepository(project_root=tmp_path)
-    rejected = ImprovementProposal(
-        proposal_id="rej-1",
-        title="Zamietnutý",
-        description="Neaplikovať",
-        category=ImprovementCategory.UI_UX,
-    )
-    state = WipState(rejected_proposals=(rejected,))
-    assert wip_repo.save(state).is_ok
-    assert wip_repo.load().unwrap().rejected_proposals == (rejected,)
 
 
 def test_app_state_repo_roundtrip_and_recent_projects(tmp_path: Path) -> None:
@@ -278,7 +178,7 @@ def test_config_blacklist_and_rules_instruction_scopes(tmp_path: Path) -> None:
     assert bundle.project_rules == "# Projektové pravidlá\n"
     assert bundle.project_design_rules == "# Projektový dizajn\n"
     assert all(item.scope == InstructionScope.SYSTEM and item.read_only for item in bundle.system_instructions)
-    assert any("block protocol" in item.content.lower() for item in bundle.system_instructions)
+    assert any("block protocol" in f"{item.title} {item.content}".lower() for item in bundle.system_instructions)
 
 
 def test_explicit_repository_json_mappers() -> None:
@@ -287,9 +187,6 @@ def test_explicit_repository_json_mappers() -> None:
 
     cache_payload = {"src/a.py": 12.5}
     assert deserialize_map_cache(serialize_map_cache(cache_payload)) == cache_payload
-
-    snap = UndoSnapshot(entries=(UndoEntry(rel_path="src/a.py", existed=True, original_content="x = 1\n"),))
-    assert deserialize_undo_snapshot(serialize_undo_snapshot(snap)) == snap
 
 
 def test_wip_state_repo_roundtrip_and_txt(tmp_path: Path) -> None:

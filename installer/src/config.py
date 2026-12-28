@@ -6,7 +6,21 @@ import sys
 from pathlib import Path
 from typing import Any
 
-DEFAULT_CONFIG: dict[str, Any] = json.loads('{"app_name": "CodeUp", "app_title": "CodeUp", "app_description": "Lokálna aplikácia CodeUp", "app_version": "0.1.0", "app_author": "", "entry_script": "src/main.py", "executable_name": "CodeUp.exe", "icon_path": "assets/icon.ico", "install_subdir": "CodeUp", "shortcut_name": "CodeUp.lnk", "uninstall_reg_key": "Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\CodeUp"}')
+DEFAULT_CONFIG: dict[str, Any] = {
+    "app_name": "CodeUp",
+    "app_title": "CodeUp",
+    "app_description": "Lokálna aplikácia CodeUp",
+    "app_version": "0.1.0",
+    "app_author": "",
+    "entry_script": "src/main.py",
+    "executable_name": "CodeUp.exe",
+    "icon_path": "assets/icon.ico",
+    "install_subdir": "CodeUp",
+    "shortcut_name": "CodeUp.lnk",
+    "uninstall_reg_key": (
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\CodeUp"
+    ),
+}
 
 
 def get_project_root() -> Path:

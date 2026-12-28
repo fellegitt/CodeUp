@@ -57,16 +57,11 @@ def test_app_state_repo_records_and_deduplicates(tmp_path: Path) -> None:
     assert loaded.recent_projects == (str(p1.resolve()), str(p2.resolve()))
 
 
-def test_project_fs_repo_undo_count(tmp_path: Path) -> None:
+def test_project_fs_repo_screenshots_and_prompt_pack(tmp_path: Path) -> None:
     repo = ProjectFsRepository(project_root=tmp_path)
-    assert repo.count_undo_snapshots() == 0
-    (tmp_path / "a.txt").write_text("v1", encoding="utf-8")
-    assert repo.create_undo_snapshot(["a.txt"]).is_ok
-    assert repo.count_undo_snapshots() == 1
-    assert repo.create_undo_snapshot(["a.txt"]).is_ok
-    assert repo.count_undo_snapshots() == 2
-    assert repo.restore_undo_snapshot().is_ok
-    assert repo.count_undo_snapshots() == 1
+    assert repo.write_prompt_pack(["p1", "p2"]).is_ok
+    assert (tmp_path / ".codeup" / "out" / "prompt_01.txt").is_file()
+    assert (tmp_path / ".codeup" / "out" / "prompt_02.txt").is_file()
 
 
 def test_local_installer_copies_and_uninstalls(tmp_path: Path) -> None:
@@ -106,13 +101,26 @@ def test_local_installer_copies_and_uninstalls(tmp_path: Path) -> None:
 def test_pack_workflow_budget_and_apply_undo_count(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "demo"\n', encoding="utf-8")
     (tmp_path / "mod.py").write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "img.png").write_bytes(b"\x89PNG\r\n\x1a\n")
     container = build_app_container(tmp_path, app_state_path=tmp_path / "state.json")
     assert container.project_workflow.open_project(name="demo").is_ok
-    tokens = container.pack_workflow.estimate_file_tokens(["mod.py"])
+    tokens = container.pack_workflow.estimate_file_tokens(["mod.py", "img.png"])
     assert tokens["mod.py"] >= 1
+    assert "img.png" not in tokens
     budget = container.pack_workflow.estimate_budget("Zadanie", ["mod.py"])
-    assert budget.used_tokens >= 1
-    assert ProjectFsRepository(project_root=tmp_path).count_undo_snapshots() == 0
+    assert budget.used_tokens > tokens["mod.py"]
+    pack_res = container.pack_workflow.pack_prompt("Pridať výpočet DPH", ["mod.py"])
+    assert pack_res.is_ok
+    ws = pack_res.unwrap().wip_state
+    assert ws is not None and len(ws.tasks) == 1
+    assert ws.tasks[0].title == "Pridať výpočet DPH"
+    assert ws.tasks[0].status.value == "in_progress"
+    assert ws.tasks[0].files == ("mod.py",)
+    # Opakované zabalenie tej istej úlohy neduplikuje záznam vo WIP
+    pack_res2 = container.pack_workflow.pack_prompt("Pridať výpočet DPH", ["mod.py"])
+    assert pack_res2.is_ok and pack_res2.unwrap().wip_state is not None
+    assert len(pack_res2.unwrap().wip_state.tasks) == 1
+    assert container.loop_workflow.backup_count() == 0
 
 
 def test_command_runner_executes_python_without_console(tmp_path: Path) -> None:
