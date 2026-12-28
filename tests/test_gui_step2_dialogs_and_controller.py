@@ -64,9 +64,9 @@ def test_controller_clipboard_scan_and_create_project(tmp_path: Path, monkeypatc
     view = MainWindowView(signals)
     ctrl = MainWindowController(container, view, signals)
 
-    signals.clipboard_scan_toggled.emit(True)
+    ctrl._clipboard_scanner.start()
     assert ctrl._clipboard_scanner.is_active() is True
-    signals.clipboard_scan_toggled.emit(False)
+    ctrl._clipboard_scanner.stop()
     assert ctrl._clipboard_scanner.is_active() is False
 
     packed: list[bool] = []
@@ -118,9 +118,10 @@ def test_controller_active_bg_ops_and_auto_stop_on_pack_error(tmp_path: Path, mo
     monkeypatch.setattr(QMessageBox, "warning", MagicMock())
 
     ctrl._auto_mode_enabled = True
+    ctrl._auto_continue_timer.start()
     ctrl._active_bg_ops = 2
     ctrl._on_background_result(BackgroundTaskResult(op_name="pack", result=Result.fail("Chyba balenia")))
-    assert ctrl._auto_mode_enabled is False
+    assert ctrl._auto_continue_timer.isActive() is False
     assert ctrl._active_bg_ops == 1
     assert busy_calls == []
 

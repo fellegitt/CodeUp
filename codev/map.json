@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 144,
     "py_count": 113,
-    "total_loc": 24400,
+    "total_loc": 24401,
     "max_cc": 54,
     "avg_cc": 9.8
   },
@@ -1904,9 +1904,9 @@
     },
     "tests/test_gui_step2_dialogs_and_controller.py": {
       "fp": "",
-      "loc": 260,
+      "loc": 261,
       "cc": 7,
-      "updated_at": "2026-12-28T12:27:00",
+      "updated_at": "2026-12-28T14:57:10",
       "imports": [
         "src/bootstrap.py",
         "src/domain/enums.py",
