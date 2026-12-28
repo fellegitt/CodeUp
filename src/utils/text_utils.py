@@ -37,7 +37,7 @@ def sanitize_text(text: str) -> str:
     """Normalizuje konce riadkov, odstráni emoji a oreže koncové medzery riadkov."""
     cleaned = strip_emojis(normalize_newlines(text))
     lines = [line.rstrip() for line in cleaned.split("\n")]
-    return "\n".join(lines).strip()
+    return "\n".join(lines).strip("\n")
 
 
 def format_section(title: str, body: str, level: int = 2) -> str:
