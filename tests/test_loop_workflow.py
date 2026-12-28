@@ -158,8 +158,11 @@ def test_ast_error_triggers_immediate_rollback_without_tests(tmp_path: Path) -> 
     )
     bad = _make_response("s1", 1, "#@@ REPLACE src/a.py\n#@@ SEARCH\nx = 1\n#@@ WITH\ndef broken(:\n#@@ END")
     res = wf.execute_round(bad)
-    assert res.is_fail
-    assert res.error_code != "SESSION_MISMATCH"
+    assert res.is_ok
+    out = res.unwrap()
+    assert not out.tests_passed
+    assert out.auto_repair_needed
+    assert out.error_code in ("SYNTAX_ERROR", "POST_WRITE_AST_ERROR")
     assert not called["tests"]
     assert target.read_text(encoding="utf-8") == "x = 1\n"
 
@@ -226,3 +229,82 @@ def test_no_auto_approval_for_tech_proposals() -> None:
     state = apply_improvement_proposals(WipState(), (proposal,))
     assert state.tasks == ()
     assert len(state.improvements) == 1
+
+
+def test_no_configured_tests_keeps_no_false_test_failed(tmp_path: Path) -> None:
+    target = tmp_path / "src" / "a.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("x = 1\n", encoding="utf-8")
+
+    wip_repo = WipStateRepository(tmp_path)
+    wip_repo.save_state(WipEngineState(active_session="s1", current_round=1))
+    hist_repo = HistoryRepository(tmp_path)
+
+    wf = LoopWorkflow(
+        project_root=tmp_path,
+        wip_state_repo=wip_repo,
+        history_repo=hist_repo,
+        run_commands=lambda cmds, cwd=None, timeout_sec=120, env=None: Result.ok(()),
+        test_command_builder=lambda targets, level: (),
+    )
+    resp = _make_response(
+        "s1",
+        1,
+        "#@@ REPLACE src/a.py\n#@@ SEARCH\nx = 1\n#@@ WITH\nx = 2\n#@@ END",
+        tasks=[{"id": "t-1", "title": "Úprava", "status": "done"}],
+    )
+    res = wf.execute_round(resp)
+    assert res.is_ok
+    out = res.unwrap()
+    assert out.error_code == ""
+    assert out.pending_repair is None
+    assert out.auto_repair_needed is False
+    assert out.wip_state.tasks[0].status == WipTaskStatus.AWAITING_TEST
+
+
+def test_to_engine_tasks_preserves_user_metadata(tmp_path: Path) -> None:
+    target = tmp_path / "src" / "a.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("x = 1\n", encoding="utf-8")
+
+    existing = WipEngineTask(
+        id="t-1",
+        title="Pôvodná",
+        status=WipTaskStatus.PENDING,
+        done_criteria="Prejdú všetky testy",
+        files=("src/a.py",),
+        priority=5,
+    )
+    wip_repo = WipStateRepository(tmp_path)
+    wip_repo.save_state(WipEngineState(active_session="s1", current_round=1, tasks=(existing,)))
+    wf = LoopWorkflow(
+        project_root=tmp_path,
+        wip_state_repo=wip_repo,
+        history_repo=HistoryRepository(tmp_path),
+        run_commands=lambda cmds, cwd=None, timeout_sec=120, env=None: Result.ok((TestResult(command="pytest", passed=True, exit_code=0),)),
+        test_command_builder=lambda targets, level: (("pytest",),),
+    )
+    resp = _make_response(
+        "s1",
+        1,
+        "#@@ REPLACE src/a.py\n#@@ SEARCH\nx = 1\n#@@ WITH\nx = 2\n#@@ END",
+        tasks=[{"id": "t-1", "title": "Pôvodná", "status": "in_progress"}],
+    )
+    res = wf.execute_round(resp)
+    assert res.is_ok
+    task = res.unwrap().wip_state.tasks[0]
+    assert task.priority == 5
+    assert task.done_criteria == "Prejdú všetky testy"
+    assert task.files == ("src/a.py",)
+
+
+def test_read_raw_snapshot_rejects_traversal(tmp_path: Path) -> None:
+    wf = LoopWorkflow(
+        project_root=tmp_path,
+        wip_state_repo=WipStateRepository(tmp_path),
+        history_repo=HistoryRepository(tmp_path),
+        run_commands=lambda *a, **k: Result.ok(()),
+    )
+    res = wf._read_raw_snapshot(["../outside.py"])
+    assert res.is_fail
+    assert res.error_code == "INVALID_PATH"

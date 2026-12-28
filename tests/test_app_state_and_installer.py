@@ -96,7 +96,7 @@ def test_pack_workflow_budget_and_apply_undo_count(tmp_path: Path) -> None:
     tokens = container.pack_workflow.estimate_file_tokens(["mod.py"])
     assert tokens["mod.py"] >= 1
     budget = container.pack_workflow.estimate_budget("Zadanie", ["mod.py"])
-    assert budget.total_tokens >= 1
+    assert budget.used_tokens >= 1
     assert ProjectFsRepository(project_root=tmp_path).count_undo_snapshots() == 0
 
 

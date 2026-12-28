@@ -7,12 +7,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from src.domain.enums import WipStatus
+from src.domain.enums import WipStatus, WipTaskStatus
 from src.domain.models_patch import TestResult
 from src.domain.models_project import ProjectProfile
 from src.domain.models_wip import RoundStats, VerifyReport, WipState, WipTask
 from src.domain.result import Result
 from src.services.prompt_renderer import build_fix_prompt_suggestion
+from src.services.repair_planner import plan_pending_repair
+from src.services.wip_compiler import compile_wip_txt
 from src.services.wip_state_engine import (
     apply_verify_report,
     build_verify_report,
@@ -25,6 +27,7 @@ from src.workflows.protocols import (
     ConfigRepoProtocol,
     MapRepoProtocol,
     WipRepoProtocol,
+    WipStateRepoProtocol,
 )
 
 _LOG = logging.getLogger(__name__)
@@ -77,6 +80,7 @@ class VerifyWorkflow:
     map_repo: MapRepoProtocol
     wip_repo: WipRepoProtocol
     run_commands: CommandRunnerProtocol
+    wip_state_repo: WipStateRepoProtocol | None = None
 
     def verify(self, test_targets: Sequence[str] = ()) -> Result[VerifyResult]:
         """Spustí cielené aj povinné príkazy, aktualizuje WIP/RoundStats a zregeneruje mapu."""
@@ -90,8 +94,57 @@ class VerifyWorkflow:
         if wip_res.is_fail:
             return Result.fail(wip_res.error or "Aktualizácia WIP zlyhala.", wip_res.error_code or "WIP_ERROR")
         next_repo, round_stats = wip_res.unwrap()
+        sync_res = self._sync_engine_state(report, commands_configured=bool(commands))
+        if sync_res.is_fail:
+            _LOG.warning("Synchronizácia wip_state.json po testoch zlyhala: %s", sync_res.error)
         self._regenerate_map(profile)
         return Result.ok(VerifyResult(report=report, test_results=results, round_stats=round_stats, wip_state=next_repo))
+
+    def _sync_engine_state(self, report: VerifyReport, commands_configured: bool) -> Result[None]:
+        if self.wip_state_repo is None or not commands_configured:
+            return Result.ok(None)
+        loaded = self.wip_state_repo.load_state()
+        if loaded.is_fail:
+            if loaded.error_code in ("NOT_FOUND", "FILE_NOT_FOUND"):
+                return Result.ok(None)
+            return Result.fail(loaded.error or "Chyba čítania wip_state.json.", loaded.error_code or "WIP_ERROR")
+        state = loaded.unwrap()
+        if report.passed:
+            updated_tasks = tuple(
+                replace(task, status=WipTaskStatus.DONE)
+                if task.status in (WipTaskStatus.AWAITING_TEST, WipTaskStatus.TEST_FAILED)
+                else task
+                for task in state.tasks
+            )
+            next_state = replace(state, tasks=updated_tasks, pending_repair=None)
+        else:
+            updated_tasks = tuple(
+                replace(task, status=WipTaskStatus.TEST_FAILED)
+                if task.status == WipTaskStatus.AWAITING_TEST
+                else task
+                for task in state.tasks
+            )
+            affected = tuple(
+                dict.fromkeys(
+                    item.split("::", 1)[0].strip().replace("\\", "/")
+                    for item in report.failed_tests
+                    if item.strip()
+                )
+            )
+            repair = plan_pending_repair(
+                error_code="TEST_FAILED",
+                error_message=report.error_output or "Overovacie testy zlyhali.",
+                affected_files=affected,
+                previous_repair=state.pending_repair,
+            )
+            next_state = replace(state, tasks=updated_tasks, pending_repair=repair)
+        save_res = self.wip_state_repo.save_state(next_state)
+        if save_res.is_fail:
+            return Result.fail(save_res.error or "Uloženie wip_state.json zlyhalo.", "IO_ERROR")
+        txt_res = self.wip_state_repo.save_wip_txt(compile_wip_txt(next_state))
+        if txt_res.is_fail:
+            return Result.fail(txt_res.error or "Uloženie wip.txt zlyhalo.", "IO_ERROR")
+        return Result.ok(None)
 
     def _execute_verify_commands(
         self,

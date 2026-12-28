@@ -153,21 +153,57 @@ def _detect_test_file_warnings(planned: PlannedPatch) -> tuple[str, ...]:
     return tuple(warnings)
 
 
-def _to_engine_tasks(parsed: ParsedBlockResponse) -> tuple[WipEngineTask, ...]:
+def _validate_safe_rel_path(project_root: Path, rel_path: str) -> Result[Path]:
+    """Overí, že relatívna cesta nevystupuje mimo projektu a neobsahuje symlinky."""
+    norm = rel_path.replace("\\", "/").strip()
+    if not norm or "\x00" in norm:
+        return Result.fail(f"Neplatná prázdna alebo poškodená cesta: {rel_path!r}", "INVALID_PATH")
+    pure = Path(norm)
+    if pure.is_absolute() or norm.startswith("/") or (len(norm) >= 2 and norm[1] == ":"):
+        return Result.fail(f"Absolútna cesta nie je povolená: {rel_path}", "INVALID_PATH")
+    if ".." in norm.split("/"):
+        return Result.fail(f"Path traversal ('..') nie je povolený: {rel_path}", "INVALID_PATH")
+    try:
+        root_resolved = project_root.resolve()
+        current = project_root
+        for part in pure.parts:
+            current = current / part
+            if current.is_symlink():
+                return Result.fail(f"Symlink nie je povolený v ceste: {rel_path}", "SYMLINK_FORBIDDEN")
+        if not current.resolve().is_relative_to(root_resolved):
+            return Result.fail(f"Cesta mieri mimo koreňa projektu: {rel_path}", "INVALID_PATH")
+    except OSError as exc:
+        return Result.fail(f"Chyba validácie cesty {rel_path}: {exc}", "IO_ERROR")
+    return Result.ok(current)
+
+
+def _to_engine_tasks(
+    parsed: ParsedBlockResponse,
+    existing_tasks: Sequence[WipEngineTask] = (),
+) -> tuple[WipEngineTask, ...]:
+    existing_by_id = {t.id: t for t in existing_tasks}
     tasks: list[WipEngineTask] = []
     for item in parsed.delta.tasks:
+        prev = existing_by_id.get(item.id)
         try:
             status = WipTaskStatus(item.status.strip().lower())
         except ValueError:
-            status = WipTaskStatus.IN_PROGRESS
+            status = prev.status if prev is not None else WipTaskStatus.IN_PROGRESS
+        parent = item.parent if item.parent.strip() else (prev.parent if prev is not None else "")
+        title = item.title if item.title.strip() else (prev.title if prev is not None else "")
+        done_criteria = item.done_criteria if item.done_criteria.strip() else (prev.done_criteria if prev is not None else "")
+        files = item.files if item.files else (prev.files if prev is not None else ())
+        note = item.note if item.note.strip() else (prev.note if prev is not None else "")
+        priority = prev.priority if prev is not None else NORMAL_PRIORITY
         tasks.append(WipEngineTask(
             id=item.id,
-            parent=item.parent,
-            title=item.title,
+            parent=parent,
+            title=title,
             status=status,
-            done_criteria=item.done_criteria,
-            files=item.files,
-            note=item.note,
+            done_criteria=done_criteria,
+            files=files,
+            note=note,
+            priority=priority,
         ))
     return tuple(tasks)
 
@@ -218,7 +254,10 @@ def _write_pre_compact_backup(
 
 def _check_entry_conflict(project_root: Path, entry: dict[str, Any]) -> tuple[str | None, bool]:
     rel_path = str(entry["rel_path"])
-    target = project_root / rel_path
+    path_res = _validate_safe_rel_path(project_root, rel_path)
+    if path_res.is_fail:
+        return f"{rel_path}: {path_res.error}", False
+    target = path_res.unwrap()
     op = str(entry["operation"])
     written = bool(entry["written"])
     deleted = bool(entry["deleted"])
@@ -226,8 +265,11 @@ def _check_entry_conflict(project_root: Path, entry: dict[str, Any]) -> tuple[st
     post_hash = entry["post_hash"]
     expected_post = entry["expected_post_hash"]
 
-    exists = target.exists()
-    actual_hash = _sha256_bytes(target.read_bytes()) if exists and target.is_file() else None
+    try:
+        exists = target.exists()
+        actual_hash = _sha256_bytes(target.read_bytes()) if exists and target.is_file() else None
+    except OSError as exc:
+        return f"{rel_path}: chyba čítania súboru pri kontrole konfliktu: {exc}", False
 
     if written and not deleted:
         if not exists or actual_hash != post_hash:
@@ -283,7 +325,9 @@ class LoopWorkflow:
             return Result.fail(state_res.error or "Chyba čítania wip_state.json.", state_res.error_code or "WIP_ERROR")
         state = state_res.unwrap()
         session = state.active_session or uuid4().hex[:8]
-        next_round = max(1, state.current_round) + 1 if (state.applied_rounds or is_repair) else max(1, state.current_round)
+        base_round = max(1, state.current_round)
+        round_key = f"{session}:{base_round}"
+        next_round = base_round + 1 if (round_key in state.applied_rounds or is_repair) else base_round
         updated = replace(state, active_session=session, current_round=next_round)
         save_res = self.wip_state_repo.save_state(updated)
         if save_res.is_fail:
@@ -353,12 +397,15 @@ class LoopWorkflow:
     def _read_raw_snapshot(self, rel_paths: Sequence[str]) -> Result[dict[str, bytes]]:
         snapshot: dict[str, bytes] = {}
         for rel in rel_paths:
-            full = self.project_root / rel
-            if full.is_file():
-                try:
+            path_res = _validate_safe_rel_path(self.project_root, rel)
+            if path_res.is_fail:
+                return Result.fail(path_res.error or f"Neplatná cesta: {rel}", path_res.error_code or "INVALID_PATH")
+            full = path_res.unwrap()
+            try:
+                if full.is_file():
                     snapshot[rel] = full.read_bytes()
-                except OSError as exc:
-                    return Result.fail(f"Chyba čítania {rel}: {exc}", "IO_ERROR")
+            except OSError as exc:
+                return Result.fail(f"Chyba čítania {rel}: {exc}", "IO_ERROR")
         return Result.ok(snapshot)
 
     def _create_backup_manifest(
@@ -467,23 +514,23 @@ class LoopWorkflow:
         self,
         test_targets: Sequence[str],
         validation_level: str,
-    ) -> tuple[bool, int, tuple[TestResult, ...], str, str]:
+    ) -> tuple[bool, bool, int, tuple[TestResult, ...], str, str]:
         commands = self.test_command_builder(test_targets, validation_level) if self.test_command_builder else ()
         if not commands:
-            return False, 1, (), "", "Nie sú nakonfigurované žiadne testy."
+            return False, False, 0, (), "", "Nie sú nakonfigurované žiadne testy."
         cmd_res = self.run_commands(commands, cwd=self.project_root, timeout_sec=self.timeout_sec)
         cmd_str = " && ".join(" ".join(c) for c in commands)
         if cmd_res.is_fail:
             err = cmd_res.error or "Spustenie testov zlyhalo."
-            return False, 1, (TestResult(command=cmd_str, passed=False, exit_code=1, stderr=err),), cmd_str, err
+            return True, False, 1, (TestResult(command=cmd_str, passed=False, exit_code=1, stderr=err),), cmd_str, err
         results = cmd_res.unwrap()
         if not results:
-            return False, 1, (), cmd_str, "Zoznam spustených testov je prázdny."
+            return True, False, 1, (), cmd_str, "Zoznam spustených testov je prázdny."
         failing = [r for r in results if not r.passed]
         if failing:
             err_txt = "\n".join(r.stderr or r.stdout for r in failing if r.stderr or r.stdout)
-            return False, failing[0].exit_code, results, cmd_str, err_txt
-        return True, 0, results, cmd_str, ""
+            return True, False, failing[0].exit_code, results, cmd_str, err_txt
+        return True, True, 0, results, cmd_str, ""
 
     def _record_patch_failure(
         self,
@@ -503,7 +550,7 @@ class LoopWorkflow:
             affected_files=affected_files,
             previous_repair=base_state.pending_repair,
         )
-        eff_session = session or base_state.active_session
+        eff_session = session or base_state.active_session or uuid4().hex[:8]
         eff_round = round_number if round_number is not None else max(1, base_state.current_round)
         next_round = max(base_state.current_round, eff_round) + 1
         updated_state = replace(
@@ -623,11 +670,11 @@ class LoopWorkflow:
             )
 
         # Krok 5: vyhodnotenie návrhov na uzatvorenie (všetky otvorené -> Úroveň C)
-        proposed_tasks = _to_engine_tasks(parsed)
+        proposed_tasks = _to_engine_tasks(parsed, base_state.tasks)
         validation_level = "C" if _closes_all_open_tasks(base_state, proposed_tasks) else "A"
 
         # Krok 6: spustenie testov/lintu (pri zlyhaní sa NEROLLBACKUJE)
-        tests_passed, exit_code, test_results, cmd_str, err_output = self._run_validation_tests(
+        tests_configured, tests_passed, exit_code, test_results, cmd_str, err_output = self._run_validation_tests(
             parsed.delta.tests, validation_level
         )
 
@@ -652,7 +699,7 @@ class LoopWorkflow:
             ideas=ideas,
             need_files=parsed.delta.need_files,
             has_code_changes=bool(planned.created_files or planned.modified_files or planned.deleted_files),
-            tests_configured=bool(test_results or self.test_command_builder),
+            tests_configured=tests_configured,
             tests_run_count=len(test_results),
             test_exit_code=exit_code,
             verify_command=cmd_str,
@@ -661,7 +708,12 @@ class LoopWorkflow:
             max_tokens=self.wip_max_tokens,
         )
         if outcome_res.is_fail:
-            return Result.fail(outcome_res.error or "Aktualizácia WIP zlyhala.", outcome_res.error_code or "WIP_ERROR")
+            rb = self.rollback(iter_dir.name, reason="auto_rollback_wip_error")
+            rb_note = "" if rb.is_ok else f" (rollback konflikt: {rb.error})"
+            return Result.fail(
+                f"{outcome_res.error or 'Aktualizácia WIP zlyhala.'}{rb_note}",
+                outcome_res.error_code or "WIP_ERROR",
+            )
         outcome = outcome_res.unwrap()
         if outcome.compaction_record is not None:
             comp = outcome.compaction_record
@@ -677,7 +729,7 @@ class LoopWorkflow:
         next_round = max(outcome.state.current_round, parsed.delta.round) + 1
         changed_files = (*planned.created_files, *planned.modified_files, *planned.deleted_files)
         pending_repair: PendingRepair | None = None
-        if not tests_passed:
+        if tests_configured and not tests_passed:
             pending_repair = plan_pending_repair(
                 error_code="TEST_FAILED",
                 error_message=err_output or "Overovacie testy zlyhali.",
@@ -687,19 +739,22 @@ class LoopWorkflow:
         final_state = replace(outcome.state, current_round=next_round, pending_repair=pending_repair)
         save_res = self.wip_state_repo.save_state(final_state)
         if save_res.is_fail:
-            return Result.fail(save_res.error or "Uloženie wip_state.json zlyhalo.", "IO_ERROR")
+            rb = self.rollback(iter_dir.name, reason="auto_rollback_wip_save_error")
+            rb_note = "" if rb.is_ok else f" (rollback konflikt: {rb.error})"
+            return Result.fail(f"{save_res.error or 'Uloženie wip_state.json zlyhalo.'}{rb_note}", "IO_ERROR")
         manifest["transaction_status"] = "committed"
         _write_manifest_atomic(iter_dir / _MANIFEST_NAME, manifest)
 
         # Krok 8: zápis round_audit (a prípadne wip_compaction) do append-only history.jsonl
+        audit_status = "passed" if tests_passed else ("test_failed" if tests_configured else "awaiting_test")
         self.history_repo.append_round_audit(
             session=parsed.delta.session,
             round_number=parsed.delta.round,
-            status="passed" if tests_passed else "test_failed",
+            status=audit_status,
             summary=parsed.delta.summary,
             files_changed=changed_files,
             test_exit_code=exit_code,
-            error_text=err_output if not tests_passed else "",
+            error_text=err_output if (tests_configured and not tests_passed) else "",
             validation_level=validation_level,
             stagnation_rounds=final_state.stagnation_rounds,
         )
@@ -747,7 +802,7 @@ class LoopWorkflow:
             error_output=err_output,
             auto_repair_needed=auto_repair_needed,
             pending_repair=pending_repair,
-            error_code="TEST_FAILED" if not tests_passed else "",
+            error_code="TEST_FAILED" if (tests_configured and not tests_passed) else "",
         ))
 
     def rollback(self, iter_name: str | None = None, reason: str = "manual_rollback") -> Result[tuple[str, ...]]:
@@ -789,20 +844,29 @@ class LoopWorkflow:
         files_dir = target_dir / "files"
         for entry in to_restore:
             rel = str(entry["rel_path"])
-            target = self.project_root / rel
-            if not bool(entry["existed_before"]):
-                target.unlink(missing_ok=True)
-            else:
-                backup_bytes = (files_dir / str(entry["backup_file"])).read_bytes()
-                _atomic_write_bytes(target, backup_bytes)
+            path_res = _validate_safe_rel_path(self.project_root, rel)
+            if path_res.is_fail:
+                return Result.fail(path_res.error or f"Neplatná cesta v manifeste: {rel}", path_res.error_code or "INVALID_PATH")
+            target = path_res.unwrap()
+            try:
+                if not bool(entry["existed_before"]):
+                    target.unlink(missing_ok=True)
+                else:
+                    backup_bytes = (files_dir / str(entry["backup_file"])).read_bytes()
+                    _atomic_write_bytes(target, backup_bytes)
+            except OSError as exc:
+                return Result.fail(f"Rollback súboru {rel} zlyhal: {exc}", "IO_ERROR")
             restored.append(rel)
 
         wip_backup = target_dir / _WIP_BACKUP_NAME
-        if bool(manifest.get("wip_state_existed")) and wip_backup.is_file():
-            _atomic_write_bytes(self.wip_state_repo.state_path, wip_backup.read_bytes())
-            restored.append(".codeup/wip_state.json")
-        elif "wip_state_existed" in manifest and not bool(manifest.get("wip_state_existed")):
-            self.wip_state_repo.state_path.unlink(missing_ok=True)
+        try:
+            if bool(manifest.get("wip_state_existed")) and wip_backup.is_file():
+                _atomic_write_bytes(self.wip_state_repo.state_path, wip_backup.read_bytes())
+                restored.append(".codeup/wip_state.json")
+            elif "wip_state_existed" in manifest and not bool(manifest.get("wip_state_existed")):
+                self.wip_state_repo.state_path.unlink(missing_ok=True)
+        except OSError as exc:
+            return Result.fail(f"Rollback wip_state.json zlyhal: {exc}", "IO_ERROR")
         wip_state_res = self.load_wip_engine_state()
         if wip_state_res.is_ok:
             self.wip_state_repo.save_wip_txt(compile_wip_txt(wip_state_res.unwrap()))

@@ -15,6 +15,7 @@ from src.repositories.project_fs_repo import ProjectFsRepository
 from src.repositories.rules_repo import RulesRepository
 from src.repositories.wip_repo import WipRepository, WipStateRepository
 from src.services.command_runner import run_commands
+from src.utils.path_utils import validate_test_target
 from src.workflows.loop_workflow import LoopWorkflow
 from src.workflows.pack_workflow import PackWorkflow
 from src.workflows.project_workflow import ProjectWorkflow, regenerate_map
@@ -44,11 +45,28 @@ class AppContainer:
     global_config_repo: GlobalConfigRepository | None = None
 
 
-def _build_loop_commands(config_repo: ConfigRepository, targets: Sequence[str], _level: str) -> tuple[tuple[str, ...], ...]:
+def _build_loop_commands(config_repo: ConfigRepository, targets: Sequence[str], level: str) -> tuple[tuple[str, ...], ...]:
     prof_res = config_repo.load_profile()
     if prof_res.is_fail:
         return ()
-    return build_verify_commands(prof_res.unwrap(), targets)
+    profile = prof_res.unwrap()
+    if level.strip().upper() == "A":
+        base_test = tuple(part for part in profile.commands.test_command if part.strip())
+        if not base_test:
+            return ()
+        platform_name = profile.platform.value
+        safe_targets: list[str] = []
+        for target in targets:
+            if not target.strip():
+                continue
+            try:
+                safe_targets.append(validate_test_target(target, platform=platform_name))
+            except ValueError:
+                continue
+        if safe_targets and platform_name in ("python", "flutter"):
+            return tuple((*base_test, tgt) for tgt in dict.fromkeys(safe_targets))
+        return (base_test,)
+    return build_verify_commands(profile, targets)
 
 
 def build_app_container(
@@ -85,7 +103,7 @@ def build_app_container(
         global_config_repo=global_config_repo,
         wip_state_repo=wip_state_repo,
     )
-    verify_wf = VerifyWorkflow(root, config_repo, map_repo, wip_repo, cmd_fn)
+    verify_wf = VerifyWorkflow(root, config_repo, map_repo, wip_repo, cmd_fn, wip_state_repo=wip_state_repo)
     loop_wf = LoopWorkflow(
         project_root=root,
         wip_state_repo=wip_state_repo,
