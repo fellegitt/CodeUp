@@ -12,8 +12,8 @@ from src.domain.models_wip import (
     NO_VALUE,
     YES_VALUE,
     QuestionAnswerInput,
+    RoundStats,
     StoredQuestionAnswer,
-    WipRoundStats,
     WipState,
     WipTask,
 )
@@ -128,7 +128,7 @@ class WipWorkflow:
 
     def compute_round_stats(
         self, previous: WipState, current: WipState, round_number: int
-    ) -> tuple[WipRoundStats, int]:
+    ) -> tuple[RoundStats, int]:
         """Vypočíta štatistiky kola bez toho, aby GUI vrstva importovala služby."""
         next_round = max(1, round_number, current.round_number)
         return engine_compute_round_stats(previous, current, next_round), next_round
