@@ -50,7 +50,7 @@ def install_error_hooks(
         error_log_repo.record_error(
             source="sys.excepthook",
             message=str(exc_val) or exc_type.__name__,
-            error_code=exc_type.__name__,
+            error_type=exc_type.__name__,
             traceback_text=details,
         )
         prev_excepthook(exc_type, exc_val, exc_tb)
@@ -60,7 +60,7 @@ def install_error_hooks(
         error_log_repo.record_error(
             source="threading.excepthook",
             message=str(args.exc_value) or args.exc_type.__name__,
-            error_code=args.exc_type.__name__,
+            error_type=args.exc_type.__name__,
             traceback_text=details,
         )
         prev_thread_hook(args)
@@ -70,7 +70,7 @@ def install_error_hooks(
             error_log_repo.record_error(
                 source="qt_message_handler",
                 message=message,
-                error_code=msg_type.name,
+                error_type=msg_type.name,
             )
 
     sys.excepthook = _sys_hook

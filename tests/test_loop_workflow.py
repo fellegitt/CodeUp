@@ -394,7 +394,7 @@ def test_loop_workflow_clears_runtime_errors_after_passing_tests(tmp_path: Path)
     target.write_text("x = 1\n", encoding="utf-8")
 
     err_repo = ErrorLogRepository(project_root=tmp_path)
-    recorded = err_repo.record_error(source="sys.excepthook", message="Boom runtime", error_code="RuntimeError")
+    recorded = err_repo.record_error(source="sys.excepthook", message="Boom runtime", error_type="RuntimeError")
     assert recorded.is_ok
     assert len(err_repo.load_entries().unwrap()) == 1
 

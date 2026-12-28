@@ -59,13 +59,13 @@ def _make_block_response(session: str, round_num: int, rel_path: str, search: st
     }
     return "\n".join([
         "~~~~",
-        f"#@@ HEADER session={session} round={round_num}",
-        f"REPLACE {rel_path}",
-        "SEARCH",
+        f"#@@ HEADER session={session} round={round_num} mode=WORK",
+        f"#@@ REPLACE {rel_path}",
+        "#@@ SEARCH",
         search,
-        "WITH",
+        "#@@ WITH",
         replace,
-        "END",
+        "#@@ END",
         "#!!#",
         json.dumps(delta, ensure_ascii=False),
         "~~~~",

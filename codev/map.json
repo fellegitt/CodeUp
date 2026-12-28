@@ -195,7 +195,7 @@
       "fp": "",
       "loc": 146,
       "cc": 6,
-      "updated_at": "2026-12-28T13:21:16",
+      "updated_at": "2026-12-28T13:23:10",
       "imports": [
         "src/bootstrap.py",
         "src/domain/constants.py",
@@ -1686,7 +1686,7 @@
       "fp": "",
       "loc": 304,
       "cc": 13,
-      "updated_at": "2026-12-28T13:21:19",
+      "updated_at": "2026-12-28T13:23:12",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_patch.py",
@@ -1909,7 +1909,7 @@
       "fp": "",
       "loc": 418,
       "cc": 10,
-      "updated_at": "2026-12-28T13:21:19",
+      "updated_at": "2026-12-28T13:23:12",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_patch.py",
