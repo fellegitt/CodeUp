@@ -113,6 +113,9 @@ def test_project_fs_repo_save_screenshot_uses_atomic_write_bytes(
 
 
 def test_loop_workflow_rollback_recompiles_wip_txt(tmp_path: Path) -> None:
+    import hashlib
+    import json
+
     from src.repositories.history_repo import HistoryRepository
     from src.repositories.wip_repo import WipStateRepository
     from src.services.wip_compiler import compile_wip_txt
@@ -131,6 +134,22 @@ def test_loop_workflow_rollback_recompiles_wip_txt(tmp_path: Path) -> None:
         ),
     )
     assert wip_repo.save_state(initial_state).is_ok
+    wip_backup_bytes = wip_repo.state_path.read_bytes()
+    iter_dir = tmp_path / ".codeup" / "backups" / "iter_1"
+    (iter_dir / "files").mkdir(parents=True, exist_ok=True)
+    (iter_dir / "wip_state.backup.json").write_bytes(wip_backup_bytes)
+    manifest = {
+        "transaction_status": "committed",
+        "session": "s1",
+        "round": 2,
+        "wip_state_existed": True,
+        "wip_state_pre_hash": hashlib.sha256(wip_backup_bytes).hexdigest(),
+        "files": [],
+    }
+    (iter_dir / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
     assert wip_repo.save_wip_txt("ZASTARALY_OBSAH_WIP_TXT").is_ok
 
     wf = LoopWorkflow(
@@ -141,8 +160,11 @@ def test_loop_workflow_rollback_recompiles_wip_txt(tmp_path: Path) -> None:
     )
     res = wf.rollback()
     assert res.is_ok, res.error
+    assert ".codeup/wip_state.json" in res.unwrap()
     expected_txt = compile_wip_txt(initial_state)
     assert wip_repo.txt_path.read_text(encoding="utf-8") == expected_txt
+    updated_manifest = json.loads((iter_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert updated_manifest["transaction_status"] == "rolled_back"
 
 
 def test_main_window_controller_budget_timer_signal_and_turn_review(
