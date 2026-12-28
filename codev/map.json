@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 129,
     "py_count": 108,
-    "total_loc": 22429,
+    "total_loc": 22506,
     "max_cc": 49,
     "avg_cc": 9.93
   },
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T12:38:21"
+      "updated_at": "2026-12-28T12:42:45"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -50,10 +50,10 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     ".codeup/map.txt": {
-      "updated_at": "2026-12-28T09:23:47"
+      "updated_at": "2026-12-28T12:42:45"
     },
     ".codeup/map_cache.json": {
-      "updated_at": "2026-12-28T09:23:47"
+      "updated_at": "2026-12-28T12:42:45"
     },
     ".codeup/project.json": {
       "updated_at": "2026-12-28T09:23:47"
@@ -1821,9 +1821,9 @@
     },
     "tests/test_loop_workflow.py": {
       "fp": "",
-      "loc": 310,
+      "loc": 387,
       "cc": 10,
-      "updated_at": "2026-12-28T12:12:44",
+      "updated_at": "2026-12-28T12:42:45",
       "imports": [
         "src/domain/enums.py",
         "src/domain/models_patch.py",

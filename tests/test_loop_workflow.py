@@ -308,3 +308,80 @@ def test_read_raw_snapshot_rejects_traversal(tmp_path: Path) -> None:
     res = wf._read_raw_snapshot(["../outside.py"])
     assert res.is_fail
     assert res.error_code == "INVALID_PATH"
+
+
+def test_refresh_map_callback_is_called_during_execute_round(tmp_path: Path) -> None:
+    target = tmp_path / "src" / "a.py"
+    target.parent.mkdir(parents=True)
+    target.write_text("x = 1\n", encoding="utf-8")
+
+    wip_repo = WipStateRepository(tmp_path)
+    wip_repo.save_state(WipEngineState(active_session="s1", current_round=1))
+    hist_repo = HistoryRepository(tmp_path)
+    observed: list[tuple[str, list[str]]] = []
+
+    def _refresh_map(*_args: object) -> Result[None]:
+        records = hist_repo.read_records().unwrap()
+        observed.append((target.read_text(encoding="utf-8"), [r.event_type for r in records]))
+        return Result.ok(None)
+
+    wf = LoopWorkflow(
+        project_root=tmp_path,
+        wip_state_repo=wip_repo,
+        history_repo=hist_repo,
+        run_commands=lambda cmds, cwd=None, timeout_sec=120, env=None: Result.ok(
+            (TestResult(command="pytest", passed=True, exit_code=0),)
+        ),
+        test_command_builder=lambda targets, level: (("pytest",),),
+        refresh_map_callback=_refresh_map,
+    )
+    resp = _make_response(
+        "s1",
+        1,
+        "#@@ REPLACE src/a.py\n#@@ SEARCH\nx = 1\n#@@ WITH\nx = 2\n#@@ END",
+    )
+    res = wf.execute_round(resp)
+    assert res.is_ok
+    assert len(observed) == 1
+    content_at_call, events_at_call = observed[0]
+    assert content_at_call == "x = 2\n"
+    assert "round_audit" in events_at_call
+    assert target.read_text(encoding="utf-8") == "x = 2\n"
+
+    # Zlyhanie refresh_map_callback nesmie zrušiť commitnutú transakciu.
+    fail_root = tmp_path / "fail_case"
+    fail_target = fail_root / "src" / "b.py"
+    fail_target.parent.mkdir(parents=True)
+    fail_target.write_text("y = 1\n", encoding="utf-8")
+
+    wip_repo_fail = WipStateRepository(fail_root)
+    wip_repo_fail.save_state(WipEngineState(active_session="s2", current_round=1))
+    hist_repo_fail = HistoryRepository(fail_root)
+    fail_calls = 0
+
+    def _failing_refresh_map(*_args: object) -> Result[None]:
+        nonlocal fail_calls
+        fail_calls += 1
+        return Result.fail("MAP_REFRESH_FAILED", "Simulované zlyhanie obnovy mapy")
+
+    wf_fail = LoopWorkflow(
+        project_root=fail_root,
+        wip_state_repo=wip_repo_fail,
+        history_repo=hist_repo_fail,
+        run_commands=lambda cmds, cwd=None, timeout_sec=120, env=None: Result.ok(
+            (TestResult(command="pytest", passed=True, exit_code=0),)
+        ),
+        test_command_builder=lambda targets, level: (("pytest",),),
+        refresh_map_callback=_failing_refresh_map,
+    )
+    resp_fail = _make_response(
+        "s2",
+        1,
+        "#@@ REPLACE src/b.py\n#@@ SEARCH\ny = 1\n#@@ WITH\ny = 2\n#@@ END",
+    )
+    res_fail = wf_fail.execute_round(resp_fail)
+    assert res_fail.is_ok
+    assert fail_calls == 1
+    assert fail_target.read_text(encoding="utf-8") == "y = 2\n"
+    fail_records = hist_repo_fail.read_records().unwrap()
+    assert any(r.event_type == "round_audit" for r in fail_records)

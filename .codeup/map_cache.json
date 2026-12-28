@@ -1440,8 +1440,8 @@
   },
   "tests/test_loop_workflow.py": {
     "rel_path": "tests/test_loop_workflow.py",
-    "mtime_ns": 1798456349860969100,
-    "size_bytes": 13072,
+    "mtime_ns": 1798458157619189100,
+    "size_bytes": 16064,
     "fp_header": "[V3|test:C] | Povinné testy pre LoopWorkflow, append-only history.jsonl, rollback a ochranu testov (Krok 7).",
     "symbols": [
       "def _make_response",
@@ -1453,6 +1453,7 @@
       "def test_no_configured_tests_keeps_no_false_test_failed",
       "def test_prepare_next_round_increments_on_repair",
       "def test_read_raw_snapshot_rejects_traversal",
+      "def test_refresh_map_callback_is_called_during_execute_round",
       "def test_rollback_conflict_blocks_overwrite",
       "def test_rollback_restores_wip_state_and_preserves_history",
       "def test_startup_detects_in_progress_and_corrupted_manifest",
