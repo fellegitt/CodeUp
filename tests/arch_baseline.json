@@ -1,9 +1,7 @@
 {
   "schema_version": 1,
   "description": "Architektonický baseline existujúcich prekročení SLOC a hĺbky vnorenia (Krok 1). Zoznam sa smie v krokoch 2-9 iba zmenšovať.",
-  "files": {
-    "src/gui/main_window/events.py": 423
-  },
+  "files": {},
   "functions": {
     "src/bootstrap.py:build_app_container": 61,
     "src/gui/components/file_tree.py:FileTreePanel._build_ui": 43,

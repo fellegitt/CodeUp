@@ -1,5 +1,5 @@
 from __future__ import annotations
-#FP: [V3|util:C] | Normalizácia CRLF/LF, sanitizácia textu bez emoji a formátovanie markdown sekcií.
+#FP: [V3|util:C] | Čisté textové utility (CRLF/LF, sanitizácia bez emoji, markdown); nezahŕňa I/O ani patchovanie súborov.
 
 import re
 from collections.abc import Sequence

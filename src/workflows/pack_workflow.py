@@ -3,7 +3,7 @@ from __future__ import annotations
 #FD: id=wf.pack | triggers=pack_prompt | inputs=user_prompt,selected_files,audit_mode | outputs=Result[PackResult]
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from src.domain.constants import MAX_FILES, MAX_TOKENS_PER_FILE
@@ -75,6 +75,8 @@ class PackWorkflow:
     rules_repo: RulesRepoProtocol
     wip_repo: WipRepoProtocol
     fs_repo: ProjectFsRepoProtocol
+    project_root: Path | None = None
+    _token_cache: dict[str, tuple[int, int, int]] = field(default_factory=dict, compare=False, repr=False)
 
     def _load_pack_context(self) -> Result[tuple[ProjectProfile, str, WipState]]:
         prof_res = self.config_repo.load_profile()
@@ -182,13 +184,34 @@ class PackWorkflow:
             return Result.fail(write_res.error or "Zápis promptov zlyhal.", write_res.error_code or "IO_ERROR")
         return Result.ok(PackResult(bundle=bundle, written_paths=write_res.unwrap(), selected_files=resolved, screenshot_paths=shots, prompt_txt_path=prompt_txt_res.unwrap()))
 
+    def _estimate_single_file_tokens(self, rel_path: str) -> int | None:
+        if self.project_root is None:
+            read_res = self.fs_repo.read_file(rel_path)
+            return estimate_tokens(read_res.unwrap()) if read_res.is_ok else None
+        full_path = self.project_root / rel_path
+        try:
+            stat_info = full_path.stat()
+        except OSError:
+            self._token_cache.pop(rel_path, None)
+            return None
+        cached = self._token_cache.get(rel_path)
+        if cached is not None and cached[0] == stat_info.st_mtime_ns and cached[1] == stat_info.st_size:
+            return cached[2]
+        read_res = self.fs_repo.read_file(rel_path)
+        if read_res.is_fail:
+            self._token_cache.pop(rel_path, None)
+            return None
+        count = estimate_tokens(read_res.unwrap())
+        self._token_cache[rel_path] = (stat_info.st_mtime_ns, stat_info.st_size, count)
+        return count
+
     def estimate_file_tokens(self, rel_paths: Sequence[str]) -> dict[str, int]:
-        """Odhadne počet tokenov pre každý čitateľný súbor projektu cez fs_repo."""
+        """Odhadne počet tokenov pre každý čitateľný súbor s mtime_ns + size_bytes cache."""
         tokens: dict[str, int] = {}
         for rel_path in rel_paths:
-            read_res = self.fs_repo.read_file(rel_path)
-            if read_res.is_ok:
-                tokens[rel_path] = estimate_tokens(read_res.unwrap())
+            count = self._estimate_single_file_tokens(rel_path)
+            if count is not None:
+                tokens[rel_path] = count
         return tokens
 
     def estimate_budget(self, header_text: str, selected_files: Sequence[str]) -> PackBudgetEstimate:

@@ -1,7 +1,11 @@
 from __future__ import annotations
 #FP: [V3|repo:C] | Čítanie/zápis zdrojových súborov, undo snapshot a čistý zápis .codeup/out/prompt_01..N.txt.
 
+import hashlib
+import json
 import logging
+import os
+import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,6 +32,10 @@ UNDO_HISTORY_GLOB: Final[str] = "undo_*.json"
 MAX_UNDO_HISTORY: Final[int] = 10
 PROMPT_FILE_PREFIX: Final[str] = "prompt_"
 PROMPT_FILE_GLOB: Final[str] = "prompt_*.txt"
+MANIFEST_FILENAME: Final[str] = "manifest.json"
+VALID_TX_OPERATIONS: Final[frozenset[str]] = frozenset({"create", "replace", "overwrite", "delete"})
+VALID_TX_STATUSES: Final[frozenset[str]] = frozenset({"in_progress", "committed", "rolled_back"})
+VALID_TX_ENCODINGS: Final[frozenset[str]] = frozenset({"utf-8", "utf-8-bom"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +57,74 @@ class UndoSnapshot:
 def _log_if_fail[T](res: Result[T], context: str) -> None:
     if res.is_fail:
         _LOG.warning("%s: %s", context, res.error)
+
+
+def _sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _validate_manifest_entry(rel_path: str, entry: Any) -> str | None:
+    if not isinstance(entry, dict):
+        return f"Položka manifestu '{rel_path}' musí byť objekt."
+    op = entry.get("operation")
+    enc = entry.get("encoding")
+    if op not in VALID_TX_OPERATIONS or enc not in VALID_TX_ENCODINGS:
+        return f"Neplatná operácia alebo kódovanie v položke '{rel_path}'."
+    for key in ("existed_before", "written", "deleted"):
+        if not isinstance(entry.get(key), bool):
+            return f"Pole '{key}' v položke '{rel_path}' musí byť bool."
+    for key in ("pre_hash", "expected_post_hash", "post_hash"):
+        val = entry.get(key)
+        if val is not None and not isinstance(val, str):
+            return f"Pole '{key}' v položke '{rel_path}' musí byť text alebo null."
+    return None
+
+
+def validate_manifest_payload(raw: Any) -> Result[dict[str, Any]]:
+    """Overí povinnú schému transakčného manifestu."""
+    if not isinstance(raw, dict):
+        return Result.fail("Manifest musí byť JSON objekt.", "MANIFEST_INVALID")
+    status = raw.get("transaction_status")
+    files = raw.get("files")
+    if status not in VALID_TX_STATUSES or not isinstance(files, dict):
+        return Result.fail("Manifest má neplatný stav alebo sekciu 'files'.", "MANIFEST_INVALID")
+    for rel_path, entry in files.items():
+        if not isinstance(rel_path, str):
+            return Result.fail("Kľúč súboru v manifeste musí byť text.", "MANIFEST_INVALID")
+        err = _validate_manifest_entry(rel_path, entry)
+        if err is not None:
+            return Result.fail(err, "MANIFEST_INVALID")
+    return Result.ok(raw)
+
+
+def _check_entry_conflict(target: Path, rel_path: str, entry: dict[str, Any]) -> str | None:
+    exists = target.exists()
+    actual = _sha256_file(target) if exists and target.is_file() else None
+    op = entry["operation"]
+    if entry["written"] and entry["deleted"]:
+        return f"ROLLBACK_CONFLICT {rel_path}: zmazaný súbor medzitým znova vznikol." if exists else None
+    if entry["written"]:
+        return None if exists and actual == entry["post_hash"] else f"ROLLBACK_CONFLICT {rel_path}: hash nezodpovedá post_hash."
+    if op == "delete":
+        if not exists or actual == entry["pre_hash"]:
+            return None
+        return f"ROLLBACK_CONFLICT {rel_path}: súbor na zmazanie bol externe zmenený."
+    if (op == "create" and not exists) or (exists and actual in (entry["pre_hash"], entry["expected_post_hash"])):
+        return None
+    return f"ROLLBACK_CONFLICT {rel_path}: neočakávaný stav pri written=false."
+
+
+def detect_rollback_conflicts(project_root: Path, manifest: dict[str, Any]) -> tuple[str, ...]:
+    """Vráti zoznam ROLLBACK_CONFLICT problémov pred spustením obnovy."""
+    valid = validate_manifest_payload(manifest)
+    if valid.is_fail:
+        return (valid.error or "MANIFEST_INVALID",)
+    conflicts: list[str] = []
+    for rel_path, entry in valid.unwrap()["files"].items():
+        conflict = _check_entry_conflict(project_root / rel_path, rel_path, entry)
+        if conflict is not None:
+            conflicts.append(conflict)
+    return tuple(conflicts)
 
 
 def serialize_undo_snapshot(snapshot: UndoSnapshot) -> dict[str, Any]:
@@ -85,9 +161,19 @@ class ProjectFsRepository:
     out_rel_dir: str = field(default=PROMPT_OUT_DIR)
     undo_rel_path: str = field(default=UNDO_SNAPSHOT_PATH)
 
+    def _has_symlink_component(self, rel_path: str) -> bool:
+        current = self.project_root
+        for part in Path(rel_path).parts:
+            current = current / part
+            if current.is_symlink():
+                return True
+        return False
+
     def _resolve_safe(self, rel_path: str) -> Result[tuple[str, Path]]:
         try:
             clean_rel = validate_relative_path(rel_path)
+            if self._has_symlink_component(clean_rel):
+                return Result.fail(f"Cesta '{clean_rel}' obsahuje symlink.", error_code="SYMLINK_FORBIDDEN")
             candidate = self.project_root / clean_rel
             root_resolved = self.project_root.resolve()
             candidate_resolved = candidate.resolve()
@@ -303,3 +389,45 @@ class ProjectFsRepository:
                 return Result.fail(write_res.error or "Chyba zápisu promptu", error_code="IO_ERROR")
             written.append(target)
         return Result.ok(tuple(written))
+
+    def write_transaction_manifest(self, backup_dir: Path, manifest: dict[str, Any]) -> Result[Path]:
+        """Zvaliduje a atomicky zapíše transakčný manifest (temp + flush + fsync + validácia + os.replace)."""
+        valid = validate_manifest_payload(manifest)
+        if valid.is_fail:
+            return Result.fail(valid.error or "Neplatný manifest.", valid.error_code or "MANIFEST_INVALID")
+        dir_res = ensure_dir(backup_dir)
+        if dir_res.is_fail:
+            return Result.fail(dir_res.error or "Chyba vytvorenia priečinka zálohy.", "IO_ERROR")
+        target = backup_dir / MANIFEST_FILENAME
+        serialized = json.dumps(valid.unwrap(), ensure_ascii=False, indent=2)
+        fd, tmp_name = tempfile.mkstemp(prefix=".manifest.", suffix=".tmp", dir=str(backup_dir))
+        tmp_path = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(serialized)
+                handle.flush()
+                os.fsync(handle.fileno())
+            verify_res = self.read_transaction_manifest_file(tmp_path)
+            if verify_res.is_fail:
+                tmp_path.unlink(missing_ok=True)
+                return Result.fail(verify_res.error or "Validácia temp manifestu zlyhala.", "MANIFEST_INVALID")
+            os.replace(tmp_path, target)
+            return Result.ok(target)
+        except OSError as exc:
+            tmp_path.unlink(missing_ok=True)
+            return Result.fail(f"Atomický zápis manifestu zlyhal: {exc}", "IO_ERROR")
+
+    def read_transaction_manifest_file(self, manifest_path: Path) -> Result[dict[str, Any]]:
+        """Načíta a zvaliduje transakčný manifest zo zadanej cesty."""
+        raw_res = read_json_object(manifest_path)
+        if raw_res.is_fail:
+            return Result.fail(raw_res.error or "Chyba čítania manifestu.", raw_res.error_code or "IO_ERROR")
+        return validate_manifest_payload(raw_res.unwrap())
+
+    def read_transaction_manifest(self, backup_dir: Path) -> Result[dict[str, Any]]:
+        """Načíta a zvaliduje transakčný manifest z priečinka zálohy."""
+        return self.read_transaction_manifest_file(backup_dir / MANIFEST_FILENAME)
+
+    def check_rollback_conflicts(self, manifest: dict[str, Any]) -> tuple[str, ...]:
+        """Skontroluje ROLLBACK_CONFLICT pre všetky súbory v transakčnom manifeste."""
+        return detect_rollback_conflicts(self.project_root, manifest)

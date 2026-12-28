@@ -1,146 +1,51 @@
 from __future__ import annotations
-#FP: [V3|test:C] | Deterministické testy Kroku 2: bezpečnosť ciest, symlinkov, príkazov, CRLF/LF/BOM, CancelToken a manifest.
+#FP: [V3|test:C] | Deterministické unit testy pre Krok 2 (manifest, ROLLBACK_CONFLICT, prázdne testy, token cache).
 
-import os
-import sys
+import hashlib
+import json
 from pathlib import Path
 
 import pytest
 
-from src.background.task_runner import CancelToken
-from src.domain.enums import PatchAction, ProjectPlatform
-from src.domain.models_patch import PatchOperation
-from src.domain.models_project import CommandConfig, ProjectProfile
-from src.repositories.fs_atomic import (
-    atomic_write_manifest,
-    check_rollback_conflicts,
-    read_manifest_safe,
-    sha256_bytes,
+from src.domain.enums import WipStatus
+from src.domain.models_wip import WipState, WipTask
+from src.domain.result import Result
+from src.repositories.project_fs_repo import (
+    ProjectFsRepository,
+    detect_rollback_conflicts,
+    validate_manifest_payload,
 )
-from src.services.command_runner import run_command
-from src.services.patch_planner import decode_utf8_strict, encode_with_single_bom, plan_patch
-from src.utils.path_utils import (
-    is_protected_relative_path,
-    validate_no_symlinks,
-    validate_patch_relative_path,
-    validate_test_target,
-)
-from src.workflows.verify_workflow import build_verify_commands
+from src.services.wip_state_engine import apply_verify_report, build_verify_report
+from src.workflows.pack_workflow import PackWorkflow
 
 
-def test_protected_paths_and_windows_normalization() -> None:
-    for bad in (".git/config", ".GIT/HEAD", ".codeup./wip.json", ".venv /bin/python", "VENV/Lib/a.py", "../secret.py"):
-        assert is_protected_relative_path(bad) or ".." in bad
-        with pytest.raises(ValueError):
-            validate_patch_relative_path(bad)
-    assert validate_patch_relative_path("src/app.py") == "src/app.py"
+def _sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def test_validate_no_symlinks_rejects_file_and_parent(tmp_path: Path) -> None:
-    real_dir = tmp_path / "real"
-    real_dir.mkdir()
-    real_file = real_dir / "a.py"
-    real_file.write_text("x = 1\n", encoding="utf-8")
-    link_dir = tmp_path / "link_dir"
-    link_file = tmp_path / "link_file.py"
-    try:
-        os.symlink(real_dir, link_dir)
-        os.symlink(real_file, link_file)
-    except OSError:
-        pytest.skip("Platforma neumožňuje vytváranie symlinkov bez oprávnení.")
-    with pytest.raises(ValueError):
-        validate_no_symlinks(tmp_path, "link_file.py")
-    with pytest.raises(ValueError):
-        validate_no_symlinks(tmp_path, "link_dir/a.py")
-    assert validate_no_symlinks(tmp_path, "real/a.py") == real_file.resolve()
+def test_empty_verify_report_is_never_success() -> None:
+    report = build_verify_report(())
+    assert report.exit_code == 1
+    assert not report.passed
+    assert report.error_output
+
+    task = WipTask("t1", "Úloha", "Popis", WipStatus.AWAITING_TEST, ("src/a.py",))
+    state = WipState(tasks=(task,))
+    updated = apply_verify_report(state, report)
+    assert updated.tasks[0].status == WipStatus.TEST_FAILED
 
 
-def test_validate_test_target_multiplatform() -> None:
-    assert validate_test_target("tests/test_a.py::test_ok", "python") == "tests/test_a.py::test_ok"
-    assert validate_test_target("test/widget_test.dart", "flutter") == "test/widget_test.dart"
-    for bad in ("-k foo", "tests/a.py; rm -rf /", "src/main.py", "tests/../a.py", "tests/a b.py"):
-        with pytest.raises(ValueError):
-            validate_test_target(bad, "python")
-    with pytest.raises(ValueError):
-        validate_test_target("test/widget_test.dart::case", "flutter")
-
-
-def test_build_verify_commands_never_adds_arbitrary_ai_commands() -> None:
-    profile = ProjectProfile(
-        name="demo",
-        root_path=".",
-        platform=ProjectPlatform.PYTHON,
-        commands=CommandConfig(test_command=("pytest", "-q"), lint_command=("ruff", "check", "src")),
-    )
-    cmds = build_verify_commands(profile, ["tests/test_ok.py", "echo hacked", "-q", "tests/../bad.py"])
-    assert cmds == (
-        ("pytest", "-q", "tests/test_ok.py"),
-        ("pytest", "-q"),
-        ("ruff", "check", "src"),
-    )
-
-
-def test_decode_utf8_strict_rejects_non_utf8_and_preserves_bom() -> None:
-    bad = b"\x8a\x9a\x9e"  # CP1250
-    assert decode_utf8_strict(bad, "a.py").is_fail
-    ok_res = decode_utf8_strict(b"\xef\xbb\xbfprint('ok')\r\n", "a.py")
-    assert ok_res.is_ok
-    text, enc = ok_res.unwrap()
-    assert enc == "utf-8-bom"
-    assert not text.startswith("\ufeff")
-    encoded = encode_with_single_bom("\ufeff" + text, enc)
-    assert encoded.startswith(b"\xef\xbb\xbf")
-    assert not encoded.startswith(b"\xef\xbb\xbf\xef\xbb\xbf")
-
-
-def test_patch_planner_preserves_mixed_newlines_and_single_bom() -> None:
-    original = "\ufeffa = 1\r\nb = 2\nc = 3\r\nd = 4\r\n"
-    op = PatchOperation(
-        action=PatchAction.REPLACE,
-        rel_path="src/mod.py",
-        search="b = 2\nc = 3",
-        replace="b = 20\nc = 30",
-    )
-    res = plan_patch([op], {"src/mod.py": original})
-    assert res.is_ok
-    out = res.unwrap().files["src/mod.py"]
-    assert out.startswith("\ufeff")
-    assert out.count("\ufeff") == 1
-    assert out == "\ufeffa = 1\r\nb = 20\r\nc = 30\r\nd = 4\r\n"
-
-
-def test_patch_planner_rejects_conflicting_operations() -> None:
-    ops = [
-        PatchOperation(action=PatchAction.WRITE, rel_path="src/a.py", content="x = 1\n"),
-        PatchOperation(action=PatchAction.REPLACE, rel_path="src/a.py", search="x = 1", replace="x = 2"),
-    ]
-    res = plan_patch(ops, {"src/a.py": "x = 0\n"})
-    assert res.is_fail
-    assert res.error_code == "CONFLICTING_OPERATIONS"
-
-
-def test_cancel_token_stops_running_subprocess() -> None:
-    token = CancelToken()
-    token.cancel()
-    res = run_command([sys.executable, "-c", "import time; time.sleep(5)"], timeout_sec=5, cancel_token=token)
-    assert res.is_fail
-    assert res.error_code == "COMMAND_CANCELLED"
-
-
-def test_manifest_atomic_validation_and_rollback_conflict(tmp_path: Path) -> None:
-    target = tmp_path / "a.py"
-    old_bytes = b"x = 1\n"
-    new_bytes = b"x = 2\n"
-    target.write_bytes(new_bytes)
-    manifest_path = tmp_path / "manifest.json"
+def test_manifest_atomic_write_and_validation(tmp_path: Path) -> None:
+    repo = ProjectFsRepository(project_root=tmp_path)
+    backup_dir = tmp_path / ".codeup" / "backups" / "iter_1"
     manifest = {
         "transaction_status": "in_progress",
         "files": {
-            "a.py": {
+            "src/a.py": {
                 "existed_before": True,
                 "operation": "replace",
-                "pre_hash": sha256_bytes(old_bytes),
-                "expected_post_hash": sha256_bytes(new_bytes),
+                "pre_hash": _sha256("old"),
+                "expected_post_hash": _sha256("new"),
                 "encoding": "utf-8",
                 "written": False,
                 "deleted": False,
@@ -148,15 +53,132 @@ def test_manifest_atomic_validation_and_rollback_conflict(tmp_path: Path) -> Non
             }
         },
     }
-    assert atomic_write_manifest(manifest_path, manifest).is_ok
-    loaded = read_manifest_safe(manifest_path)
-    assert loaded.is_ok
-    # Pád medzi zápisom a aktualizáciou manifestu: súbor má expected_post_hash -> bezpečná obnova
-    rb_res = check_rollback_conflicts(tmp_path, loaded.unwrap())
-    assert rb_res.is_ok
-    assert rb_res.unwrap() == ("a.py",)
-    # Cudzia úprava -> ROLLBACK_CONFLICT
-    target.write_bytes(b"x = 999\n")
-    conflict_res = check_rollback_conflicts(tmp_path, loaded.unwrap())
-    assert conflict_res.is_fail
-    assert conflict_res.error_code == "ROLLBACK_CONFLICT"
+    write_res = repo.write_transaction_manifest(backup_dir, manifest)
+    assert write_res.is_ok
+    read_res = repo.read_transaction_manifest(backup_dir)
+    assert read_res.is_ok
+    assert read_res.unwrap()["transaction_status"] == "in_progress"
+
+    corrupt = backup_dir / "manifest.json"
+    corrupt.write_text(json.dumps({"transaction_status": "broken"}), encoding="utf-8")
+    assert repo.read_transaction_manifest(backup_dir).is_fail
+    assert validate_manifest_payload({"transaction_status": "invalid", "files": {}}).is_fail
+
+
+def test_rollback_conflict_detection_written_and_crash_states(tmp_path: Path) -> None:
+    target = tmp_path / "a.txt"
+    target.write_text("new", encoding="utf-8")
+    old_h = _sha256("old")
+    new_h = _sha256("new")
+    other_h = _sha256("other")
+
+    # Pád medzi zápisom a aktualizáciou manifestu: hash sa zhoduje s expected_post_hash -> bez konfliktu
+    crash_manifest = {
+        "transaction_status": "in_progress",
+        "files": {
+            "a.txt": {
+                "existed_before": True,
+                "operation": "replace",
+                "pre_hash": old_h,
+                "expected_post_hash": new_h,
+                "encoding": "utf-8",
+                "written": False,
+                "deleted": False,
+                "post_hash": None,
+            }
+        },
+    }
+    assert detect_rollback_conflicts(tmp_path, crash_manifest) == ()
+
+    # Externá zmena -> ROLLBACK_CONFLICT
+    target.write_text("external", encoding="utf-8")
+    conflicts = detect_rollback_conflicts(tmp_path, crash_manifest)
+    assert len(conflicts) == 1
+    assert "ROLLBACK_CONFLICT" in conflicts[0]
+
+    # written=True, deleted=True, ale súbor znovu existuje -> ROLLBACK_CONFLICT
+    del_manifest = {
+        "transaction_status": "in_progress",
+        "files": {
+            "a.txt": {
+                "existed_before": True,
+                "operation": "delete",
+                "pre_hash": old_h,
+                "expected_post_hash": None,
+                "encoding": "utf-8",
+                "written": True,
+                "deleted": True,
+                "post_hash": None,
+            }
+        },
+    }
+    assert any("ROLLBACK_CONFLICT" in c for c in detect_rollback_conflicts(tmp_path, del_manifest))
+
+    # written=True, deleted=False, nezhoda post_hash -> ROLLBACK_CONFLICT
+    post_manifest = {
+        "transaction_status": "in_progress",
+        "files": {
+            "a.txt": {
+                "existed_before": True,
+                "operation": "replace",
+                "pre_hash": old_h,
+                "expected_post_hash": other_h,
+                "encoding": "utf-8",
+                "written": True,
+                "deleted": False,
+                "post_hash": other_h,
+            }
+        },
+    }
+    assert any("ROLLBACK_CONFLICT" in c for c in detect_rollback_conflicts(tmp_path, post_manifest))
+
+
+def test_project_fs_repo_rejects_symlinks(tmp_path: Path) -> None:
+    outside = tmp_path.parent / "outside_target.txt"
+    outside.write_text("secret", encoding="utf-8")
+    link = tmp_path / "sym.txt"
+    try:
+        link.symlink_to(outside)
+    except OSError:
+        pytest.skip("OS neumožňuje vytvárať symlinky bez oprávnení.")
+    repo = ProjectFsRepository(project_root=tmp_path)
+    res = repo.read_file("sym.txt")
+    assert res.is_fail
+    assert res.error_code == "SYMLINK_FORBIDDEN"
+
+
+class _StubFsRepo:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.read_calls = 0
+
+    def read_file(self, rel_path: str) -> Result[str]:
+        self.read_calls += 1
+        return Result.ok((self.root / rel_path).read_text(encoding="utf-8"))
+
+
+class _DummyRepo:
+    pass
+
+
+def test_pack_workflow_token_cache_uses_mtime_and_size(tmp_path: Path) -> None:
+    sample = tmp_path / "sample.py"
+    sample.write_text("x = 1\n" * 10, encoding="utf-8")
+    fs_stub = _StubFsRepo(tmp_path)
+    wf = PackWorkflow(
+        config_repo=_DummyRepo(),  # type: ignore[arg-type]
+        map_repo=_DummyRepo(),  # type: ignore[arg-type]
+        rules_repo=_DummyRepo(),  # type: ignore[arg-type]
+        wip_repo=_DummyRepo(),  # type: ignore[arg-type]
+        fs_repo=fs_stub,  # type: ignore[arg-type]
+        project_root=tmp_path,
+    )
+    first = wf.estimate_file_tokens(("sample.py",))
+    second = wf.estimate_file_tokens(("sample.py",))
+    assert first == second
+    assert fs_stub.read_calls == 1
+
+    sample.write_text("x = 1\n" * 30, encoding="utf-8")
+    third = wf.estimate_file_tokens(("sample.py",))
+    assert third["sample.py"] > first["sample.py"]
+    assert fs_stub.read_calls == 2

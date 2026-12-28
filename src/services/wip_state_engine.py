@@ -45,7 +45,10 @@ _AI_ACTION_STATUS: Final[dict[str, WipStatus]] = {
 def build_verify_report(results: Sequence[TestResult]) -> VerifyReport:
     """Zostaví kompaktný VerifyReport zo sekvencie výsledkov TestResult."""
     if not results:
-        return VerifyReport(exit_code=0)
+        return VerifyReport(
+            exit_code=1,
+            error_output="Neboli spustené žiadne testy; prázdny zoznam sa nepovažuje za úspech.",
+        )
     failing = [res for res in results if not res.passed]
     exit_code = failing[0].exit_code if failing else 0
     commands = " && ".join(res.command for res in results)
