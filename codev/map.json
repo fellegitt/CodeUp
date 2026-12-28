@@ -4,7 +4,7 @@
   "stats": {
     "files_count": 129,
     "py_count": 107,
-    "total_loc": 20885,
+    "total_loc": 20884,
     "max_cc": 44,
     "avg_cc": 9.45
   },
@@ -30,7 +30,7 @@
       "updated_at": "2026-12-28T09:23:47"
     },
     "prompt.txt": {
-      "updated_at": "2026-12-28T10:56:57"
+      "updated_at": "2026-12-28T10:58:00"
     },
     "pyproject.toml": {
       "updated_at": "2026-12-24T15:29:31"
@@ -1554,9 +1554,9 @@
     },
     "tests/test_audit_fixes.py": {
       "fp": "",
-      "loc": 285,
+      "loc": 284,
       "cc": 11,
-      "updated_at": "2026-12-28T10:55:53",
+      "updated_at": "2026-12-28T10:58:00",
       "imports": [
         "src/domain/constants.py",
         "src/domain/enums.py",

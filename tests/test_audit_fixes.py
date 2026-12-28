@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QApplication
 from src.domain.constants import OVERVIEW_DOC_PATH
 from src.domain.enums import WipTaskStatus
 from src.domain.models_project import GlobalConfig, ProjectOverrides, ProjectProfile
-from src.domain.models_wip import WipEngineState, WipTask
+from src.domain.models_wip import WipEngineState, WipEngineTask
 from src.domain.result import Result
 from src.repositories.config_repo import StoredProjectConfig
 
@@ -121,11 +121,10 @@ def test_loop_workflow_rollback_recompiles_wip_txt(tmp_path: Path) -> None:
     initial_state = WipEngineState(
         current_round=2,
         tasks=(
-            WipTask(
+            WipEngineTask(
                 id="T1",
                 title="Obnovená úloha",
-                status=WipTaskStatus.OPEN,
-                priority=1,
+                status=WipTaskStatus.PENDING,
             ),
         ),
     )
