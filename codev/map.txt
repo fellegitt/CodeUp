@@ -91,6 +91,7 @@ root/
    prompt_renderer.py
    prompt_splitter.py
    response_parser.py
+   wip_compiler.py
    wip_state_engine.py
   utils/
    json_utils.py
@@ -124,5 +125,6 @@ root/
   test_response_and_patch.py
   test_step2_security_and_manifest.py
   test_utils.py
+  test_wip_engine_v2.py
   test_wip_state_and_questionnaire.py
   test_workflows_integration.py
