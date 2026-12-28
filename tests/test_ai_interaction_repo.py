@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from src.domain.models_project import ProjectProfile
+from src.domain.models_project import CommandConfig, ProjectProfile
 from src.domain.models_wip import WipEngineState, WipState
 from src.domain.result import Result
 from src.repositories.ai_interaction_repo import (
@@ -33,14 +33,21 @@ from src.workflows.verify_workflow import VerifyWorkflow
 
 
 class _ConfigRepoStub:
+    def _profile(self) -> ProjectProfile:
+        return ProjectProfile(
+            name="Demo",
+            root_path=".",
+            commands=CommandConfig(test_command=("pytest",)),
+        )
+
     def load_config(self) -> Result[StoredProjectConfig]:
-        return Result.ok(StoredProjectConfig(profile=ProjectProfile(name="Demo", root_path=".")))
+        return Result.ok(StoredProjectConfig(profile=self._profile()))
 
     def save_config(self, config: StoredProjectConfig) -> Result[Path]:
         return Result.ok(Path(".codeup/project.json"))
 
     def load_profile(self) -> Result[ProjectProfile]:
-        return Result.ok(ProjectProfile(name="Demo", root_path="."))
+        return Result.ok(self._profile())
 
     def save_profile(self, profile: ProjectProfile, show_tooltips: bool = True) -> Result[Path]:
         return Result.ok(Path(".codeup/project.json"))
